@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { dDayLabel, formatMatchDate, todayKST } from "@/lib/matches";
+import { formatMatchDate, todayKST } from "@/lib/matches";
 import {
   absentStreak,
   bestAndWorst,
@@ -54,7 +54,6 @@ export default async function CoachHome() {
     return (
       <main className="space-y-3 pt-4">
         <Today />
-        {isCoach && <TodoCard todo={planTodo(upcoming)} />}
         <UpcomingStrip isCoach={isCoach}>{upcoming?.points.length ? <Points points={upcoming.points} note="이번 경기 계획" /> : null}</UpcomingStrip>
         <div className="card p-6 text-center">
           <p className="font-medium">첫 경기를 기록하면 여기에 지금 상황과 다음 할 일이 떠요</p>
@@ -85,23 +84,17 @@ export default async function CoachHome() {
   const latestSummary = summary.get(latest.id);
   const latestNotes = [...(latest.match_notes ?? [])].sort((a, b) => a.sort_order - b.sort_order);
   const focus = latestNotes.filter((n) => n.kind === "next_focus").map((n) => n.body);
-  const hasReview = latestNotes.some((n) => n.kind === "good" || n.kind === "improve");
   const about = `${formatMatchDate(latest.played_on)} ${latest.opponent}전`;
+  // 출석·경기 포인트가 비어 있다는 안내는 홈에 띄우지 않는다 (경기 화면 안에서만 챙긴다)
   const todo: Todo | null =
-    Number(latestSummary?.players_played ?? 0) === 0
-      ? { about, text: "출석이 비어 있어요", href: `/coach/matches/${latest.id}/attendance`, cta: "출석 체크하기" }
-      : Number(latestSummary?.events_missing ?? 0) > 0
-        ? {
-            about,
-            text: `골·실점 기록이 ${latestSummary?.events_missing}개 남았어요`,
-            href: `/coach/matches/${latest.id}`,
-            cta: "이어서 기록하기",
-          }
-        : isCoach && !hasReview && focus.length === 0
-          ? { about, text: "메모와 다음 경기 포인트가 비어 있어요", href: `/coach/matches/${latest.id}/notes`, cta: "메모 쓰기 · 2분이면 돼요" }
-          : isCoach
-            ? planTodo(upcoming)
-            : null;
+    Number(latestSummary?.events_missing ?? 0) > 0
+      ? {
+          about,
+          text: `골·실점 기록이 ${latestSummary?.events_missing}개 남았어요`,
+          href: `/coach/matches/${latest.id}`,
+          cta: "이어서 기록하기",
+        }
+      : null;
 
   // --- 신호 (켜질 때만) -------------------------------------------------------
   const absent = absentStreak(recentIds, attendanceRes.data ?? [], players);
@@ -147,27 +140,7 @@ export default async function CoachHome() {
           <Points points={upcoming.points} note="이번 경기 계획" />
         ) : focus.length > 0 ? (
           <Points points={focus} note={`${formatMatchDate(latest.played_on)} ${latest.opponent}전에서 정한 것${upcoming && isCoach ? " · 계획에서 가져올 수 있어요" : ""}`} />
-        ) : (
-          <>
-            <h2 className="text-xs font-semibold text-pitch">경기 포인트</h2>
-            <p className="mt-1 text-[13px] text-muted">
-              {isCoach ? (
-                upcoming ? (
-                  "아직 없어요. 다음 경기 계획에서 1~3개 정하면 여기 떠요."
-                ) : (
-                  <>
-                    아직 없어요. 지난 경기 메모에서 1~3개 정하면 여기 떠요.{" "}
-                    <Link href={`/coach/matches/${latest.id}/notes`} className="font-semibold text-pitch">
-                      정하기
-                    </Link>
-                  </>
-                )
-              ) : (
-                "감독이 팀에 공개한 포인트가 여기 떠요."
-              )}
-            </p>
-          </>
-        )}
+        ) : null}
       </UpcomingStrip>
 
       {/* 2. 신호: 켜진 것만. 없으면 조용히 한 줄 */}
@@ -261,18 +234,6 @@ export default async function CoachHome() {
 }
 
 type Todo = { about: string; text: string; href: string; cta: string };
-type Upcoming = Awaited<ReturnType<typeof loadUpcoming>>;
-
-/** 경기 뒤 기록이 끝났으면 다음 경기 계획이 할 일이 된다: 포인트 → 출석 응답 순서 */
-function planTodo(up: Upcoming): Todo | null {
-  if (!up) return null;
-  const about = `다음 경기 · ${dDayLabel(up.match.played_on)} vs ${up.match.opponent}`;
-  const href = `/coach/matches/${up.match.id}`;
-  if (up.points.length === 0) return { about, text: "경기 포인트가 아직 없어요", href, cta: "다음 경기 계획 열기" };
-  if (up.waiting > 0) return { about, text: `출석 응답 안 한 선수가 ${up.waiting}명이에요`, href, cta: "다음 경기 계획에서 출석 체크" };
-  return null;
-}
-
 function TodoCard({ todo }: { todo: Todo | null }) {
   if (!todo) return null;
   return (
