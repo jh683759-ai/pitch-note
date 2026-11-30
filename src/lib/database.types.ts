@@ -388,6 +388,103 @@ export type Database = {
           },
         ];
       };
+      tactic_boards: {
+        Row: {
+          created_at: string;
+          formation: string;
+          id: string;
+          match_id: string;
+          note: string | null;
+          sort_order: number;
+          title: string;
+          updated_at: string;
+          visibility: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          formation?: string;
+          id?: string;
+          match_id: string;
+          note?: string | null;
+          sort_order?: number;
+          title?: string;
+          updated_at?: string;
+          visibility?: string;
+        };
+        Update: {
+          created_at?: string;
+          formation?: string;
+          id?: string;
+          match_id?: string;
+          note?: string | null;
+          sort_order?: number;
+          title?: string;
+          updated_at?: string;
+          visibility?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tactic_boards_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      tactic_board_spots: {
+        Row: {
+          arrow_x: number | null;
+          arrow_y: number | null;
+          board_id: string;
+          player_id: string | null;
+          position: string;
+          role: string | null;
+          slot: number;
+          x: number;
+          y: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          arrow_x?: number | null;
+          arrow_y?: number | null;
+          board_id: string;
+          player_id?: string | null;
+          position: string;
+          role?: string | null;
+          slot: number;
+          x: number;
+          y: number;
+        };
+        Update: {
+          arrow_x?: number | null;
+          arrow_y?: number | null;
+          board_id?: string;
+          player_id?: string | null;
+          position?: string;
+          role?: string | null;
+          slot?: number;
+          x?: number;
+          y?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tactic_board_spots_board_id_fkey";
+            columns: ["board_id"];
+            isOneToOne: false;
+            referencedRelation: "tactic_boards";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tactic_board_spots_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       match_rsvp: {
         Row: {
           answer: string;
@@ -969,6 +1066,7 @@ export type Database = {
       my_page: { Args: Record<PropertyKey, never>; Returns: Json };
       my_prep: { Args: Record<PropertyKey, never>; Returns: Json };
       my_next_match: { Args: Record<PropertyKey, never>; Returns: Json };
+      save_tactic_boards: { Args: { p_match_id: string; p_boards: Json }; Returns: undefined };
       save_match_plan: {
         Args: { p_match_id: string; p_points: Json; p_scout: Json; p_resources: string[]; p_lineup: Json };
         Returns: undefined;

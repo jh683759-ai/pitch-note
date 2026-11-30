@@ -17,6 +17,8 @@ import {
   type Visibility,
 } from "@/lib/matches";
 
+import { FORMATION_KEYS, MAX_BOARDS, type Board } from "@/lib/tactics";
+
 export type ActionResult = { error: string | null };
 
 function refresh(matchId?: string) {
@@ -269,6 +271,45 @@ export async function saveMatchPlan(matchId: string, plan: PlanInput): Promise<A
   if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
   revalidatePath("/coach");
+  redirect(`/coach/matches/${matchId}`);
+}
+
+/** 작전판 저장: 경기의 작전판(최대 3개)을 통째로 바꾼다 */
+export async function saveTacticBoards(matchId: string, boards: Board[]): Promise<ActionResult> {
+  if ((await getRole()) !== "coach") return { error: "작전판은 감독만 쓸 수 있어요." };
+  if (boards.length > MAX_BOARDS) return { error: `작전판은 ${MAX_BOARDS}개까지예요.` };
+  const positions = ["GK", "FIXO", "ALA", "PIVO"];
+  const pct = (v: number | null) => (v == null || !Number.isFinite(v) ? null : Math.round(Math.min(100, Math.max(0, v))));
+  const clean = boards.map((b) => {
+    const seen = new Set<string>();
+    return {
+      title: b.title.trim().slice(0, 20) || "기본",
+      formation: FORMATION_KEYS.includes(b.formation) ? b.formation : "1-2-1",
+      note: b.note.trim().slice(0, 500),
+      visibility: b.visibility === "coach" ? "coach" : "team",
+      spots: b.spots.slice(0, 5).map((s, slot) => {
+        // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
+        const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
+        if (pid) seen.add(pid);
+        const arrow = pct(s.arrow_x) != null && pct(s.arrow_y) != null;
+        return {
+          slot,
+          position: positions.includes(s.position) ? s.position : slot === 0 ? "GK" : "ALA",
+          player_id: pid,
+          role: s.role.trim().slice(0, 40),
+          x: pct(s.x) ?? 50,
+          y: pct(s.y) ?? 50,
+          arrow_x: arrow ? pct(s.arrow_x) : null,
+          arrow_y: arrow ? pct(s.arrow_y) : null,
+        };
+      }),
+    };
+  });
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_tactic_boards", { p_match_id: matchId, p_boards: clean });
+  if (error) return { error: friendlyMatchError(error) };
+  refresh(matchId);
   redirect(`/coach/matches/${matchId}`);
 }
 
