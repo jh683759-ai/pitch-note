@@ -862,4 +862,77 @@ await as("authenticated", COACH, async () => {
   ok("실패하면 선수도 만들어지지 않는다");
 });
 
+// --- 12. 작전판 ----------------------------------------------------------------
+console.log("작전판");
+const spots = (d, e) => [
+  { slot: 0, position: "GK", player_id: null, role: "", x: 50, y: 92, arrow_x: null, arrow_y: null },
+  { slot: 1, position: "FIXO", player_id: null, role: "", x: 50, y: 72, arrow_x: null, arrow_y: null },
+  { slot: 2, position: "ALA", player_id: e, role: "뒷공간 침투", x: 18, y: 50, arrow_x: 18, arrow_y: 20 },
+  { slot: 3, position: "ALA", player_id: null, role: "", x: 82, y: 50, arrow_x: null, arrow_y: null },
+  { slot: 4, position: "PIVO", player_id: d, role: " 등지고 버티기 ", x: 50, y: 24, arrow_x: null, arrow_y: null },
+];
+const tb = await as("authenticated", COACH, async () => {
+  const [m] = await q(`insert into matches (season_id, played_on, opponent, status) values ($1, '2099-01-10', '작전상대', 'scheduled') returning id`, [ids.season]);
+  const boards = [
+    { title: "기본", formation: "1-2-1", note: "뺏기면 가까운 2명이 5초 압박", visibility: "team", spots: spots(PP.D, PP.E) },
+    { title: "킥인 비밀", formation: "2-2", note: "비밀 패턴", visibility: "coach", spots: spots(null, null) },
+  ];
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(boards)]);
+  const rows = await q(`select b.title, b.visibility, count(s.*)::int as n, count(s.player_id)::int as placed from tactic_boards b
+    join tactic_board_spots s on s.board_id = b.id where b.match_id = $1 group by b.id order by b.sort_order`, [m.id]);
+  assert.deepEqual(rows.map((r) => `${r.title}:${r.visibility}:${r.n}:${r.placed}`), ["기본:team:5:2", "킥인 비밀:coach:5:0"]);
+  const [piv] = await q(`select role from tactic_board_spots where player_id = $1`, [PP.D]);
+  assert.equal(piv.role, "등지고 버티기");
+  ok("감독은 작전판을 저장한다 (판마다 5자리, 역할·화살표, 빈 자리 허용)");
+
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(boards)]);
+  assert.equal((await q(`select * from tactic_boards where match_id = $1`, [m.id])).length, 2);
+  ok("다시 저장하면 경기의 작전판을 통째로 바꾼다");
+
+  const four = Array(4).fill(boards[1]);
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(four)]), /3개까지/, "작전판은 경기당 3개까지");
+  const dup = [{ ...boards[0], spots: spots(PP.D, PP.D) }];
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(dup)]), /duplicate key/, "한 판에 같은 선수는 한 번만");
+  const off = [{ ...boards[0], spots: [{ ...spots(null, null)[0], x: 120 }] }];
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(off)]), /check/, "코트 밖 좌표는 안 된다");
+  assert.equal((await q(`select * from tactic_boards where match_id = $1`, [m.id])).length, 2);
+  ok("실패하면 원래 작전판이 그대로 남는다");
+  return { id: m.id };
+});
+
+await as("authenticated", REC, async () => {
+  await rejects(q(`select save_tactic_boards($1, '[]'::jsonb)`, [tb.id]), /감독만/, "기록원은 작전판을 못 쓴다");
+  assert.equal((await q(`select * from tactic_boards`)).length, 0);
+  ok("기록원은 작전판 테이블이 안 보인다");
+});
+
+await as("authenticated", PL, async () => {
+  assert.equal((await q(`select * from tactic_board_spots`)).length, 0);
+  const [{ n }] = await q(`select my_next_match() as n`);
+  assert.equal(n.id, tb.id);
+  assert.deepEqual(n.boards.map((b) => b.title), ["기본"]);
+  const b = n.boards[0];
+  assert.equal(b.note, "뺏기면 가까운 2명이 5초 압박");
+  assert.equal(b.spots.length, 5);
+  const me = b.spots.find((s) => s.me);
+  assert.deepEqual([me.position, me.role, me.name], ["PIVO", "등지고 버티기", "D"]);
+  const e = b.spots.find((s) => s.slot === 2);
+  assert.deepEqual([e.name, e.me, e.arrow_y], ["E", false, 20]);
+  const json = JSON.stringify(n);
+  assert.equal(json.includes("비밀"), false);
+  assert.equal(json.includes(PP.E), false);
+  ok("선수 '다음 경기' 카드: 팀 공개 판만, 내 자리 표시, 다른 선수 id 없음");
+});
+
+await as("anon", null, async () => {
+  for (const t of ["tactic_boards", "tactic_board_spots"]) await rejects(q(`select * from ${t}`), /permission denied/, `anon은 ${t}를 못 읽는다`);
+  await rejects(q(`select save_tactic_boards($1, '[]'::jsonb)`, [tb.id]), /permission denied/, "anon은 작전판 저장 함수를 못 부른다");
+});
+
+await as("authenticated", COACH, async () => {
+  await q(`delete from matches where id = $1`, [tb.id]);
+  assert.equal((await q(`select * from tactic_board_spots`)).length, 0);
+  ok("경기를 지우면 작전판도 함께 지워진다");
+});
+
 console.log("\nall DB tests passed");

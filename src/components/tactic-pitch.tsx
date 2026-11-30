@@ -1,0 +1,120 @@
+import { positionLabel } from "@/lib/players";
+import type { DrawSpot } from "@/lib/tactics";
+
+/**
+ * 풋살 코트 (세로, 위로 공격). 좌표는 %, 코트 비율은 2:3으로 줄여 휴대폰 한 화면에 들어오게.
+ * 서버·클라이언트 어디서든 쓰는 그림 전용. 끌어서 놓기는 작전판 편집 화면이 이 위에 얹는다.
+ */
+export function PitchLines({ arrows = [] }: { arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean }[] }) {
+  // viewBox 100 x 150 = 화면 비율 2:3 그대로라서 화살표가 찌그러지지 않는다
+  return (
+    <svg viewBox="0 0 100 150" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+      <defs>
+        <marker id="tp-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+          <path d="M0 0L10 5L0 10z" fill="#fff" />
+        </marker>
+        <marker id="tp-head-me" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+          <path d="M0 0L10 5L0 10z" fill="#facc15" />
+        </marker>
+      </defs>
+      <g fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.7">
+        <rect x="2" y="2" width="96" height="146" rx="1" />
+        <line x1="2" y1="75" x2="98" y2="75" />
+        <circle cx="50" cy="75" r="11" />
+        {/* 페널티 구역 (6m 반원) */}
+        <path d="M24 2 Q24 26 50 26 Q76 26 76 2" />
+        <path d="M24 148 Q24 124 50 124 Q76 124 76 148" />
+        {/* 골대 */}
+        <rect x="42" y="0.5" width="16" height="1.5" />
+        <rect x="42" y="148" width="16" height="1.5" />
+      </g>
+      <g fill="#fff" fillOpacity="0.55">
+        <circle cx="50" cy="75" r="0.9" />
+        <circle cx="50" cy="31" r="0.7" />
+        <circle cx="50" cy="119" r="0.7" />
+      </g>
+      {arrows.map((a, i) => (
+        <line
+          key={i}
+          x1={a.x}
+          y1={a.y * 1.5}
+          x2={a.ax}
+          y2={a.ay * 1.5}
+          stroke={a.me ? "#facc15" : "#fff"}
+          strokeWidth="1.1"
+          strokeDasharray="2.4 1.6"
+          markerEnd={`url(#${a.me ? "tp-head-me" : "tp-head"})`}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** 동그라미 가운데가 좌표에 오도록 (이름표는 아래로) */
+export const TOKEN_OFFSET = "-translate-x-1/2 -translate-y-[22px]";
+
+export function TokenFace({ s, selected = false, small = false }: { s: DrawSpot; selected?: boolean; small?: boolean }) {
+  const empty = !s.name;
+  const ring = s.me ? "ring-4 ring-yellow-400" : selected ? "ring-4 ring-white" : s.warn ? "ring-4 ring-red-500" : "";
+  const fill = empty
+    ? "border-2 border-dashed border-white/80 bg-white/10 text-white"
+    : s.position === "GK"
+      ? "bg-amber-300 text-black"
+      : "bg-white text-[#0f5132]";
+  return (
+    <span className="flex flex-col items-center">
+      <span
+        className={`flex items-center justify-center rounded-full font-bold shadow-md tabular-nums ${small ? "h-7 w-7 text-xs" : "h-11 w-11 text-sm"} ${fill} ${ring}`}
+      >
+        {empty ? positionLabel(s.position).slice(0, 2) : (s.jersey ?? s.name!.slice(0, 1))}
+      </span>
+      {!empty && (
+        <span
+          className={`mt-0.5 max-w-[5.5rem] truncate rounded px-1 font-semibold leading-tight text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.6)] ${small ? "text-[10px]" : "text-xs"}`}
+        >
+          {s.name}
+          {s.warn ? " (못 가요)" : ""}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** 읽기 전용 작전판: 감독 경기 화면 미리보기, 선수 다음 경기 카드 */
+export function TacticPitch({ spots, small = false, className = "" }: { spots: DrawSpot[]; small?: boolean; className?: string }) {
+  const arrows = spots
+    .filter((s) => s.arrow_x != null && s.arrow_y != null)
+    .map((s) => ({ x: s.x, y: s.y, ax: s.arrow_x!, ay: s.arrow_y!, me: s.me }));
+  return (
+    <div className={className}>
+      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#1f7a4d]">
+        <PitchLines arrows={arrows} />
+        {spots.map((s) => (
+          <span
+            key={s.slot}
+            className={`absolute -translate-x-1/2 ${small ? "-translate-y-[14px]" : "-translate-y-[22px]"}`}
+            style={{ left: `${s.x}%`, top: `${s.y}%` }}
+          >
+            <TokenFace s={s} small={small} />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 판 아래 역할 목록: 역할이 있는 자리만, 내 자리를 맨 위로 */
+export function RoleList({ spots }: { spots: DrawSpot[] }) {
+  const rows = spots.filter((s) => s.role).sort((a, b) => Number(!!b.me) - Number(!!a.me));
+  if (rows.length === 0) return null;
+  return (
+    <ul className="space-y-1 text-sm">
+      {rows.map((s) => (
+        <li key={s.slot} className={`flex gap-2 ${s.me ? "font-semibold" : ""}`}>
+          <span className="w-16 shrink-0 truncate text-muted">{s.me ? "나" : (s.name ?? positionLabel(s.position))}</span>
+          <span className="flex-1">{s.role}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

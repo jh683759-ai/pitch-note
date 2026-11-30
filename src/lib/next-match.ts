@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { MyResource } from "@/lib/prep";
 import type { RsvpAnswer } from "@/lib/matches";
+import type { DrawSpot } from "@/lib/tactics";
 
 /** 선수 '다음 경기' 카드 (my_next_match). 예정 경기가 없거나 선수 계정이 아니면 null. */
 export type MyNextMatch = {
@@ -17,6 +18,7 @@ export type MyNextMatch = {
   my_lineup: { position: string | null; squad: number | null } | null;
   my_rsvp: { answer: RsvpAnswer; note: string | null } | null;
   going: number;
+  boards: { title: string; formation: string; note: string | null; spots: DrawSpot[] }[]; // 작전판 (팀 공개만)
 };
 
 export const getMyNextMatch = cache(async () => {

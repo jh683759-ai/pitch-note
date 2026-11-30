@@ -2,6 +2,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { dDayLabel, formatKickoff, formatMatchDate, matchTypeLabel, type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
+import type { DrawSpot } from "@/lib/tactics";
+import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
 import { BackLink } from "../ui";
 import { FinishButton, RsvpBoard } from "./rsvp-board";
@@ -9,13 +11,19 @@ import { FinishButton, RsvpBoard } from "./rsvp-board";
 /** 다가오는 경기: 계획 → 참석 응답 → (경기 후) 결과 기록. 지금 할 일 하나만 강조한다. */
 export async function UpcomingHub({ match, notes, isCoach }: { match: Match; notes: MatchNote[]; isCoach: boolean }) {
   const supabase = await createClient();
-  const [players, rsvpRes, lineupRes, resRes, membersRes] = await Promise.all([
+  const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes] = await Promise.all([
     loadActivePlayers(),
     supabase.from("match_rsvp").select("player_id, answer, answered_by").eq("match_id", match.id),
     // 감독만 보인다 (RLS)
     supabase.from("match_lineup").select("player_id, position, squad").eq("match_id", match.id),
     supabase.from("match_resources").select("sort_order, resource:resources(id, title, url)").eq("match_id", match.id).order("sort_order"),
     supabase.from("members").select("user_id, player_id").eq("status", "player"),
+    // 감독만 보인다 (RLS)
+    supabase
+      .from("tactic_boards")
+      .select("title, visibility, note, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y)")
+      .eq("match_id", match.id)
+      .order("sort_order"),
   ]);
   const rsvp = new Map((rsvpRes.data ?? []).map((r) => [r.player_id, r]));
   const accountOf = new Map((membersRes.data ?? []).map((m) => [m.player_id, m.user_id]));
@@ -46,6 +54,18 @@ export async function UpcomingHub({ match, notes, isCoach }: { match: Match; not
     .map((s) => ({ s, names: lineup.filter((l) => l.squad === s).map((l) => `${name.get(l.player_id) ?? "?"}${l.position ? `(${positionLabel(l.position)})` : ""}`) }))
     .filter((x) => x.names.length > 0);
   const noSquad = lineup.filter((l) => !l.squad && l.position);
+  const boards = boardsRes.data ?? [];
+  const firstBoard = boards[0];
+  const jersey = new Map(players.map((p) => [p.id, p.jersey_number]));
+  const nogo = new Set((rsvpRes.data ?? []).filter((r) => r.answer === "no").map((r) => r.player_id));
+  const boardSpots: DrawSpot[] = (firstBoard?.tactic_board_spots ?? [])
+    .sort((a, b) => a.slot - b.slot)
+    .map((s) => ({
+      ...s,
+      name: s.player_id ? (name.get(s.player_id) ?? null) : null,
+      jersey: s.player_id ? (jersey.get(s.player_id) ?? null) : null,
+      warn: !!s.player_id && nogo.has(s.player_id),
+    }));
 
   return (
     <main className="pt-6 pb-10">
@@ -131,6 +151,35 @@ export async function UpcomingHub({ match, notes, isCoach }: { match: Match; not
           </div>
         )}
       </section>
+
+      {/* 작전판 (감독) */}
+      {isCoach && (
+        <section className="card mt-4 p-4">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="font-semibold">작전판</h2>
+            <Link
+              href={`/coach/matches/${match.id}/board`}
+              className={`min-h-10 content-center px-1 text-sm ${firstBoard ? "text-muted" : "font-semibold text-pitch"}`}
+            >
+              {firstBoard ? "고치기" : "만들기"} →
+            </Link>
+          </div>
+          {!firstBoard ? (
+            <p className="text-sm text-muted">포메이션에 선수를 놓고 역할·작전을 적어요. 팀 공개로 두면 선수 다음 경기 카드에 떠요.</p>
+          ) : (
+            <div className="flex gap-3">
+              <TacticPitch spots={boardSpots} small className="w-28 shrink-0" />
+              <div className="min-w-0 flex-1 space-y-2 text-sm">
+                <p className="text-xs text-muted">
+                  {boards.map((b) => `${b.title}${b.visibility === "coach" ? "(감독만)" : ""}`).join(" · ")}
+                </p>
+                {firstBoard.note && <p className="line-clamp-3">{firstBoard.note}</p>}
+                <RoleList spots={boardSpots} />
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 2. 참석 응답 */}
       <section className="card mt-4 p-4">

@@ -1,6 +1,7 @@
 import { dDayLabel, formatKickoff, formatMatchDate } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
 import type { MyNextMatch } from "@/lib/next-match";
+import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { ResourceList } from "./resource-list";
 import { RsvpButtons } from "./rsvp-buttons";
 
@@ -8,9 +9,17 @@ import { RsvpButtons } from "./rsvp-buttons";
 export function NextMatchCard({ m }: { m: MyNextMatch }) {
   const kickoff = formatKickoff(m.kickoff_time);
   const lineup = m.my_lineup;
-  const myPlace = lineup
-    ? [lineup.position ? positionLabel(lineup.position) : null, lineup.squad ? `${lineup.squad}조` : null].filter(Boolean).join(" · ")
-    : null;
+  const boards = m.boards ?? [];
+  // 작전판의 내 자리: 첫 판에서 찾고, 없으면 다른 판에서
+  const mySpot = boards.flatMap((b) => b.spots).find((s) => s.me);
+  const myPlace =
+    [
+      lineup?.position ? positionLabel(lineup.position) : mySpot ? positionLabel(mySpot.position) : null,
+      lineup?.squad ? `${lineup.squad}조` : null,
+      mySpot?.role ?? null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || null;
 
   return (
     <section className="card overflow-hidden border-pitch ring-1 ring-pitch/30">
@@ -50,6 +59,24 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
                 </li>
               ))}
             </ol>
+          </div>
+        )}
+
+        {boards.length > 0 && (
+          <div>
+            <p className="text-xs font-semibold text-muted">작전판</p>
+            {boards.map((b, i) => (
+              <details key={i} open={i === 0} className="mt-2">
+                <summary className="cursor-pointer text-sm font-semibold">{b.title}</summary>
+                <div className="mt-2 flex gap-3">
+                  <TacticPitch spots={b.spots} small className="w-32 shrink-0" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    {b.note && <p className="text-sm">{b.note}</p>}
+                    <RoleList spots={b.spots} />
+                  </div>
+                </div>
+              </details>
+            ))}
           </div>
         )}
 
