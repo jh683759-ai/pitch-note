@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { formatMatchDate, todayKST } from "@/lib/matches";
+import { dDayLabel, formatMatchDate, todayKST } from "@/lib/matches";
 import {
   absentStreak,
   bestAndWorst,
@@ -15,7 +15,7 @@ import {
 import { sharePath, siteUrl } from "@/lib/site";
 import { ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
-import { UpcomingStrip } from "./upcoming-strip";
+import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
 
 export const metadata = { title: "홈 · pitch-note" };
 
@@ -23,7 +23,7 @@ export const metadata = { title: "홈 · pitch-note" };
 export default async function CoachHome() {
   const supabase = await createClient();
   const isCoach = (await getRole()) === "coach";
-  const [matchesRes, summaryRes, playersRes, shareRes, pendingRes] = await Promise.all([
+  const [matchesRes, summaryRes, playersRes, shareRes, pendingRes, upcoming] = await Promise.all([
     supabase
       .from("matches")
       .select("id, played_on, created_at, opponent, our_score, their_score, season_id, status, match_notes(kind, body, sort_order)")
@@ -35,6 +35,7 @@ export default async function CoachHome() {
     supabase.from("share_links").select("token").is("revoked_at", null).order("created_at", { ascending: false }).limit(1),
     // 감독만 보인다 (RLS). 기록원은 0명으로 나온다.
     supabase.from("members").select("user_id", { count: "exact", head: true }).eq("status", "pending"),
+    loadUpcoming(),
   ]);
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
@@ -53,7 +54,8 @@ export default async function CoachHome() {
     return (
       <main className="space-y-3 pt-4">
         <Today />
-        <UpcomingStrip isCoach={isCoach} />
+        {isCoach && <TodoCard todo={planTodo(upcoming)} />}
+        <UpcomingStrip isCoach={isCoach}>{upcoming?.points.length ? <Points points={upcoming.points} note="이번 경기 계획" /> : null}</UpcomingStrip>
         <div className="card p-6 text-center">
           <p className="font-medium">첫 경기를 기록하면 여기에 지금 상황과 다음 할 일이 떠요</p>
           <p className="mt-1 text-sm text-muted">경기 후 5분이면 돼요. 출석 → 골·실점 → 메모 순서예요.</p>
@@ -84,18 +86,22 @@ export default async function CoachHome() {
   const latestNotes = [...(latest.match_notes ?? [])].sort((a, b) => a.sort_order - b.sort_order);
   const focus = latestNotes.filter((n) => n.kind === "next_focus").map((n) => n.body);
   const hasReview = latestNotes.some((n) => n.kind === "good" || n.kind === "improve");
-  const todo =
+  const about = `${formatMatchDate(latest.played_on)} ${latest.opponent}전`;
+  const todo: Todo | null =
     Number(latestSummary?.players_played ?? 0) === 0
-      ? { text: "출석이 비어 있어요", href: `/coach/matches/${latest.id}/attendance`, cta: "출석 체크하기" }
+      ? { about, text: "출석이 비어 있어요", href: `/coach/matches/${latest.id}/attendance`, cta: "출석 체크하기" }
       : Number(latestSummary?.events_missing ?? 0) > 0
         ? {
+            about,
             text: `골·실점 기록이 ${latestSummary?.events_missing}개 남았어요`,
             href: `/coach/matches/${latest.id}`,
             cta: "이어서 기록하기",
           }
         : isCoach && !hasReview && focus.length === 0
-          ? { text: "메모와 다음 경기 포인트가 비어 있어요", href: `/coach/matches/${latest.id}/notes`, cta: "메모 쓰기 · 2분이면 돼요" }
-          : null;
+          ? { about, text: "메모와 다음 경기 포인트가 비어 있어요", href: `/coach/matches/${latest.id}/notes`, cta: "메모 쓰기 · 2분이면 돼요" }
+          : isCoach
+            ? planTodo(upcoming)
+            : null;
 
   // --- 신호 (켜질 때만) -------------------------------------------------------
   const absent = absentStreak(recentIds, attendanceRes.data ?? [], players);
@@ -133,51 +139,34 @@ export default async function CoachHome() {
       <Today />
 
       {/* 1. 지금 할 일: 화면에서 가장 눈에 띄는 것은 이것 하나 */}
-      {todo && (
-        <section className="rounded-2xl bg-pitch p-4 text-white dark:text-black">
-          <p className="text-xs font-medium opacity-75">
-            지금 할 일 · {formatMatchDate(latest.played_on)} {latest.opponent}전
-          </p>
-          <p className="mt-1 text-[17px] leading-snug font-bold">{todo.text}</p>
-          <Link
-            href={todo.href}
-            className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-white text-[15px] font-semibold text-pitch dark:bg-background"
-          >
-            {todo.cta}
-          </Link>
-        </section>
-      )}
+      <TodoCard todo={todo} />
 
       {/* 0. 다가오는 경기 + 그 경기에 가져갈 포인트 */}
       <UpcomingStrip isCoach={isCoach}>
-        <h2 className="text-xs font-semibold text-pitch">다음 경기 포인트</h2>
-        {focus.length > 0 ? (
+        {upcoming?.points.length ? (
+          <Points points={upcoming.points} note="이번 경기 계획" />
+        ) : focus.length > 0 ? (
+          <Points points={focus} note={`${formatMatchDate(latest.played_on)} ${latest.opponent}전에서 정한 것${upcoming && isCoach ? " · 계획에서 가져올 수 있어요" : ""}`} />
+        ) : (
           <>
-            <ol className="mt-1.5 space-y-1">
-              {focus.map((f, i) => (
-                <li key={i} className="flex gap-2 font-medium">
-                  <span className="text-pitch tabular-nums">{i + 1}</span>
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-1.5 text-xs text-muted">
-              {formatMatchDate(latest.played_on)} {latest.opponent}전에서 정한 것
+            <h2 className="text-xs font-semibold text-pitch">경기 포인트</h2>
+            <p className="mt-1 text-[13px] text-muted">
+              {isCoach ? (
+                upcoming ? (
+                  "아직 없어요. 다음 경기 계획에서 1~3개 정하면 여기 떠요."
+                ) : (
+                  <>
+                    아직 없어요. 지난 경기 메모에서 1~3개 정하면 여기 떠요.{" "}
+                    <Link href={`/coach/matches/${latest.id}/notes`} className="font-semibold text-pitch">
+                      정하기
+                    </Link>
+                  </>
+                )
+              ) : (
+                "감독이 팀에 공개한 포인트가 여기 떠요."
+              )}
             </p>
           </>
-        ) : (
-          <p className="mt-1 text-[13px] text-muted">
-            {isCoach ? (
-              <>
-                아직 없어요. 지난 경기 메모에서 1~3개 정하면 여기 떠요.{" "}
-                <Link href={`/coach/matches/${latest.id}/notes`} className="font-semibold text-pitch">
-                  정하기
-                </Link>
-              </>
-            ) : (
-              "감독이 팀에 공개한 포인트가 여기 떠요."
-            )}
-          </p>
         )}
       </UpcomingStrip>
 
@@ -268,6 +257,52 @@ export default async function CoachHome() {
 
       {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} />}
     </main>
+  );
+}
+
+type Todo = { about: string; text: string; href: string; cta: string };
+type Upcoming = Awaited<ReturnType<typeof loadUpcoming>>;
+
+/** 경기 뒤 기록이 끝났으면 다음 경기 계획이 할 일이 된다: 포인트 → 출석 응답 순서 */
+function planTodo(up: Upcoming): Todo | null {
+  if (!up) return null;
+  const about = `다음 경기 · ${dDayLabel(up.match.played_on)} vs ${up.match.opponent}`;
+  const href = `/coach/matches/${up.match.id}`;
+  if (up.points.length === 0) return { about, text: "경기 포인트가 아직 없어요", href, cta: "다음 경기 계획 열기" };
+  if (up.waiting > 0) return { about, text: `출석 응답 안 한 선수가 ${up.waiting}명이에요`, href, cta: "다음 경기 계획에서 출석 체크" };
+  return null;
+}
+
+function TodoCard({ todo }: { todo: Todo | null }) {
+  if (!todo) return null;
+  return (
+    <section className="rounded-2xl bg-pitch p-4 text-white dark:text-black">
+      <p className="text-xs font-medium opacity-75">지금 할 일 · {todo.about}</p>
+      <p className="mt-1 text-[17px] leading-snug font-bold">{todo.text}</p>
+      <Link
+        href={todo.href}
+        className="mt-3 flex min-h-11 items-center justify-center rounded-xl bg-white text-[15px] font-semibold text-pitch dark:bg-background"
+      >
+        {todo.cta}
+      </Link>
+    </section>
+  );
+}
+
+function Points({ points, note }: { points: string[]; note: string }) {
+  return (
+    <>
+      <h2 className="text-xs font-semibold text-pitch">경기 포인트</h2>
+      <ol className="mt-1.5 space-y-1">
+        {points.map((f, i) => (
+          <li key={i} className="flex gap-2 font-medium">
+            <span className="text-pitch tabular-nums">{i + 1}</span>
+            <span>{f}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-1.5 text-xs text-muted">{note}</p>
+    </>
   );
 }
 
