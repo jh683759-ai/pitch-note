@@ -11,11 +11,12 @@ import { UpcomingHub } from "./upcoming-hub";
 
 export const metadata = { title: "경기 · pitch-note" };
 
-export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MatchPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
+  const isNew = (await searchParams).new === "1";
   const [{ match, roster, events, tags, notes }, role, staff] = await Promise.all([loadMatch(id), getRole(), staffNames()]);
   const isCoach = role === "coach";
-  if (match.status === "scheduled") return <UpcomingHub match={match} notes={notes} isCoach={isCoach} />;
+  if (match.status === "scheduled") return <UpcomingHub match={match} notes={notes} isCoach={isCoach} isNew={isNew} />;
   const supabase = await createClient();
   const { data: link } = await supabase
     .from("share_links")

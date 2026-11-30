@@ -35,9 +35,9 @@ export function RsvpBoard({ matchId, rows: initial, editable }: { matchId: strin
         <span className="font-semibold text-pitch">갈게요 {yes.length}</span>
         <span className="text-muted"> · 못 가요 {no.length} · 아직 {none.length}</span>
       </p>
-      {none.length > 0 && <p className="mt-1 text-xs text-muted">아직: {none.map((r) => r.name).join(", ")}</p>}
-      <details className="mt-3">
-        <summary className="cursor-pointer text-sm text-muted">{editable ? "선수별 보기 · 대신 누르기" : "선수별 보기"}</summary>
+      {none.length > 0 && !editable && <p className="mt-1 text-xs text-muted">아직: {none.map((r) => r.name).join(", ")}</p>}
+      <details className="mt-2" open={editable}>
+        <summary className="min-h-10 cursor-pointer content-center text-sm text-muted">선수별</summary>
         <ul className="mt-2 divide-y divide-line">
           {rows.map((r) => (
             <li key={r.id} className="flex min-h-12 items-center gap-2 py-1.5">

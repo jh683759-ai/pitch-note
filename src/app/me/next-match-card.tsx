@@ -5,7 +5,7 @@ import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { ResourceList } from "./resource-list";
 import { RsvpButtons } from "./rsvp-buttons";
 
-/** 내 페이지 맨 위: 다가오는 경기 하나. 응답 → 내 자리 → 팀 포인트 → 상대 → 자료. */
+/** 내 페이지 맨 위: 다음 경기 계획 한 카드. 출석 응답 → 경기 포인트 → 내 자리 → 작전판 → 참고(상대·자료). */
 export function NextMatchCard({ m }: { m: MyNextMatch }) {
   const kickoff = formatKickoff(m.kickoff_time);
   const lineup = m.my_lineup;
@@ -41,16 +41,9 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
           </p>
         </div>
 
-        {myPlace && (
-          <p className="text-sm">
-            <span className="mr-2 text-xs font-semibold text-muted">내 자리</span>
-            <span className="font-semibold">{myPlace}</span>
-          </p>
-        )}
-
         {m.points.length > 0 && (
           <div>
-            <p className="text-xs font-semibold text-muted">이번 경기 팀 포인트</p>
+            <p className="text-xs font-semibold text-muted">경기 포인트</p>
             <ol className="mt-1 space-y-1">
               {m.points.map((p, i) => (
                 <li key={i} className="flex gap-3 font-semibold">
@@ -60,6 +53,13 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
               ))}
             </ol>
           </div>
+        )}
+
+        {myPlace && (
+          <p className="text-sm">
+            <span className="mr-2 text-xs font-semibold text-muted">내 자리</span>
+            <span className="font-semibold">{myPlace}</span>
+          </p>
         )}
 
         {boards.length > 0 && (
@@ -80,17 +80,16 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
           </div>
         )}
 
-        {m.scout.length > 0 && (
-          <p className="text-sm">
-            <span className="mr-2 text-xs font-semibold text-muted">상대</span>
-            {m.scout.join(" · ")}
-          </p>
-        )}
-
-        {m.resources.length > 0 && (
-          <div>
-            <p className="text-xs font-semibold text-muted">경기 전에 볼 자료</p>
-            <ResourceList items={m.resources} />
+        {m.scout.length + m.resources.length > 0 && (
+          <div className="border-t border-line pt-3">
+            <p className="text-xs font-semibold text-muted">참고</p>
+            {m.scout.length > 0 && (
+              <p className="mt-1 text-sm">
+                <span className="mr-2 text-xs text-muted">상대</span>
+                {m.scout.join(" · ")}
+              </p>
+            )}
+            {m.resources.length > 0 && <ResourceList items={m.resources} />}
           </div>
         )}
       </div>

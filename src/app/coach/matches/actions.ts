@@ -234,7 +234,7 @@ export async function createUpcomingMatch(_prev: ActionResult, form: FormData): 
 
   refresh();
   revalidatePath("/coach");
-  redirect(`/coach/matches/${data.id}/plan?new=1`);
+  redirect(`/coach/matches/${data.id}?new=1`);
 }
 
 export type PlanInput = {
