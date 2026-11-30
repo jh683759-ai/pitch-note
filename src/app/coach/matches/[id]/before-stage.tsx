@@ -1,19 +1,20 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { dDayLabel, formatKickoff, formatMatchDate, matchTypeLabel, type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
+import { type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
 import type { DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
-import { BackLink } from "../ui";
-import { FinishButton, RsvpBoard } from "./rsvp-board";
+import { RsvpBoard } from "./rsvp-board";
 import { PlanForm } from "./plan-form";
 
 /**
- * 다음 경기 계획: 한 화면에서 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대·자료·포지션 → 경기 후 결과 기록.
- * 감독은 이 화면에서 바로 고친다. 기록원은 읽기만.
+ * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대·자료·포지션.
+ * 감독은 경기 전에 이 화면에서 바로 고친다. 기록원과 끝난 경기는 읽기만.
  */
-export async function UpcomingHub({ match, notes, isCoach, isNew }: { match: Match; notes: MatchNote[]; isCoach: boolean; isNew?: boolean }) {
+export async function BeforeStage({ match, notes, isCoach }: { match: Match; notes: MatchNote[]; isCoach: boolean }) {
+  // 계획은 경기 전에만 고친다. 끝난 경기는 그때 계획을 읽기만.
+  const editable = isCoach && match.status === "scheduled";
   const supabase = await createClient();
   const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, libraryRes, prevRes] = await Promise.all([
     loadActivePlayers(),
@@ -29,11 +30,11 @@ export async function UpcomingHub({ match, notes, isCoach, isNew }: { match: Mat
       .eq("match_id", match.id)
       .order("sort_order"),
     // 아래 둘은 감독이 계획을 고칠 때만 쓴다
-    isCoach
+    editable
       ? supabase.from("resources").select("id, title").eq("is_archived", false).order("created_at", { ascending: false }).limit(30)
       : null,
     // 지난 경기 '다음 경기 포인트'를 가져와 시작점으로
-    isCoach
+    editable
       ? supabase
           .from("matches")
           .select("match_notes(kind, body, sort_order)")
@@ -67,7 +68,6 @@ export async function UpcomingHub({ match, notes, isCoach, isNew }: { match: Mat
       };
     });
 
-  const kickoff = formatKickoff(match.kickoff_time);
   const squads = [1, 2, 3]
     .map((s) => ({ s, names: lineup.filter((l) => l.squad === s).map((l) => `${name.get(l.player_id) ?? "?"}${l.position ? `(${positionLabel(l.position)})` : ""}`) }))
     .filter((x) => x.names.length > 0);
@@ -93,8 +93,10 @@ export async function UpcomingHub({ match, notes, isCoach, isNew }: { match: Mat
   const attendance = (
     <section className="card p-4">
       <h2 className="mb-1 font-semibold">출석 체크</h2>
-      <RsvpBoard matchId={match.id} rows={rows} editable={isCoach} />
-      <p className="mt-2 text-xs text-muted">선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기 후 출석의 기본값이 돼요.</p>
+      <RsvpBoard matchId={match.id} rows={rows} editable={editable} />
+      {editable && (
+        <p className="mt-2 text-xs text-muted">선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기 중 출석의 기본값이 돼요.</p>
+      )}
     </section>
   );
 
@@ -124,49 +126,34 @@ export async function UpcomingHub({ match, notes, isCoach, isNew }: { match: Mat
     </section>
   ) : null;
 
+  if (editable) {
+    return (
+      <PlanForm
+        matchId={match.id}
+        initialPoints={points.map((n) => n.body)}
+        lastFocus={lastFocus}
+        initialScout={scout.map((n) => ({ body: n.body, visibility: n.visibility === "team" ? "team" : "coach" }))}
+        resources={(libraryRes?.data ?? []).map((r) => ({ id: r.id, title: r.title }))}
+        initialResourceIds={resources.map((r) => r.id)}
+        players={players.filter((p) => p.membership === "regular").map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
+        initialLineup={lineup}
+        attendance={attendance}
+        board={board}
+      />
+    );
+  }
   return (
-    // 감독은 고치면 아래에 저장 버튼이 붙으니 그만큼 비워 둔다
-    <main className={`pt-6 ${isCoach ? "pb-28" : "pb-10"}`}>
-      <BackLink href="/coach/matches">경기 목록</BackLink>
-      <div className="mt-2 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-pitch">다음 경기 계획 · {dDayLabel(match.played_on)}</p>
-          <h1 className="truncate text-2xl font-bold">vs {match.opponent}</h1>
-          <p className="mt-1 text-sm text-muted">
-            {formatMatchDate(match.played_on)}
-            {kickoff ? ` ${kickoff}` : ""} · {matchTypeLabel(match.match_type)}
-            {match.venue ? ` · ${match.venue}` : ""}
-          </p>
-        </div>
-        <Link href={`/coach/matches/${match.id}/edit`} className="shrink-0 py-1 text-sm text-muted">
-          수정
-        </Link>
-      </div>
-      {isNew && <p className="mt-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">다음 경기를 만들었어요. 경기 포인트만 써도 충분해요.</p>}
-
-      {isCoach ? (
-        <PlanForm
-          matchId={match.id}
-          initialPoints={points.map((n) => n.body)}
-          lastFocus={lastFocus}
-          initialScout={scout.map((n) => ({ body: n.body, visibility: n.visibility === "team" ? "team" : "coach" }))}
-          resources={(libraryRes?.data ?? []).map((r) => ({ id: r.id, title: r.title }))}
-          initialResourceIds={resources.map((r) => r.id)}
-          players={players.filter((p) => p.membership === "regular").map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
-          initialLineup={lineup}
-          attendance={attendance}
-          board={board}
-        />
-      ) : (
-        <div className="mt-4 space-y-4">
-          {attendance}
-          <ReadOnlyPlan points={points} scout={scout} resources={resources} squads={squads} noSquad={noSquad.map((l) => `${name.get(l.player_id) ?? "?"}(${positionLabel(l.position)})`)} />
-        </div>
-      )}
-
-      {/* 경기 후: 같은 경기에서 결과 기록으로 */}
-      <FinishButton matchId={match.id} />
-    </main>
+    <div className="mt-4 space-y-4">
+      {attendance}
+      <ReadOnlyPlan
+        points={points}
+        scout={scout}
+        resources={resources}
+        squads={squads}
+        noSquad={noSquad.map((l) => `${name.get(l.player_id) ?? "?"}(${positionLabel(l.position)})`)}
+      />
+      {board}
+    </div>
   );
 }
 

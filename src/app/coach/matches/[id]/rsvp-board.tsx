@@ -91,9 +91,9 @@ export function FinishButton({ matchId }: { matchId: string }) {
         onClick={() => start(async () => setError((await finishMatch(matchId)).error))}
         className="btn-ghost w-full"
       >
-        {pending ? "넘어가는 중…" : "경기 끝났어요 · 결과 기록하기 →"}
+        {pending ? "넘어가는 중…" : "경기 시작 · 기록하기 →"}
       </button>
-      <p className="mt-2 text-center text-xs text-muted">출석 → 골·실점 → 메모 순서로 이어져요. 계획은 그대로 남아요.</p>
+      <p className="mt-2 text-center text-xs text-muted">출석 → 골·실점을 적고, 끝나면 경기 후 탭에서 메모를 써요. 계획은 그대로 남아요.</p>
       <ErrorBox error={error} />
     </div>
   );
