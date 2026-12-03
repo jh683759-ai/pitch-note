@@ -99,10 +99,7 @@ export async function setScore(id: string, our: number, their: number): Promise<
 // ---------------------------------------------------------------------------
 // 출석
 // ---------------------------------------------------------------------------
-export async function saveAttendance(
-  matchId: string,
-  rows: { player_id: string; status: AttendanceStatus }[],
-): Promise<ActionResult> {
+export async function saveAttendance(matchId: string, rows: { player_id: string; status: AttendanceStatus }[]): Promise<ActionResult> {
   if (!rows.some((r) => r.status === "played")) return { error: "출전한 선수를 한 명 이상 골라주세요." };
 
   const supabase = await createClient();
@@ -120,11 +117,7 @@ export async function addGuest(name: string): Promise<{ error: string | null; id
   if (trimmed.length > 30) return { error: "이름은 30자 이내로 입력하세요." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("players")
-    .insert({ name: trimmed, membership: "guest" })
-    .select("id")
-    .single();
+  const { data, error } = await supabase.from("players").insert({ name: trimmed, membership: "guest" }).select("id").single();
   if (error) return { error: friendlyMatchError(error) };
   revalidatePath("/coach/players");
   return { error: null, id: data.id };
@@ -271,7 +264,7 @@ export async function saveMatchPlan(matchId: string, plan: PlanInput): Promise<A
   if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
   revalidatePath("/coach");
-  redirect(`/coach/matches/${matchId}`);
+  return { error: null };
 }
 
 /** 작전판 저장: 경기의 작전판(최대 3개)을 통째로 바꾼다 */
@@ -310,7 +303,7 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const { error } = await supabase.rpc("save_tactic_boards", { p_match_id: matchId, p_boards: clean });
   if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
-  redirect(`/coach/matches/${matchId}`);
+  return { error: null };
 }
 
 /** 감독이 대신 참석 응답 (계정 없는 선수, 단톡방으로 답한 선수). answer=null이면 응답 지우기 */

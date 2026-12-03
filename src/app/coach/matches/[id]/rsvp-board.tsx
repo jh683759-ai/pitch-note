@@ -33,7 +33,10 @@ export function RsvpBoard({ matchId, rows: initial, editable }: { matchId: strin
     <div>
       <p className="text-sm">
         <span className="font-semibold text-pitch">갈게요 {yes.length}</span>
-        <span className="text-muted"> · 못 가요 {no.length} · 아직 {none.length}</span>
+        <span className="text-muted">
+          {" "}
+          · 못 가요 {no.length} · 아직 {none.length}
+        </span>
       </p>
       {none.length > 0 && !editable && <p className="mt-1 text-xs text-muted">아직: {none.map((r) => r.name).join(", ")}</p>}
       <details className="mt-2" open={editable}>

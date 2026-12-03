@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { POSITIONS, positionLabel, type Position } from "@/lib/players";
 import {
   BOARD_TITLES,
@@ -18,8 +18,8 @@ import {
   type Spot,
 } from "@/lib/tactics";
 import { PitchLines, TOKEN_OFFSET, TokenFace } from "@/components/tactic-pitch";
-import { saveTacticBoards } from "../../actions";
-import { ErrorBox, StickyActions } from "../../ui";
+
+export type BoardPrevious = { opponent: string; playedOn: string; boards: Board[] };
 
 export type RosterPlayer = {
   id: string;
@@ -42,17 +42,19 @@ const RSVP_ORDER = { yes: 0, null: 1, no: 2 } as const;
 /**
  * 작전판 편집. 지금 상황(누가 오는지) → 판 위에 선수 놓기 → 역할 → 작전 설명.
  * 선수 칩을 끌어 자리에 놓거나, 자리를 누르고 선수를 누른다. 동그라미를 끌면 위치를 옮긴다.
+ * 경기 전 화면의 작전판 카드 안에 열린다. 저장은 화면 아래 '저장' 하나로 계획과 함께 한다.
  */
 export function BoardEditor({
-  matchId,
   initialBoards,
   roster,
   previous,
+  onChange,
 }: {
-  matchId: string;
   initialBoards: Board[];
   roster: RosterPlayer[];
-  previous: { opponent: string; playedOn: string; boards: Board[] } | null;
+  previous: BoardPrevious | null;
+  /** 고칠 때마다 지금 판 전체를 알린다 */
+  onChange: (boards: Board[]) => void;
 }) {
   const [boards, setBoards] = useState<Board[]>(initialBoards.length ? initialBoards : [emptyBoard()]);
   const [active, setActive] = useState(0);
@@ -60,8 +62,7 @@ export function BoardEditor({
   const [arrowMode, setArrowMode] = useState(false);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   const [showPrev, setShowPrev] = useState(initialBoards.length === 0 && !!previous);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const touched = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const pitchRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -75,7 +76,14 @@ export function BoardEditor({
   const selSpot = sel != null ? board.spots[sel] : null;
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
-  const touch = () => rootRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  const touch = () => {
+    touched.current = true;
+    rootRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  // 처음 열었을 때(빈 판)는 알리지 않는다: 손댄 뒤부터 저장 대상
+  useEffect(() => {
+    if (touched.current) onChange(boards);
+  }, [boards, onChange]);
 
   const update = (fn: (b: Board) => Board) => {
     setBoards((bs) => bs.map((b, i) => (i === active ? fn(b) : b)));
@@ -222,12 +230,6 @@ export function BoardEditor({
     touch();
   };
 
-  const onSave = () =>
-    start(async () => {
-      const res = await saveTacticBoards(matchId, boards);
-      setError(res?.error ?? null);
-    });
-
   const draw = (s: Spot): DrawSpot => {
     const p = s.player_id ? byId.get(s.player_id) : undefined;
     return { ...s, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
@@ -238,7 +240,7 @@ export function BoardEditor({
   const hasPlanned = roster.some((p) => p.planned);
 
   return (
-    <div ref={rootRef} className="mt-4 space-y-4">
+    <div ref={rootRef} className="space-y-4">
       {showPrev && previous && (
         <div className="flex items-center gap-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">
           <p className="min-w-0 flex-1">
@@ -341,7 +343,7 @@ export function BoardEditor({
 
       {/* 고른 자리: 선수·역할·움직임 */}
       {selSpot ? (
-        <section className="card space-y-3 p-4">
+        <section className="space-y-3 rounded-xl border border-line p-3">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold">
               {positionLabel(selSpot.position)} 자리 ·{" "}
@@ -419,7 +421,7 @@ export function BoardEditor({
       )}
 
       {/* 선수 (갈게요 → 미응답 → 못 가요) */}
-      <section className="card p-4">
+      <section className="rounded-xl border border-line p-3">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-semibold">선수</h2>
           {hasPlanned && (
@@ -475,7 +477,7 @@ export function BoardEditor({
       </section>
 
       {/* 작전 설명 + 판 설정 */}
-      <section className="card space-y-3 p-4">
+      <section className="space-y-3 rounded-xl border border-line p-3">
         <h2 className="font-semibold">작전 설명</h2>
         <textarea
           value={board.note}
@@ -526,13 +528,6 @@ export function BoardEditor({
           {ghost.label}
         </span>
       )}
-
-      <ErrorBox error={error} />
-      <StickyActions>
-        <button type="button" disabled={pending} onClick={onSave} className="btn-primary flex-1">
-          {pending ? "저장 중…" : "저장"}
-        </button>
-      </StickyActions>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
 import { RsvpBoard } from "./rsvp-board";
-import { BoardOpenLink } from "./board-open-link";
+import { loadBoardEditor } from "./board-data";
 import { PlanForm } from "./plan-form";
 
 /**
@@ -107,33 +107,29 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     </section>
   );
 
-  const board = isCoach ? (
-    <section className="card p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="font-semibold">작전판</h2>
-        <BoardOpenLink
-          href={`/coach/matches/${match.id}/board`}
-          className={`min-h-10 content-center px-1 text-sm ${firstBoard ? "text-muted" : "font-semibold text-pitch"}`}
-        >
-          {firstBoard ? "고치기" : "만들기"} →
-        </BoardOpenLink>
+  // 작전판 미리보기 (판이 있을 때). 편집은 계획 화면 카드 안에서 연다.
+  const boardPreview = firstBoard ? (
+    <div className="flex gap-3">
+      <TacticPitch spots={boardSpots} small className="w-28 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-2 text-sm">
+        <p className="text-xs text-muted">{boards.map((b) => `${b.title}${b.visibility === "coach" ? "(감독만)" : ""}`).join(" · ")}</p>
+        {firstBoard.note && <p className="line-clamp-3">{firstBoard.note}</p>}
+        <RoleList spots={boardSpots} />
       </div>
-      {!firstBoard ? (
-        <p className="text-sm text-muted">포메이션에 선수를 놓고 역할·작전을 적어요. 팀 공개로 두면 선수 다음 경기 카드에 떠요.</p>
-      ) : (
-        <div className="flex gap-3">
-          <TacticPitch spots={boardSpots} small className="w-28 shrink-0" />
-          <div className="min-w-0 flex-1 space-y-2 text-sm">
-            <p className="text-xs text-muted">{boards.map((b) => `${b.title}${b.visibility === "coach" ? "(감독만)" : ""}`).join(" · ")}</p>
-            {firstBoard.note && <p className="line-clamp-3">{firstBoard.note}</p>}
-            <RoleList spots={boardSpots} />
-          </div>
-        </div>
-      )}
-    </section>
+    </div>
   ) : null;
 
+  // 끝난 경기: 감독은 그때 작전판을 읽기만
+  const board =
+    isCoach && firstBoard ? (
+      <section className="card p-4">
+        <h2 className="mb-2 font-semibold">작전판</h2>
+        {boardPreview}
+      </section>
+    ) : null;
+
   if (editable) {
+    const editor = await loadBoardEditor(match.id, players, rsvpRes.data ?? [], lineup);
     return (
       <PlanForm
         matchId={match.id}
@@ -147,7 +143,8 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
           .map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
         initialLineup={lineup}
         attendance={attendance}
-        board={board}
+        boardPreview={boardPreview}
+        boardEditor={editor}
       />
     );
   }

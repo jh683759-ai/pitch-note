@@ -4,17 +4,7 @@ import { useState, useTransition } from "react";
 import { setScore } from "../actions";
 
 /** 스코어는 골을 적으면 따라 올라가고, 기억 안 나는 골이 있으면 여기서 직접 맞춘다. */
-export function ScoreEditor({
-  matchId,
-  our,
-  their,
-  result,
-}: {
-  matchId: string;
-  our: number;
-  their: number;
-  result: string | null;
-}) {
+export function ScoreEditor({ matchId, our, their, result }: { matchId: string; our: number; their: number; result: string | null }) {
   const [editing, setEditing] = useState(false);
   const [o, setO] = useState(our);
   const [t, setT] = useState(their);
@@ -85,11 +75,21 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
     <div className="flex flex-col items-center gap-1">
       <span className="text-xs text-muted">{label}</span>
       <div className="flex items-center gap-2">
-        <button type="button" aria-label={`${label} 1 빼기`} className="btn-ghost h-12 w-12 px-0 text-xl" onClick={() => onChange(Math.max(0, value - 1))}>
+        <button
+          type="button"
+          aria-label={`${label} 1 빼기`}
+          className="btn-ghost h-12 w-12 px-0 text-xl"
+          onClick={() => onChange(Math.max(0, value - 1))}
+        >
           −
         </button>
         <span className="w-10 text-center text-3xl font-bold tabular-nums">{value}</span>
-        <button type="button" aria-label={`${label} 1 더하기`} className="btn-ghost h-12 w-12 px-0 text-xl" onClick={() => onChange(Math.min(99, value + 1))}>
+        <button
+          type="button"
+          aria-label={`${label} 1 더하기`}
+          className="btn-ghost h-12 w-12 px-0 text-xl"
+          onClick={() => onChange(Math.min(99, value + 1))}
+        >
           +
         </button>
       </div>
