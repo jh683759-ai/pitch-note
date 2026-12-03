@@ -216,6 +216,40 @@ export type Database = {
           },
         ];
       };
+      match_checkins: {
+        Row: {
+          body: string;
+          created_at: string;
+          match_id: string;
+          minutes: number | null;
+          player_id: string;
+          rpe: number;
+          sore_parts: string[];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          match_id: string;
+          minutes?: number | null;
+          player_id: string;
+          rpe: number;
+          sore_parts?: string[];
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          match_id?: string;
+          minutes?: number | null;
+          player_id?: string;
+          rpe?: number;
+          sore_parts?: string[];
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       match_attendance: {
         Row: {
           created_at: string;
@@ -792,6 +826,40 @@ export type Database = {
         };
         Relationships: [];
       };
+      set_plays: {
+        Row: {
+          created_at: string;
+          id: string;
+          side: string;
+          situation: string;
+          sort_order: number;
+          steps: string[];
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          side: string;
+          situation: string;
+          sort_order?: number;
+          steps: string[];
+          title: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          side?: string;
+          situation?: string;
+          sort_order?: number;
+          steps?: string[];
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       share_links: {
         Row: {
           created_at: string;
@@ -1064,6 +1132,13 @@ export type Database = {
       my_role: { Args: Record<PropertyKey, never>; Returns: string };
       my_player_id: { Args: Record<PropertyKey, never>; Returns: string };
       my_page: { Args: Record<PropertyKey, never>; Returns: Json };
+      my_checkin: { Args: Record<PropertyKey, never>; Returns: Json };
+      save_checkin: {
+        Args: { p_match_id: string; p_rpe: number; p_minutes: number | null; p_body: string; p_parts: string[] };
+        Returns: undefined;
+      };
+      save_set_plays: { Args: { p_plays: Json }; Returns: undefined };
+      today_kst: { Args: Record<PropertyKey, never>; Returns: string };
       my_prep: { Args: Record<PropertyKey, never>; Returns: Json };
       my_next_match: { Args: Record<PropertyKey, never>; Returns: Json };
       save_tactic_boards: { Args: { p_match_id: string; p_boards: Json }; Returns: undefined };

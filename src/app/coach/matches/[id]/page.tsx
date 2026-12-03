@@ -9,6 +9,7 @@ import { CopyButton } from "../../share/share-controls";
 import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
+import { CheckinSummary, PrepExtras } from "./prep-extras";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -97,7 +98,13 @@ export default async function MatchPage({
         <p className="mt-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">다음 경기를 만들었어요. 경기 포인트만 써도 충분해요.</p>
       )}
 
-      {stage === "before" && <BeforeStage match={match} notes={notes} isCoach={isCoach} />}
+      {stage === "before" && (
+        <>
+          <BeforeStage match={match} notes={notes} isCoach={isCoach} />
+          {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
+          {scheduled && <PrepExtras matchId={id} isCoach={isCoach} />}
+        </>
+      )}
 
       {stage === "during" && scheduled && (
         <div className="mt-4">
@@ -228,6 +235,8 @@ export default async function MatchPage({
               </ul>
             )}
           </Step>
+
+          {isCoach && <CheckinSummary matchId={id} playedIds={played.map((r) => r.player.id)} />}
         </>
       )}
     </main>

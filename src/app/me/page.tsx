@@ -8,12 +8,23 @@ import { getMyPrep } from "@/lib/prep";
 import { ResourceList } from "./resource-list";
 import { getMyNextMatch } from "@/lib/next-match";
 import { NextMatchCard } from "./next-match-card";
+import { getMyCheckin, loadSetPlays } from "@/lib/conditioning-data";
+import { CheckinCard } from "./checkin-card";
+import { WarmupCard } from "@/components/warmup-card";
+import { SetPlaysList } from "@/components/set-plays-list";
 
 export const metadata = { title: "내 기록 · pitch-note" };
 
 // 선수 첫 화면: 지금 할 일(다음 경기 → 노트 쓰기 → 내 준비 → 자료)이 위, 기록은 아래.
 export default async function MyPage({ searchParams }: { searchParams: Promise<{ trained?: string }> }) {
-  const [p, prep, next, sp] = await Promise.all([getMyPage(), getMyPrep(), getMyNextMatch(), searchParams]);
+  const [p, prep, next, sp, checkin, plays] = await Promise.all([
+    getMyPage(),
+    getMyPrep(),
+    getMyNextMatch(),
+    searchParams,
+    getMyCheckin(),
+    loadSetPlays(),
+  ]);
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
@@ -32,7 +43,21 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
         </div>
       </div>
 
+      {/* 경기 다음 날: 컨디션 체크가 가장 급하다 (답 안 했으면 맨 위) */}
+      {checkin && !checkin.answered && <CheckinCard c={checkin} />}
+
       {next && <NextMatchCard m={next} />}
+
+      {/* 다음 경기 전: 세트피스 약속 + 10분 워밍업 */}
+      {next && plays.length > 0 && (
+        <section className="card p-4">
+          <h2 className="mb-2 text-sm font-semibold">세트피스 약속</h2>
+          <SetPlaysList plays={plays} />
+        </section>
+      )}
+      {next && <WarmupCard />}
+
+      {checkin?.answered && <CheckinCard c={checkin} />}
 
       {p.todo_match && (
         <Link href={`/me/m/${p.todo_match.id}`} className="card flex items-center gap-3 border-pitch p-4 ring-1 ring-pitch/30">
