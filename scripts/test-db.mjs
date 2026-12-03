@@ -935,4 +935,50 @@ await as("authenticated", COACH, async () => {
   ok("경기를 지우면 작전판도 함께 지워진다");
 });
 
+// --- 감독 노트 (오늘의 질문) -------------------------------------------------
+console.log("감독 노트");
+await as("authenticated", COACH, async () => {
+  const [m] = await q(
+    `insert into matches (season_id, played_on, opponent, status) values ($1, '2099-01-11', '노트FC', 'scheduled') returning id`,
+    [ids.season],
+  );
+  const [r] = await q(
+    `insert into coach_reflections (card_id, question, match_id, body) values ('counterpress', '뺏기면 5초 동안 누가?', $1, '가까운 두 명') returning *`,
+    [m.id],
+  );
+  assert.equal(r.created_by, COACH);
+  await rejects(
+    q(`insert into coach_reflections (card_id, question, body) values ('x', '질문', '   ')`),
+    /check/,
+    "빈 생각은 저장하지 않는다",
+  );
+  await q(
+    `insert into coach_guide_daily (day, stage, match_id, card_id, context, question, model) values ('2026-12-02', 'after', $1, 'counterpress', '실점 3개 중 전환 실수 2개', '그 순간 누가 가장 가까웠나요?', 'test')`,
+    [m.id],
+  );
+  await q(
+    `insert into coach_guide_daily (day, stage, card_id, question) values ('2026-12-02', 'any', 'x', '중복') on conflict (day) do nothing`,
+  );
+  assert.equal((await q(`select question from coach_guide_daily where day = '2026-12-02'`))[0].question, "그 순간 누가 가장 가까웠나요?");
+  await q(`delete from matches where id = $1`, [m.id]);
+  assert.equal((await q(`select match_id from coach_reflections where id = $1`, [r.id]))[0].match_id, null);
+  ok("감독은 생각을 적고, 오늘의 질문은 하루 하나, 경기를 지워도 생각은 남는다");
+});
+for (const [role, uid, who] of [
+  ["authenticated", REC, "기록원은"],
+  ["authenticated", PL, "선수는"],
+  ["authenticated", STRANGER, "승인 안 된 사용자는"],
+]) {
+  await as(role, uid, async () => {
+    assert.equal((await q(`select * from coach_reflections`)).length, 0);
+    assert.equal((await q(`select * from coach_guide_daily`)).length, 0);
+    await rejects(
+      q(`insert into coach_reflections (card_id, question, body) values ('x', '질문', '몰래')`),
+      /row-level security/,
+      `${who} 감독 노트를 쓸 수 없다`,
+    );
+  });
+}
+await as("anon", null, () => rejects(q(`select * from coach_reflections`), /permission denied/, "anon은 감독 노트를 못 읽는다"));
+
 console.log("\nall DB tests passed");

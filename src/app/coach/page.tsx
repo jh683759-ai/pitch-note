@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { formatMatchDate, todayKST } from "@/lib/matches";
@@ -16,11 +17,13 @@ import { sharePath, siteUrl } from "@/lib/site";
 import { ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
+import { GuideCard, GuideCardSkeleton } from "./guide-card";
 
 export const metadata = { title: "홈 · pitch-note" };
 
 // 감독 홈: 지금 상황과 다음 할 일만. 숫자는 표본이 충분할 때만 보인다.
-export default async function CoachHome() {
+export default async function CoachHome({ searchParams }: { searchParams: Promise<{ g?: string }> }) {
+  const skip = Math.max(0, Math.min(99, Number((await searchParams).g) || 0));
   const supabase = await createClient();
   const isCoach = (await getRole()) === "coach";
   const [matchesRes, summaryRes, playersRes, shareRes, pendingRes, upcoming] = await Promise.all([
@@ -37,6 +40,12 @@ export default async function CoachHome() {
     supabase.from("members").select("user_id", { count: "exact", head: true }).eq("status", "pending"),
     loadUpcoming(),
   ]);
+  // 감독 노트: 감독만. 무거운 AI 호출이 있어도 홈의 나머지는 먼저 뜬다.
+  const guide = isCoach ? (
+    <Suspense fallback={<GuideCardSkeleton />}>
+      <GuideCard skip={skip} />
+    </Suspense>
+  ) : null;
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
@@ -62,6 +71,7 @@ export default async function CoachHome() {
             + 경기 기록
           </Link>
         </div>
+        {guide}
         {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} />}
       </main>
     );
@@ -160,6 +170,9 @@ export default async function CoachHome() {
       ) : (
         <p className="px-1 text-[13px] text-muted">✓ 지금 특별히 챙길 신호는 없어요</p>
       )}
+
+      {/* 감독 노트: 질문 하나. 답은 감독이 */}
+      {guide}
 
       {/* 3. 시즌 */}
       <section className="card p-4">
