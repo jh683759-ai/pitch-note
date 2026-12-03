@@ -60,7 +60,7 @@ export function BoardEditor({
   /** 고칠 때마다 지금 판 전체를 알린다 */
   onChange: (boards: Board[]) => void;
 }) {
-  const [boards, setBoards] = useState<Board[]>(initialBoards.length ? initialBoards : [emptyBoard()]);
+  const [boards, setBoards] = useState<Board[]>(initialBoards.length ? initialBoards : [{ ...emptyBoard(quarterTitle(1)), quarter: 1 }]);
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
   const [arrowMode, setArrowMode] = useState(false);
@@ -214,14 +214,6 @@ export function BoardEditor({
       title: q ? quarterTitle(q) : /^\d쿼터$/.test(b.title) ? "기본" : b.title,
     }));
 
-  /** 지금 판을 1쿼터로 두고 2~4쿼터를 복사해 만든다 */
-  const splitQuarters = () => {
-    const copies = QUARTERS.map((q) => ({ ...board, quarter: q, title: quarterTitle(q), spots: board.spots.map((s) => ({ ...s })) }));
-    setBoards((bs) => [...bs.slice(0, active), ...copies, ...bs.slice(active + 1)].slice(0, MAX_BOARDS));
-    setSel(null);
-    touch();
-  };
-
   const setFormation = (f: Formation) => {
     update((b) => ({ ...b, formation: f, spots: presetSpots(f, b.spots) }));
     setArrowMode(false);
@@ -243,14 +235,22 @@ export function BoardEditor({
       };
     });
 
+  // 쿼터를 안 쓴 판(예전 '기본')만 있으면 그 판을 1쿼터로 보고 이어간다
+  const anyQuarter = boards.some((b) => b.quarter);
+  const lastQ = anyQuarter ? Math.max(...boards.map((b) => b.quarter ?? 0)) : 1;
+  const nextQ = lastQ < QUARTERS.length ? lastQ + 1 : null;
+  const nextTitle = nextQ
+    ? quarterTitle(nextQ)
+    : (BOARD_TITLES.find((t) => !boards.some((b) => b.title === t)) ?? `판 ${boards.length + 1}`);
+
+  /** 판 추가 = 다음 쿼터. 지금 판 배치를 그대로 이어받아 조금만 고친다. 4쿼터 뒤에는 세트피스 판 */
   const addBoard = () => {
     if (boards.length >= MAX_BOARDS) return;
-    // 쿼터 판이 있으면 다음 쿼터, 아니면 다음 이름
-    const usedQ = new Set(boards.map((b) => b.quarter));
-    const nextQ = usedQ.size > 1 || boards.some((b) => b.quarter) ? QUARTERS.find((q) => !usedQ.has(q)) : undefined;
-    const title = nextQ ? quarterTitle(nextQ) : (BOARD_TITLES.find((t) => !boards.some((b) => b.title === t)) ?? `판 ${boards.length + 1}`);
-    // 지금 판을 복사해서 시작 (쿼터·세트피스는 보통 기본 판에서 조금만 바꾼다)
-    setBoards((bs) => [...bs, { ...board, title, quarter: nextQ ?? null, note: "", spots: board.spots.map((s) => ({ ...s })) }]);
+    const copy = { ...board, title: nextTitle, quarter: nextQ, note: "", spots: board.spots.map((s) => ({ ...s })) };
+    setBoards((bs) => [
+      ...bs.map((b) => (!anyQuarter && b === board && b.title === "기본" ? { ...b, quarter: 1, title: quarterTitle(1) } : b)),
+      copy,
+    ]);
     setActive(boards.length);
     setSel(null);
     touch();
@@ -324,7 +324,7 @@ export function BoardEditor({
         ))}
         {boards.length < MAX_BOARDS && (
           <button type="button" onClick={addBoard} className="min-h-10 rounded-lg border border-dashed border-line px-3 text-sm text-muted">
-            + 판 추가
+            + {nextTitle}
           </button>
         )}
       </div>
@@ -354,11 +354,6 @@ export function BoardEditor({
           </button>
         </div>
         <span className="text-xs text-muted">GK 포함</span>
-        {!boards.some((b) => b.quarter) && boards.length + 3 <= MAX_BOARDS && (
-          <button type="button" onClick={splitQuarters} className="ml-auto min-h-10 px-1 text-sm text-pitch underline">
-            쿼터별로 나누기
-          </button>
-        )}
       </div>
 
       {/* 포메이션 (인원에 맞는 것만) */}
