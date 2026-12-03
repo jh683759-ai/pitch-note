@@ -4,7 +4,7 @@ import { formatMatchDate } from "@/lib/matches";
 import { CARD_BY_ID } from "@/lib/coach-agent/library";
 import { pickGuide, type GuidePick } from "@/lib/coach-agent/pick";
 import { loadTeamContext } from "@/lib/coach-agent/context";
-import { aiEnabled, generateGuide } from "@/lib/coach-agent/ai";
+import { todaysAiGuide } from "@/lib/coach-agent/ai";
 import { ReflectionForm } from "./guide/reflection-form";
 
 const kstDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
@@ -25,34 +25,10 @@ export async function GuideCard({ skip = 0 }: { skip?: number }) {
     skip,
   });
 
-  // AI 질문은 첫 카드에만, 하루 한 번 (coach_guide_daily). '다른 질문'은 기본 카드로 넘긴다.
+  // AI 질문은 첫 카드에만, 하루 한 번 (비용 안전장치는 ai.ts). '다른 질문'은 기본 카드로 넘긴다.
   let pick: GuidePick & { ai?: boolean } = base;
-  if (skip === 0 && aiEnabled()) {
-    const { data: cached, error } = await supabase.from("coach_guide_daily").select("*").eq("day", ctx.today).maybeSingle();
-    let ai =
-      cached && CARD_BY_ID.has(cached.card_id) ? { card_id: cached.card_id, context: cached.context, question: cached.question } : null;
-    if (!ai && !error) {
-      const made = await generateGuide(ctx, base);
-      if (made) {
-        ai = made;
-        await supabase
-          .from("coach_guide_daily")
-          .upsert(
-            {
-              day: ctx.today,
-              stage: base.stage,
-              match_id: base.matchId,
-              card_id: made.card_id,
-              context: made.context,
-              question: made.question,
-              model: made.model,
-            },
-            { onConflict: "day", ignoreDuplicates: true },
-          );
-      }
-    }
-    if (ai) pick = { ...base, card: CARD_BY_ID.get(ai.card_id)!, question: ai.question, context: ai.context, ai: true };
-  }
+  const ai = skip === 0 ? await todaysAiGuide(supabase, ctx, base) : null;
+  if (ai) pick = { ...base, card: CARD_BY_ID.get(ai.card_id)!, question: ai.question, context: ai.context, ai: true };
 
   const { card } = pick;
   const { data: past } = await supabase
