@@ -17,7 +17,7 @@ import {
   type Visibility,
 } from "@/lib/matches";
 
-import { FORMATION_KEYS, MAX_BOARDS, type Board } from "@/lib/tactics";
+import { defaultFormation, DEFAULT_PLAYERS, formationFits, MAX_BOARDS, MAX_PLAYERS, MIN_PLAYERS, type Board } from "@/lib/tactics";
 
 export type ActionResult = { error: string | null };
 
@@ -275,12 +275,15 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const pct = (v: number | null) => (v == null || !Number.isFinite(v) ? null : Math.round(Math.min(100, Math.max(0, v))));
   const clean = boards.map((b) => {
     const seen = new Set<string>();
+    const players = Number.isInteger(b.players) ? Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, b.players)) : DEFAULT_PLAYERS;
     return {
       title: b.title.trim().slice(0, 20) || "기본",
-      formation: FORMATION_KEYS.includes(b.formation) ? b.formation : "1-2-1",
+      players,
+      quarter: b.quarter && [1, 2, 3, 4].includes(b.quarter) ? b.quarter : null,
+      formation: formationFits(b.formation, players) ? b.formation : defaultFormation(players),
       note: b.note.trim().slice(0, 500),
       visibility: b.visibility === "coach" ? "coach" : "team",
-      spots: b.spots.slice(0, 5).map((s, slot) => {
+      spots: b.spots.slice(0, players).map((s, slot) => {
         // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
         if (pid) seen.add(pid);

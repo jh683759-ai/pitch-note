@@ -6,11 +6,15 @@ import {
   BOARD_TITLES,
   clampPct,
   COMMON_ROLES,
+  defaultFormation,
   emptyBoard,
-  FORMATION_KEYS,
-  FORMATIONS,
+  formationsFor,
   MAX_BOARDS,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
   presetSpots,
+  QUARTERS,
+  quarterTitle,
   ROLE_PRESETS,
   type Board,
   type DrawSpot,
@@ -193,6 +197,31 @@ export function BoardEditor({
     setSel(null);
   };
 
+  /** 인원을 바꾸면 그 인원의 기본 포메이션으로 다시 놓는다 (앞자리 선수는 그대로) */
+  const setPlayers = (n: number) => {
+    if (n < MIN_PLAYERS || n > MAX_PLAYERS) return;
+    const f = defaultFormation(n);
+    update((b) => ({ ...b, players: n, formation: f, spots: presetSpots(f, b.spots) }));
+    setSel(null);
+    setArrowMode(false);
+  };
+
+  const setQuarter = (q: number | null) =>
+    update((b) => ({
+      ...b,
+      quarter: q,
+      // 이름이 비었거나 쿼터 이름이면 쿼터를 따라간다
+      title: q ? quarterTitle(q) : /^\d쿼터$/.test(b.title) ? "기본" : b.title,
+    }));
+
+  /** 지금 판을 1쿼터로 두고 2~4쿼터를 복사해 만든다 */
+  const splitQuarters = () => {
+    const copies = QUARTERS.map((q) => ({ ...board, quarter: q, title: quarterTitle(q), spots: board.spots.map((s) => ({ ...s })) }));
+    setBoards((bs) => [...bs.slice(0, active), ...copies, ...bs.slice(active + 1)].slice(0, MAX_BOARDS));
+    setSel(null);
+    touch();
+  };
+
   const setFormation = (f: Formation) => {
     update((b) => ({ ...b, formation: f, spots: presetSpots(f, b.spots) }));
     setArrowMode(false);
@@ -214,10 +243,14 @@ export function BoardEditor({
       };
     });
 
-  const addBoard = (title: string) => {
+  const addBoard = () => {
     if (boards.length >= MAX_BOARDS) return;
-    // 지금 판을 복사해서 시작 (2조·세트피스는 보통 기본 판에서 조금만 바꾼다)
-    setBoards((bs) => [...bs, { ...board, title, note: "", spots: board.spots.map((s) => ({ ...s })) }]);
+    // 쿼터 판이 있으면 다음 쿼터, 아니면 다음 이름
+    const usedQ = new Set(boards.map((b) => b.quarter));
+    const nextQ = usedQ.size > 1 || boards.some((b) => b.quarter) ? QUARTERS.find((q) => !usedQ.has(q)) : undefined;
+    const title = nextQ ? quarterTitle(nextQ) : (BOARD_TITLES.find((t) => !boards.some((b) => b.title === t)) ?? `판 ${boards.length + 1}`);
+    // 지금 판을 복사해서 시작 (쿼터·세트피스는 보통 기본 판에서 조금만 바꾼다)
+    setBoards((bs) => [...bs, { ...board, title, quarter: nextQ ?? null, note: "", spots: board.spots.map((s) => ({ ...s })) }]);
     setActive(boards.length);
     setSel(null);
     touch();
@@ -264,7 +297,10 @@ export function BoardEditor({
       {/* 지금 상황: 누가 오는지, 판에 몇 명 놓았는지 */}
       <p className="text-sm">
         <span className="font-semibold">갈게요 {going}명</span>
-        <span className="text-muted"> · 이 판에 {placed.size}/5명</span>
+        <span className="text-muted">
+          {" "}
+          · 이 판에 {placed.size}/{board.players}명
+        </span>
         {noGo.length > 0 && <span className="text-danger"> · 못 간다는 선수 {noGo.length}명이 판에 있어요</span>}
       </p>
 
@@ -287,28 +323,56 @@ export function BoardEditor({
           </button>
         ))}
         {boards.length < MAX_BOARDS && (
-          <button
-            type="button"
-            onClick={() => addBoard(BOARD_TITLES.find((t) => !boards.some((b) => b.title === t)) ?? `판 ${boards.length + 1}`)}
-            className="min-h-10 rounded-lg border border-dashed border-line px-3 text-sm text-muted"
-          >
+          <button type="button" onClick={addBoard} className="min-h-10 rounded-lg border border-dashed border-line px-3 text-sm text-muted">
             + 판 추가
           </button>
         )}
       </div>
 
-      {/* 포메이션 */}
-      <div className="grid grid-cols-4 gap-1.5">
-        {FORMATION_KEYS.map((f) => (
+      {/* 인원 (경기마다 다르다) + 쿼터 나누기 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold">인원</span>
+        <div className="flex items-center rounded-xl border border-line">
           <button
-            key={f}
             type="button"
-            onClick={() => setFormation(f)}
-            aria-pressed={board.formation === f}
-            className={`min-h-12 rounded-xl border px-1 py-1 text-center ${board.formation === f ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
+            onClick={() => setPlayers(board.players - 1)}
+            disabled={board.players <= MIN_PLAYERS}
+            aria-label="한 명 줄이기"
+            className="min-h-10 w-10 text-lg disabled:opacity-30"
           >
-            <span className="block font-bold tabular-nums">{FORMATIONS[f].label}</span>
-            <span className="block text-[11px] text-muted">{FORMATIONS[f].hint}</span>
+            −
+          </button>
+          <span className="min-w-12 text-center font-bold tabular-nums">{board.players}명</span>
+          <button
+            type="button"
+            onClick={() => setPlayers(board.players + 1)}
+            disabled={board.players >= MAX_PLAYERS}
+            aria-label="한 명 늘리기"
+            className="min-h-10 w-10 text-lg disabled:opacity-30"
+          >
+            +
+          </button>
+        </div>
+        <span className="text-xs text-muted">GK 포함</span>
+        {!boards.some((b) => b.quarter) && boards.length + 3 <= MAX_BOARDS && (
+          <button type="button" onClick={splitQuarters} className="ml-auto min-h-10 px-1 text-sm text-pitch underline">
+            쿼터별로 나누기
+          </button>
+        )}
+      </div>
+
+      {/* 포메이션 (인원에 맞는 것만) */}
+      <div className="grid grid-cols-4 gap-1.5">
+        {formationsFor(board.players).map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            onClick={() => setFormation(f.key)}
+            aria-pressed={board.formation === f.key}
+            className={`min-h-12 rounded-xl border px-1 py-1 text-center ${board.formation === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
+          >
+            <span className="block font-bold tabular-nums">{f.label}</span>
+            <span className="block text-[11px] text-muted">{f.hint}</span>
           </button>
         ))}
       </div>
@@ -487,6 +551,17 @@ export function BoardEditor({
           placeholder="예) 공 뺏기면 가까운 2명이 5초 압박, 나머지는 가운데 막기"
           className="input"
         />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-sm">쿼터</span>
+          <SmallChip on={board.quarter == null} onClick={() => setQuarter(null)}>
+            상관없음
+          </SmallChip>
+          {QUARTERS.map((q) => (
+            <SmallChip key={q} on={board.quarter === q} onClick={() => setQuarter(q)}>
+              {q}Q
+            </SmallChip>
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
             value={board.title}

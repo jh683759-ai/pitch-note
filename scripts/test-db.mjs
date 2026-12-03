@@ -889,14 +889,36 @@ const tb = await as("authenticated", COACH, async () => {
   assert.equal((await q(`select * from tactic_boards where match_id = $1`, [m.id])).length, 2);
   ok("다시 저장하면 경기의 작전판을 통째로 바꾼다");
 
-  const four = Array(4).fill(boards[1]);
-  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(four)]), /3개까지/, "작전판은 경기당 3개까지");
+  const nine = Array(9).fill(boards[1]);
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(nine)]), /8개까지/, "작전판은 경기당 8개까지");
+  const tooMany = [{ ...boards[0], players: 4 }];
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(tooMany)]), /인원/, "자리 수는 인원을 넘지 못한다");
   const dup = [{ ...boards[0], spots: spots(PP.D, PP.D) }];
   await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(dup)]), /duplicate key/, "한 판에 같은 선수는 한 번만");
   const off = [{ ...boards[0], spots: [{ ...spots(null, null)[0], x: 120 }] }];
   await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(off)]), /check/, "코트 밖 좌표는 안 된다");
   assert.equal((await q(`select * from tactic_boards where match_id = $1`, [m.id])).length, 2);
   ok("실패하면 원래 작전판이 그대로 남는다");
+
+  // 7인 판 + 쿼터별 판 4개 (경기마다 인원이 다르다)
+  const seven = (n) => ({
+    title: `${n}쿼터`,
+    formation: "2-3-1",
+    note: "",
+    visibility: "team",
+    players: 7,
+    quarter: n,
+    spots: Array.from({ length: 7 }, (_, slot) => ({ slot, position: slot ? "ALA" : "GK", player_id: null, role: "", x: 10 + slot * 10, y: 50, arrow_x: null, arrow_y: null })),
+  });
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify([...[1, 2, 3, 4].map(seven), boards[1]])]);
+  const qs = await q(`select b.title, b.players, b.quarter, b.formation, count(s.*)::int as n from tactic_boards b
+    join tactic_board_spots s on s.board_id = b.id where b.match_id = $1 group by b.id order by b.sort_order`, [m.id]);
+  assert.deepEqual(
+    qs.map((r) => `${r.title}:${r.players}:${r.quarter}:${r.formation}:${r.n}`),
+    ["1쿼터:7:1:2-3-1:7", "2쿼터:7:2:2-3-1:7", "3쿼터:7:3:2-3-1:7", "4쿼터:7:4:2-3-1:7", "킥인 비밀:5:null:2-2:5"],
+  );
+  ok("인원 수(7인)와 쿼터별 판을 저장한다. 인원을 안 보내면 5명");
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(boards)]);
   return { id: m.id };
 });
 
