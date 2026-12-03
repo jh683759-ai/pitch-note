@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
@@ -6,6 +5,7 @@ import type { DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
 import { RsvpBoard } from "./rsvp-board";
+import { BoardOpenLink } from "./board-open-link";
 import { PlanForm } from "./plan-form";
 
 /**
@@ -69,7 +69,12 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     });
 
   const squads = [1, 2, 3]
-    .map((s) => ({ s, names: lineup.filter((l) => l.squad === s).map((l) => `${name.get(l.player_id) ?? "?"}${l.position ? `(${positionLabel(l.position)})` : ""}`) }))
+    .map((s) => ({
+      s,
+      names: lineup
+        .filter((l) => l.squad === s)
+        .map((l) => `${name.get(l.player_id) ?? "?"}${l.position ? `(${positionLabel(l.position)})` : ""}`),
+    }))
     .filter((x) => x.names.length > 0);
   const noSquad = lineup.filter((l) => !l.squad && l.position);
   const boards = boardsRes.data ?? [];
@@ -95,7 +100,9 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
       <h2 className="mb-1 font-semibold">출석 체크</h2>
       <RsvpBoard matchId={match.id} rows={rows} editable={editable} />
       {editable && (
-        <p className="mt-2 text-xs text-muted">선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기 중 출석의 기본값이 돼요.</p>
+        <p className="mt-2 text-xs text-muted">
+          선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기 중 출석의 기본값이 돼요.
+        </p>
       )}
     </section>
   );
@@ -104,12 +111,12 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     <section className="card p-4">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="font-semibold">작전판</h2>
-        <Link
+        <BoardOpenLink
           href={`/coach/matches/${match.id}/board`}
           className={`min-h-10 content-center px-1 text-sm ${firstBoard ? "text-muted" : "font-semibold text-pitch"}`}
         >
           {firstBoard ? "고치기" : "만들기"} →
-        </Link>
+        </BoardOpenLink>
       </div>
       {!firstBoard ? (
         <p className="text-sm text-muted">포메이션에 선수를 놓고 역할·작전을 적어요. 팀 공개로 두면 선수 다음 경기 카드에 떠요.</p>
@@ -135,7 +142,9 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
         initialScout={scout.map((n) => ({ body: n.body, visibility: n.visibility === "team" ? "team" : "coach" }))}
         resources={(libraryRes?.data ?? []).map((r) => ({ id: r.id, title: r.title }))}
         initialResourceIds={resources.map((r) => r.id)}
-        players={players.filter((p) => p.membership === "regular").map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
+        players={players
+          .filter((p) => p.membership === "regular")
+          .map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
         initialLineup={lineup}
         attendance={attendance}
         board={board}
