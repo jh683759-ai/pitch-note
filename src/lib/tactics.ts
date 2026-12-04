@@ -72,6 +72,8 @@ export type Extras = {
   spacing?: Partial<Record<Situation, Spacing>>;
   /** 상황마다 지금 쓰고 있는 전술 카드 id (칩에 선택 표시) */
   cards?: Partial<Record<Situation, string>>;
+  /** 수비·전환 시뮬레이션: 단계마다 상대 자리 (상대가 우리 선택에 반응한 것) */
+  oppPath?: Partial<Record<Situation, Move[][]>>;
 };
 
 /** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
@@ -597,7 +599,15 @@ export function readExtras(v: unknown): Extras {
     const v2 = sp[t.key] ?? (n[t.key] === true ? "narrow" : null);
     if (v2 === "narrow" || v2 === "wide") spacing[t.key] = v2;
   }
-  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, spacing, cards };
+  const op = o.oppPath && typeof o.oppPath === "object" ? (o.oppPath as Record<string, unknown>) : {};
+  const oppPath: Extras["oppPath"] = {};
+  for (const t of SITUATIONS) {
+    const steps = op[t.key];
+    if (!Array.isArray(steps)) continue;
+    const list = steps.slice(0, MAX_MOVES).map((st) => readPts(st, MAX_PLAYERS));
+    if (list.length && list.every((l) => l.length)) oppPath[t.key] = list;
+  }
+  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, spacing, cards, oppPath };
 }
 
 /** 패스 경로: 공 위치 → 다음 칸 → … (실선) */
@@ -2265,3 +2275,480 @@ export function withKeeperBall(b: Board, sit: Situation, view: { slot: number; x
   const gk = view.find((v) => v.slot === 0) ?? view[0];
   return { ...b, extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [{ x: gk.x, y: gk.y }] } } };
 }
+
+// ----- 수비·전환 시뮬레이션 (정현님 12/4) -----
+// 수비 = 상대 공에서 시작. 우리가 수비 선택지를 고르면 상대가 반응한다 (패스·몰고 가기·뺏김).
+// 수비 전환 = 공격하다 뺏긴 순간. 공격 전환 = 수비하다 뺏은 순간 (뺏은 선수부터 역습 선택지).
+// 근거: FIFA Training Centre 풋살 수비 원칙(공 가진 사람 압박, 패스 길 막기, 측면으로 몰기, 블록), The FA(측면에서 가두기, 골문 쪽에 서기, 5초 압박).
+
+export const isOppSim = (sit: Situation) => sit === "defend" || sit === "transition";
+
+export type DefKey = "press" | "trap" | "cover" | "force" | "block" | "intercept" | "counterpress" | "delay" | "recover";
+
+export type DefOption = {
+  key: DefKey;
+  name: string;
+  how: string;
+  /** 이번 단계 우리 선수 → 도착 칸 */
+  ours: Record<number, Move>;
+  /** 판 위 화살표로 보여 줄 대표 움직임 */
+  main: number;
+  /** 상대 반응 뒤 상대 자리 */
+  opp: Move[];
+  /** 상대 반응 뒤 공 (뺏으면 우리 선수 발밑) */
+  ball: Move;
+  won: boolean;
+  /** 상대가 어떻게 반응했나 한 줄 */
+  result: string;
+};
+
+export const DEF_WHY: Record<DefKey, string> = {
+  press: "생각할 시간을 뺏으면 실수가 나온다. 적어도 앞으로 못 보게 만든다",
+  trap: "측면은 줄이 수비 한 명 몫을 한다. 둘이 가두면 빠져나갈 곳이 없다",
+  cover: "공 가진 사람보다 받을 사람이 더 위험하다. 패스 길을 몸으로 막으면 앞으로 못 준다",
+  force: "가운데를 내주면 슛·패스 길이 여러 개다. 바깥으로 몰면 선택지가 하나로 줄어든다",
+  block: "앞 공간은 내주고 골문 앞을 닫는다. 실력 차가 클 때 실점을 줄이는 가장 쉬운 방법",
+  intercept: "받기 전에 끊으면 바로 역습이다. 대신 실패하면 내 뒤가 빈다",
+  counterpress: "뺏긴 직후 상대는 아직 자리를 못 잡았다. 5초 안에 다시 뺏는 게 가장 쉽다",
+  delay: "수가 모자랄 때 덤비면 한 번에 뚫린다. 앞에서 늦추는 동안 동료가 돌아온다",
+  recover: "공보다 골문 쪽에 먼저 서야 한다. 공을 쫓지 말고 가운데부터 닫는다",
+};
+
+/** 감독마다 즐겨 쓰는 수비 (앞일수록 그 감독다운 것) */
+export const COACH_DEF: Record<string, DefKey[]> = {
+  simeone: ["block", "force", "trap", "recover"],
+  alonso: ["press", "trap", "intercept", "counterpress"],
+  pep: ["counterpress", "press", "cover", "trap"],
+  klopp: ["counterpress", "press", "trap", "intercept"],
+  mourinho: ["block", "delay", "recover", "cover"],
+  ferguson: ["delay", "press", "force", "recover"],
+  ancelotti: ["cover", "delay", "block", "recover"],
+};
+export const COACH_DEF_WHY: Record<string, Partial<Record<DefKey, string>>> = {
+  simeone: {
+    block: "아틀레티코는 두 줄로 가운데를 닫고 기다렸다. 15/16 38경기 중 24경기 무실점",
+    force: "가운데는 절대 안 준다. 바깥으로 몰아 크로스만 허용",
+    trap: "측면으로 몬 뒤 둘이 가둬 뺏는다",
+    recover: "뺏기면 전원이 먼저 골문 앞으로",
+  },
+  alonso: {
+    press: "높은 곳에서 압박해 상대 빌드업을 끊는다",
+    trap: "측면에서 윙백과 함께 가둔다",
+    intercept: "패스 길을 읽고 앞으로 나가 끊는다",
+    counterpress: "뺏기면 바로 그 자리에서 다시 압박",
+  },
+  pep: {
+    counterpress: "맨시티는 뺏기면 5초 안에 다시 뺏는다. 공을 오래 가지는 팀의 수비법",
+    press: "상대 진영에서 공을 뺏으면 골문이 가깝다",
+    cover: "가운데 패스 길을 먼저 막고 측면으로 보내게 한다",
+    trap: "몰아서 가둔다",
+  },
+  klopp: {
+    counterpress: "게겐프레싱: 뺏긴 순간이 다시 뺏을 가장 좋은 순간",
+    press: "리버풀은 높은 곳에서 공을 많이 뺏었다(240회, 2위 195회)",
+    trap: "여럿이 한 번에 가둔다",
+    intercept: "앞으로 나가 끊고 바로 역습",
+  },
+  mourinho: {
+    block: "첼시 04/05는 38경기 15실점. 먼저 골문 앞을 닫는다",
+    delay: "덤비지 않고 늦춰서 수를 맞춘다",
+    recover: "전원이 공보다 먼저 골문 쪽으로",
+    cover: "위험한 패스 길만 막는다",
+  },
+  ferguson: {
+    delay: "늦추며 수를 맞춘 뒤 측면 역습으로",
+    press: "앞에서 강하게 붙는다",
+    force: "바깥으로 몰아 크로스 싸움으로",
+    recover: "뺏기면 빨리 돌아온다",
+  },
+  ancelotti: {
+    cover: "무리하지 않고 패스 길만 막는다. 선수 판단을 믿는다",
+    delay: "수가 맞을 때까지 기다린다",
+    block: "앞서면 내려서 지킨다",
+    recover: "가운데부터 돌아와 닫는다",
+  },
+};
+export const isCoachDef = (styleId: string | null | undefined, k: DefKey) => !!styleId && (COACH_DEF[styleId] ?? []).includes(k);
+
+/** 시뮬레이션 시작: 수비 = 상대 GK 공 (상대는 자기 진영), 수비 전환 = 우리 공격 자리에서 상대가 막 뺏은 상태 */
+export function oppSimStart(
+  b: Board,
+  sit: Situation,
+  view: { slot: number; x: number; y: number }[],
+  lossAt?: Move,
+): { opp: Move[]; ball: Move } {
+  if (sit === "defend") {
+    const opp = autoOpp(b.players, "attack"); // 상대가 자기 진영에서 빌드업 시작
+    return { opp, ball: opp[0] };
+  }
+  // 수비 전환: 상대는 우리 진영 쪽으로 흩어져 있고, 우리 가장 앞 아라 근처 상대가 공을 뺏었다
+  const opp = autoOpp(b.players, "transition");
+  // 공격하다 뺏긴 자리가 있으면 거기서, 없으면 가장 앞 선수 자리에서
+  const front = lossAt ?? view.filter((v) => v.slot !== 0).reduce((a, z) => (z.y < a.y ? z : a));
+  const winner = opp
+    .slice(1)
+    .reduce((a, z) => (Math.hypot(z.x - front.x, z.y - front.y) < Math.hypot(a.x - front.x, a.y - front.y) ? z : a));
+  const i = opp.indexOf(winner);
+  const moved = opp.map((o, k) => (k === i ? { x: clampPct(front.x + (front.x < 50 ? 8 : -8)), y: clampPct(front.y + 4) } : o));
+  return { opp: moved, ball: moved[i] };
+}
+
+/** 공이 없으면 시작 상태를 넣는다 (그리기·선택지용, 저장은 고를 때) */
+export function withSimStart(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[]): Board {
+  if (b.extras.ball[sit]?.length) return b;
+  if (!isOppSim(sit)) {
+    // 공격 = GK 공, 공격 전환 = 방금 뺏은 픽소(없으면 첫 필드 선수) 공
+    const slot = sit === "counter" ? (b.spots.find((s) => s.position === "FIXO")?.slot ?? 1) : 0;
+    const v = view.find((x) => x.slot === slot) ?? view[0];
+    return { ...b, extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [{ x: v.x, y: v.y }] } } };
+  }
+  const st = oppSimStart(b, sit, view);
+  // 우리 선수와 겹치지 않게 비켜 세우고, 공은 공 가진 상대 발밑 그대로
+  const bi = st.opp.findIndex((o) => near(o, st.ball));
+  const opp = keepApart(st.opp, view);
+  return {
+    ...b,
+    extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [opp[bi] ?? st.ball] }, opp: { ...b.extras.opp, [sit]: opp } },
+  };
+}
+
+/** 공격하다 이 자리에서 뺏겼다 → 수비 전환을 그 자리에서 시작 (정현님 12/4: 전환은 경기 흐름 속에서) */
+export function startTransitionAt(b: Board, view: { slot: number; x: number; y: number }[], at: Move): Board {
+  const r = resetSim(b, "transition");
+  const st = oppSimStart(r, "transition", view, at);
+  const bi = st.opp.findIndex((o) => near(o, st.ball));
+  const opp = keepApart(st.opp, view);
+  return {
+    ...r,
+    extras: { ...r.extras, ball: { ...r.extras.ball, transition: [opp[bi] ?? st.ball] }, opp: { ...r.extras.opp, transition: opp } },
+  };
+}
+
+/** 처음부터 다시 (그 상황 움직임·공·상대 반응 비우기) */
+export function resetSim(b: Board, sit: Situation): Board {
+  const ball = { ...b.extras.ball };
+  delete ball[sit];
+  const oppPath = { ...b.extras.oppPath };
+  delete oppPath[sit];
+  const opp = { ...b.extras.opp };
+  if (isOppSim(sit)) delete opp[sit];
+  return {
+    ...b,
+    extras: { ...b.extras, ball, oppPath, opp, cards: { ...b.extras.cards, [sit]: undefined } },
+    spots: b.spots.map((s) => ({ ...s, moves: s.moves.filter((m) => situationOf(m) !== sit) })),
+  };
+}
+
+/** 단계 n이 끝났을 때 상대 자리 */
+export function oppAt(b: Board, sit: Situation, n: number): Move[] {
+  const path = b.extras.oppPath?.[sit] ?? [];
+  return n > 0 && path.length ? path[Math.min(n, path.length) - 1] : (b.extras.opp[sit] ?? autoOpp(b.players, sit));
+}
+
+/** 시뮬레이션이 끝났나: 우리가 뺏었다 (공이 우리 선수 발밑) */
+export function simWon(view: { slot: number; x: number; y: number }[], b: Board, sit: Situation): number | null {
+  const ball = b.extras.ball[sit] ?? [];
+  if (ball.length < 2) return null;
+  const n = builtSteps(b, sit);
+  const last = ball.at(-1)!;
+  return b.spots.find((s) => s.slot !== 0 && near(endPos(view, b, sit, s.slot, n), last))?.slot ?? null;
+}
+
+/** 수비 선택지: 지금 공 가진 상대 기준 */
+export function defendOptions(
+  b: Board,
+  sit: Situation,
+  view: { slot: number; x: number; y: number }[],
+  styleId?: string | null,
+): DefOption[] {
+  const n = builtSteps(b, sit);
+  const ball = b.extras.ball[sit] ?? [];
+  const B = ball.at(-1);
+  if (!B || simWon(view, b, sit) != null) return [];
+  const opp = oppAt(b, sit, n);
+  const hi = opp.findIndex((o) => near(o, B));
+  if (hi < 0) return [];
+  const ours = new Map(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)]));
+  const field = b.spots.filter((s) => s.slot !== 0);
+  const d = (a: Move, z: Move) => Math.hypot(a.x - z.x, (a.y - z.y) * 1.5);
+  const byBall = [...field].sort((a, z) => d(ours.get(a.slot)!, B) - d(ours.get(z.slot)!, B));
+  const p1 = byBall[0];
+  const p2 = byBall[1];
+  const Bc = cellOf(B);
+  // 골문 쪽(아래)으로 한 칸 앞에 서기
+  const goalSide = (m: Move, dx = 0): Move => ({ x: clampPct(m.x + dx), y: clampPct(m.y + 9) });
+  // 상대 반응용: 가장 덜 막힌, 우리 골문에 가까운 받을 사람
+  const openOf = (exclude: Move[]) => {
+    const cands = opp.map((o, i) => ({ o, i })).filter(({ i }) => i !== hi && i !== 0);
+    const score = ({ o }: { o: Move }) => Math.min(...[...ours.values(), ...exclude].map((m) => d(m, o))) + o.y * 0.3;
+    return cands.sort((a, z) => score(z) - score(a))[0];
+  };
+  const stepUp = (m: Move, dy = 8): Move => ({ x: m.x, y: clampPct(m.y + dy) });
+  const shiftOpp = (moves: Record<number, Move>) => opp.map((o, i) => moves[i] ?? (i === 0 ? o : { x: o.x, y: clampPct(o.y + 3) }));
+  const out: DefOption[] = [];
+  const wide = Bc.col === 0 || Bc.col === GRID_COLS - 1;
+  const inward = B.x < 50 ? 1 : -1;
+
+  // 전환은 첫 순간(5초)만. 그 뒤는 자리 잡은 수비와 같다
+  if (sit === "transition" && n === 0) {
+    // 5초 즉시 압박: 가까운 둘이 바로 붙는다 → 가까우면 다시 뺏는다
+    if (p1 && p2) {
+      const close = d(ours.get(p1.slot)!, B) < 28 && d(ours.get(p2.slot)!, B) < 40;
+      const r = openOf([]);
+      const ourMoves = { [p1.slot]: goalSide(B, -4), [p2.slot]: { x: clampPct(B.x + inward * 9), y: clampPct(B.y + 2) } };
+      out.push({
+        key: "counterpress",
+        name: "5초 즉시 압박",
+        how: "뺏긴 자리에서 가까운 둘이 바로 붙는다. 나머지는 패스 길을 막으며 한 줄 내려온다",
+        ours: ourMoves,
+        main: p1.slot,
+        opp: close || !r ? shiftOpp({}) : shiftOpp({ [r.i]: stepUp(r.o, 10) }),
+        ball: close ? ourMoves[p1.slot] : r ? stepUp(r.o, 10) : B,
+        won: close || !r,
+        result: close ? "둘이 붙자 상대가 다시 흘렸다. 다시 우리 공" : "상대가 압박 전에 앞으로 빼냈다",
+      });
+    }
+    // 늦추며 복귀: 가장 가까운 한 명이 앞을 막고, 나머지는 골문 쪽으로
+    if (p1) {
+      const ourMoves: Record<number, Move> = { [p1.slot]: goalSide(B) };
+      for (const s of field)
+        if (s.slot !== p1.slot) {
+          const m = ours.get(s.slot)!;
+          ourMoves[s.slot] = { x: clampPct(m.x + (50 - m.x) * 0.3), y: clampPct(m.y + 18) };
+        }
+      const carried = stepUp(B, 7);
+      out.push({
+        key: "delay",
+        name: "늦추며 복귀",
+        how: "가장 가까운 한 명이 덤비지 않고 앞을 막는다. 나머지는 가운데로 모이며 골문 쪽으로 뛴다",
+        ours: ourMoves,
+        main: p1.slot,
+        opp: shiftOpp({ [hi]: carried }),
+        ball: carried,
+        won: false,
+        result: "상대가 몰고 왔지만 그 사이 우리가 수를 맞췄다",
+      });
+    }
+    // 가운데부터 복귀: 공 쫓지 말고 골문 앞 가운데로
+    {
+      const ourMoves: Record<number, Move> = {};
+      for (const s of field) {
+        const m = ours.get(s.slot)!;
+        ourMoves[s.slot] = { x: clampPct(m.x + (50 - m.x) * 0.45), y: clampPct(Math.max(m.y + 14, 55)) };
+      }
+      const r = openOf(Object.values(ourMoves));
+      out.push({
+        key: "recover",
+        name: "가운데부터 복귀",
+        how: "공을 쫓지 말고 모두 골문 앞 가운데로 먼저 돌아간다",
+        ours: ourMoves,
+        main: p1?.slot ?? 1,
+        opp: r ? shiftOpp({ [r.i]: stepUp(r.o, 8) }) : shiftOpp({}),
+        ball: r ? stepUp(r.o, 8) : B,
+        won: false,
+        result: "상대가 측면으로 돌렸다. 가운데는 닫혀 있다",
+      });
+    }
+  } else {
+    // 공 가진 사람 압박
+    if (p1) {
+      const r = openOf([goalSide(B)]);
+      out.push({
+        key: "press",
+        name: "공 가진 사람 압박",
+        how: "가장 가까운 한 명이 골문 쪽에서 붙는다. 나머지는 공 쪽으로 한 칸씩 좁힌다",
+        ours: {
+          [p1.slot]: goalSide(B),
+          ...Object.fromEntries(
+            field
+              .filter((s) => s.slot !== p1.slot)
+              .map((s) => {
+                const m = ours.get(s.slot)!;
+                return [s.slot, { x: clampPct(m.x + (B.x - m.x) * 0.25), y: m.y }];
+              }),
+          ),
+        },
+        main: p1.slot,
+        opp: r ? shiftOpp({ [r.i]: stepUp(r.o, 6) }) : shiftOpp({}),
+        ball: r ? stepUp(r.o, 6) : B,
+        won: false,
+        result: "압박을 받자 상대가 빨리 옆으로 넘겼다",
+      });
+    }
+    // 바깥으로 몰기 (가운데 쪽에서 붙어 측면으로)
+    if (p1 && !wide) {
+      const carried = { x: clampPct(B.x - inward * 22), y: clampPct(B.y + 6) };
+      out.push({
+        key: "force",
+        name: "바깥으로 몰기",
+        how: "가운데 쪽에서 비스듬히 붙어 측면으로만 가게 만든다",
+        ours: { [p1.slot]: { x: clampPct(B.x + inward * 8), y: clampPct(B.y + 8) } },
+        main: p1.slot,
+        opp: shiftOpp({ [hi]: carried }),
+        ball: carried,
+        won: false,
+        result: "상대가 측면으로 몰고 갔다. 이제 가둘 차례",
+      });
+    }
+    // 측면에서 둘이 가두기 → 뺏는다
+    if (p1 && p2 && wide) {
+      const a = goalSide(B, inward * 4);
+      const c = { x: clampPct(B.x + inward * 10), y: clampPct(B.y - 2) };
+      out.push({
+        key: "trap",
+        name: "측면에서 둘이 가두기",
+        how: "한 명은 앞을, 한 명은 안쪽을 막아 줄 쪽으로 몰아넣는다",
+        ours: { [p1.slot]: a, [p2.slot]: c },
+        main: p1.slot,
+        opp: shiftOpp({}),
+        ball: a,
+        won: true,
+        result: "갈 곳이 없어진 상대가 공을 뺏겼다",
+      });
+    }
+    // 패스 길 막기
+    {
+      const r = openOf([]);
+      if (r) {
+        const guard = [...field].sort((a, z) => d(ours.get(a.slot)!, r.o) - d(ours.get(z.slot)!, r.o))[0];
+        const mid = { x: clampPct(B.x + (r.o.x - B.x) * 0.65), y: clampPct(B.y + (r.o.y - B.y) * 0.65) };
+        const back = { x: clampPct(B.x - inward * 14), y: clampPct(B.y - 6) };
+        const bi = opp
+          .map((o, i) => ({ o, i }))
+          .filter(({ i }) => i !== hi && i !== r.i)
+          .sort((a, z) => a.o.y - z.o.y)[0];
+        out.push({
+          key: "cover",
+          name: "패스 길 막기",
+          how: "가장 위험한 받을 사람과 공 사이에 선다. 앞으로 못 주게",
+          ours: { [guard.slot]: mid },
+          main: guard.slot,
+          opp: bi ? shiftOpp({ [bi.i]: back }) : shiftOpp({}),
+          ball: bi ? back : B,
+          won: false,
+          result: "앞 길이 막히자 상대가 뒤로 돌렸다",
+        });
+        // 가로채기: 받을 사람이 우리 선수와 가까우면
+        if (d(ours.get(guard.slot)!, r.o) < 26) {
+          const cut = { x: clampPct(r.o.x + (B.x - r.o.x) * 0.2), y: clampPct(r.o.y + (B.y - r.o.y) * 0.2) };
+          out.push({
+            key: "intercept",
+            name: "가로채기 노리기",
+            how: "받을 사람 앞으로 먼저 나가 패스를 끊는다",
+            ours: { [guard.slot]: cut },
+            main: guard.slot,
+            opp: shiftOpp({}),
+            ball: cut,
+            won: true,
+            result: "패스를 끊었다. 바로 역습",
+          });
+        }
+      }
+    }
+    // 내려서 지키기
+    {
+      const ourMoves: Record<number, Move> = {};
+      for (const s of field) {
+        const m = ours.get(s.slot)!;
+        ourMoves[s.slot] = { x: clampPct(m.x + (50 - m.x) * 0.3), y: clampPct(Math.max(m.y + 10, 50)) };
+      }
+      const side = opp
+        .map((o, i) => ({ o, i }))
+        .filter(({ i }) => i !== hi && i !== 0)
+        .sort((a, z) => a.o.y - z.o.y)[0];
+      out.push({
+        key: "block",
+        name: "내려서 지키기",
+        how: "모두 한 줄 내려와 가운데를 좁힌다. 앞 공간은 내준다",
+        ours: ourMoves,
+        main: p1?.slot ?? 1,
+        opp: side ? shiftOpp({ [side.i]: stepUp(side.o, 4) }) : shiftOpp({}),
+        ball: side ? stepUp(side.o, 4) : B,
+        won: false,
+        result: "상대가 우리 앞에서 공을 돌렸다. 골문 앞은 닫혀 있다",
+      });
+    }
+  }
+  const pref = (styleId && COACH_DEF[styleId]) || [];
+  const rank = (k: DefKey) => (pref.includes(k) ? pref.indexOf(k) : 10);
+  return out
+    .map((o, i) => ({ o, i }))
+    .sort((a, z) => rank(a.o.key) - rank(z.o.key) || a.i - z.i)
+    .map((x) => x.o);
+}
+
+/** 수비 선택지로 한 단계 */
+export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[], o: DefOption): Board {
+  const n = builtSteps(b, sit);
+  const ball = [...(b.extras.ball[sit] ?? [])];
+  if (!ball.length || n >= MAX_MOVES || ball.length > MAX_BALL - 1) return b;
+  while (ball.length < n + 1) ball.push(ball.at(-1)!);
+  const path = [...(b.extras.oppPath?.[sit] ?? [])];
+  const opp = keepApart(
+    o.opp,
+    Object.values({ ...Object.fromEntries(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)])), ...o.ours }),
+  );
+  const ballTo = o.won ? o.ball : (opp.find((p) => near(p, o.ball)) ?? opp[o.opp.findIndex((p) => near(p, o.ball))] ?? o.ball);
+  return {
+    ...b,
+    extras: {
+      ...b.extras,
+      ball: { ...b.extras.ball, [sit]: [...ball, ballTo] },
+      oppPath: { ...b.extras.oppPath, [sit]: [...path, opp] },
+      cards: { ...b.extras.cards, [sit]: undefined },
+    },
+    spots: b.spots.map((s) => {
+      const keep = s.moves.filter((m) => situationOf(m) !== sit);
+      const mine = s.moves.filter((m) => situationOf(m) === sit);
+      while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
+      const t = o.ours[s.slot] ?? endPos(view, b, sit, s.slot, n);
+      return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
+    }),
+  };
+}
+
+/** 감독형마다 포지션 핵심 역할 한 줄 (우리 공 / 상대 공). 포지션별 역할 '움직임' 줄을 이걸로 바꾼다 (정현님 12/4) */
+export const COACH_ROLE: Record<string, Record<Position, { ours: string; theirs: string }>> = {
+  simeone: {
+    GK: { ours: "짧게 돌리지 말고 앞쪽 피보에게 길게 던진다", theirs: "골문 앞 두 줄 뒤에서 말로 줄을 맞춘다" },
+    FIXO: { ours: "올라가지 않는다. 공 뒤에서 역습을 막는다", theirs: "두 줄의 뒷줄 가운데. 절대 앞으로 끌려 나가지 않는다" },
+    ALA: { ours: "공이 오면 바로 앞으로. 패스 세 번 안에 슛까지", theirs: "앞줄로 내려와 가운데를 좁힌다. 측면만 내준다" },
+    PIVO: { ours: "등지고 버텨 긴 패스를 받아 준다", theirs: "상대 픽소 앞에서 가운데 패스만 막는다" },
+  },
+  alonso: {
+    GK: { ours: "픽소 옆에 붙어 빌드업 한 명이 된다", theirs: "높이 올라온 줄 뒤 공간을 먼저 나와 막는다" },
+    FIXO: { ours: "짧게 받아 측면 아라에게, 비면 피보에게", theirs: "앞줄과 거리를 좁혀 같이 올라간다" },
+    ALA: { ours: "측면 줄까지 넓게. 공이 오면 안쪽으로 들어간다", theirs: "상대 측면 패스를 노려 앞으로 나간다" },
+    PIVO: { ours: "내려와 받아 주고 측면으로 다시 뿌린다", theirs: "상대 GK·픽소부터 누른다" },
+  },
+  pep: {
+    GK: { ours: "발로 받아 빈 사람에게. 길게 차지 않는다", theirs: "높은 줄 뒤를 넓게 쓸어 준다" },
+    FIXO: { ours: "칸마다 한 명이 되게 자리를 잡고 짧게 준다", theirs: "뺏기면 바로 앞으로 나와 패스 길을 막는다" },
+    ALA: { ours: "넓게 서서 빈 칸을 만든다. 주고 다시 받는다", theirs: "뺏긴 자리 가까우면 5초 안에 덮친다" },
+    PIVO: { ours: "벽이 되어 원투로 돌려 준다", theirs: "상대 뒷선이 앞으로 못 보게 붙는다" },
+  },
+  klopp: {
+    GK: { ours: "되찾으면 가장 앞에 있는 사람에게 바로", theirs: "앞으로 나와 압박 뒤 공간을 지운다" },
+    FIXO: { ours: "공을 받으면 곧게 앞으로 넣는다", theirs: "압박하는 앞줄 바로 뒤까지 따라 올라간다" },
+    ALA: { ours: "공보다 먼저 골문 쪽으로 달린다", theirs: "신호가 오면 다 같이 공 쪽으로 덮친다" },
+    PIVO: { ours: "받으면 돌아서 바로 슛을 노린다", theirs: "압박 시작 신호. 가장 먼저 공 가진 사람에게" },
+  },
+  mourinho: {
+    GK: { ours: "정해 둔 한 명에게 빠르게", theirs: "골문 앞을 지키며 줄 간격을 좁게 말해 준다" },
+    FIXO: { ours: "공 뒤에 남는다. 공격은 두세 명만", theirs: "상대 에이스 근처 가운데를 지운다" },
+    ALA: { ours: "상대 약한 쪽 한 곳으로 빠르게 찌른다", theirs: "정해 둔 상대를 끝까지 따라간다" },
+    PIVO: { ours: "뺏는 순간 바로 뒷공간으로", theirs: "내려와 수비 숫자를 맞춘다" },
+  },
+  ferguson: {
+    GK: { ours: "측면 아라에게 빨리 던진다", theirs: "크로스는 먼저 나와 잡는다" },
+    FIXO: { ours: "측면으로 벌려 주고 뒤를 받친다", theirs: "가운데에서 버티고 측면으로 몰아낸다" },
+    ALA: { ours: "측면에서 1:1로 치고 나가 크로스·슛", theirs: "빨리 돌아와 측면부터 막는다" },
+    PIVO: { ours: "크로스가 오면 먼 쪽 골대로 뛰어든다", theirs: "공 가진 사람을 바깥으로 몬다" },
+  },
+  ancelotti: {
+    GK: { ours: "가장 잘하는 선수에게 먼저 준다", theirs: "두 줄 뒤에서 차분하게 지킨다" },
+    FIXO: { ours: "무리하지 않고 잘하는 선수에게 연결", theirs: "가운데를 지키고 가장 가까운 사람만 나간다" },
+    ALA: { ours: "잘하는 선수가 편하게 받게 자리를 비켜 준다", theirs: "자리부터 잡고 급하게 쫓지 않는다" },
+    PIVO: { ours: "공이 오면 자유롭게. 판단은 선수에게", theirs: "내려와 두 줄을 맞춘다" },
+  },
+};
