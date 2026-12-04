@@ -217,7 +217,7 @@ export function playBall(
   }
   const last = path.at(-1);
   // 선택해서 만든 판은 '슛'을 골대 칸(맨 위)으로 저장한다 → 그대로 슛
-  if (ourBall(sit) && last && last.y <= 4 && path.length > 1) return { path: [...path.slice(0, -1), GOAL], shot: true };
+  if (last && last.y <= 4 && path.length > 1) return { path: [...path.slice(0, -1), GOAL], shot: true };
   const shot = ourBall(sit) && !!last && last.y <= 45;
   return { path: shot ? [...path, GOAL] : path, shot };
 }
@@ -2245,3 +2245,23 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     carry: "자신 있는 선수는 몰고 가도 좋다",
   },
 };
+
+/**
+ * 감독을 고르면: 그 감독 포메이션(공격 = 첫 추천 카드 포메이션, 수비)·간격만 맞추고, 움직임은 비운다.
+ * 정현님 12/4: 판은 늘 골키퍼가 공을 잡은 상태에서 시작해 감독다운 선택지로 만들어 간다.
+ */
+export function applyCoachShape(b: Board, styleId: string): Board {
+  const filled = applyCoachStyle(b, styleId);
+  return {
+    ...filled,
+    extras: { ...filled.extras, ball: {}, cards: {} },
+    spots: filled.spots.map((s) => ({ ...s, moves: [] })),
+  };
+}
+
+/** 공이 없으면 골키퍼가 잡은 상태로 (그 상황 자리 기준) */
+export function withKeeperBall(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[]): Board {
+  if (b.extras.ball[sit]?.length) return b;
+  const gk = view.find((v) => v.slot === 0) ?? view[0];
+  return { ...b, extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [{ x: gk.x, y: gk.y }] } } };
+}
