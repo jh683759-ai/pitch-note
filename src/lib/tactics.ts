@@ -95,7 +95,7 @@ export const SPACING_TEXT: Partial<Record<Situation, Record<Spacing, { good: str
     wide: { good: "측면까지 붙어서 막는다. 1:1로 맞서기 좋다", risk: "선수 사이가 벌어져 가운데로 뚫리기 쉽고 많이 뛰어야 한다" },
   },
 };
-export const MAX_BALL = 5;
+export const MAX_BALL = 6;
 export const emptyExtras = (): Extras => ({ ball: {}, opp: {} });
 
 /**
@@ -216,6 +216,8 @@ export function playBall(
     }
   }
   const last = path.at(-1);
+  // 선택해서 만든 판은 '슛'을 골대 칸(맨 위)으로 저장한다 → 그대로 슛
+  if (ourBall(sit) && last && last.y <= 4 && path.length > 1) return { path: [...path.slice(0, -1), GOAL], shot: true };
   const shot = ourBall(sit) && !!last && last.y <= 45;
   return { path: shot ? [...path, GOAL] : path, shot };
 }
@@ -530,10 +532,12 @@ export function moveSegments(
   // 화살표는 선수 자리에서 출발하거나(위아래로 움직여 = 위·아래 화살표 둘), 앞 화살표 끝에서 이어진다 (정현님 12/4)
   return SITUATIONS.filter((t) => !only || t.key === only).flatMap((t) => {
     const pts = all.filter((m) => situationOf(m) === t.key);
-    return pts.map((p, i) => {
-      const from = p.chain && i > 0 ? pts[i - 1] : s;
-      return { x: from.x, y: from.y, ax: p.x, ay: p.y, color: t.color, step: i + 1 };
-    });
+    return pts
+      .map((p, i) => {
+        const from = p.chain && i > 0 ? pts[i - 1] : s;
+        return { x: from.x, y: from.y, ax: p.x, ay: p.y, color: t.color, step: i + 1 };
+      })
+      .filter((a) => Math.abs(a.x - a.ax) + Math.abs(a.y - a.ay) > 0.5); // 제자리(그 단계엔 안 움직임)는 안 그린다
   });
 }
 
@@ -1659,4 +1663,165 @@ export function applyCoachStyle(b: Board, styleId: string): Board {
   const spacing = { ...next.extras.spacing };
   for (const k of ["attack", "defend"] as const) if (spacing[k] === "normal") delete spacing[k];
   return { ...next, extras: { ...next.extras, spacing } };
+}
+
+// ----- 선택해서 만들기 (정현님 12/4) -----
+// 공 가진 선수가 패스·드리블·슛 중 하나를 고르면 한 단계가 생긴다. 다른 선수는 포지션마다 추천 오프더볼이 자동으로 붙고, 눌러서 바꿀 수 있다.
+// 저장은 지금과 같은 움직임(moves)·공(ball) 그대로라서 ◀ ▶ 단계 보기·카드와 섞어 쓸 수 있다.
+
+export type OffBall = { key: string; label: string; to: Move };
+export type BallChoice = { kind: "pass"; slot: number; to: Move } | { kind: "dribble"; label: string; to: Move } | { kind: "shot" };
+
+const near = (a: Move, b: Move) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+const shiftCell = (c: Cell, dc: number, dr: number): Cell | null => {
+  const col = c.col + dc;
+  const row = c.row + dr;
+  if (col < 0 || col >= GRID_COLS || row < 1 || row > GRID_ROWS) return null;
+  return { col, row, name: `${"ABCD"[col]}${row}` };
+};
+/** 가운데 쪽으로 한 칸 (A·B → 오른쪽, C·D → 왼쪽) */
+const inward = (c: Cell) => (c.col < GRID_COLS / 2 ? 1 : -1);
+
+/** 오프더볼 선택지: 포지션 × 지금 자리 × 공 위치. 첫 번째가 추천 */
+export function offBallOptions(pos: Position, p: Move, ball?: Move): OffBall[] {
+  const c = cellAt(p.x, p.y);
+  const bc = ball ? cellAt(ball.x, ball.y) : null;
+  const opt = (key: string, label: string, cell: Cell | null): OffBall | null => (cell ? { key, label, to: cellCenter(cell) } : null);
+  const stay = (label: string): OffBall => ({ key: "stay", label, to: { x: p.x, y: p.y } });
+  const toBall = bc ? Math.sign(bc.col - c.col) : 0;
+  let list: (OffBall | null)[];
+  if (pos === "ALA") {
+    const run = opt("run", "뒷공간 침투", shiftCell(c, 0, 2) ?? shiftCell(c, 0, 1));
+    const inside = opt("in", "안쪽으로 들어가기", shiftCell(c, inward(c), 1) ?? shiftCell(c, inward(c), 0));
+    const wide =
+      c.col !== 0 && c.col !== GRID_COLS - 1 ? opt("wide", "넓게 벌리기", { ...c, col: inward(c) > 0 ? 0 : GRID_COLS - 1 }) : null;
+    // 이미 앞(5·6줄)에 있으면 서서 받는 게 먼저
+    list = c.row >= 5 ? [stay("그대로 서기"), inside, wide] : [run, inside, wide, stay("그대로 서기")];
+  } else if (pos === "PIVO") {
+    const short = opt("short", "짧게 내려오기", shiftCell(c, toBall, -1));
+    const spin = opt("spin", "반대로 돌아 뛰기", shiftCell(c, -toBall || inward(c), 1) ?? shiftCell(c, -toBall || inward(c), 0));
+    // 공이 멀리 뒤에 있고 피보가 앞에 있을 때만 내려온다
+    list = bc && c.row >= 5 && bc.row <= 3 ? [short, stay("등지고 버티기"), spin] : [stay("등지고 버티기"), spin, short];
+  } else if (pos === "FIXO") {
+    const up = opt("up", "따라 올라가기", shiftCell(c, 0, 1));
+    const mid = opt("mid", "가운데로", shiftCell(c, c.col <= 1 ? 1 - c.col : 2 - c.col, 0));
+    // 공이 두 줄 넘게 앞에 있으면 따라 올라가 받쳐 준다 (그래도 공보다 뒤)
+    list = bc && bc.row - c.row >= 2 ? [up, stay("공 뒤에 남기"), mid] : [stay("공 뒤에 남기"), up, mid];
+  } else list = [stay("골문 지키기")];
+  const out: OffBall[] = [];
+  for (const o of list) if (o && !out.some((x) => cellName(x.to) === cellName(o.to))) out.push(o);
+  return out;
+}
+
+/** 공 가진 선수의 드리블 선택지 (앞 · 안쪽 · 바깥) */
+export function dribbleOptions(p: Move): { label: string; to: Move }[] {
+  const c = cellAt(p.x, p.y);
+  const out = [
+    { label: "앞으로", cell: shiftCell(c, 0, 1) },
+    { label: "안쪽으로", cell: shiftCell(c, inward(c), 1) },
+    { label: "바깥으로", cell: shiftCell(c, -inward(c), 1) },
+  ];
+  // 맨 앞줄이면 옆으로 (골문 쪽 가운데로)
+  if (c.row === GRID_ROWS) out.push({ label: "골문 쪽으로", cell: c.col === 1 || c.col === 2 ? null : shiftCell(c, inward(c), 0) });
+  return out.filter((o): o is { label: string; cell: Cell } => !!o.cell).map((o) => ({ label: o.label, to: cellCenter(o.cell) }));
+}
+
+/** 슛 거리: 상대 진영 (공 칸 4줄 이상) */
+export const canShoot = (p: Move) => p.y <= 45;
+
+/** 지금까지 만든 단계 수 (움직임·저장된 공 기준. 자동 슛은 빼고) */
+export function builtSteps(b: Board, sit: Situation) {
+  const ball = b.extras.ball[sit] ?? [];
+  return Math.max(0, ...b.spots.map((s) => s.moves.filter((m) => situationOf(m) === sit).length), ball.length - 1);
+}
+
+/** 단계 n이 끝났을 때 자리 (그 상황 시작 자리 = view) */
+export function endPos(view: { slot: number; x: number; y: number }[], b: Board, sit: Situation, slot: number, n: number): Move {
+  const ms = b.spots[slot].moves.filter((m) => situationOf(m) === sit);
+  const v = view.find((x) => x.slot === slot)!;
+  return n === 0 || !ms.length ? { x: v.x, y: v.y } : ms[Math.min(n, ms.length) - 1];
+}
+
+/** 지금 공 가진 선수: 마지막 공 위치에 서 있는 선수 */
+export function ballHolder(view: { slot: number; x: number; y: number }[], b: Board, sit: Situation): number | null {
+  const ball = b.extras.ball[sit] ?? [];
+  const last = ball.at(-1);
+  if (!last || last.y <= 4) return null;
+  const n = builtSteps(b, sit);
+  return b.spots.find((s) => near(endPos(view, b, sit, s.slot, n), last))?.slot ?? null;
+}
+
+/** 처음 공 가진 선수를 정한다 (그 상황 움직임·공을 비우고 시작) */
+export function startBuild(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[], slot: number): Board {
+  const v = view.find((x) => x.slot === slot)!;
+  return {
+    ...b,
+    extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [{ x: v.x, y: v.y }] }, cards: { ...b.extras.cards, [sit]: undefined } },
+    spots: b.spots.map((s) => ({ ...s, moves: s.moves.filter((m) => situationOf(m) !== sit) })),
+  };
+}
+
+/**
+ * 공 가진 선수의 선택으로 한 단계를 더한다. 다른 선수는 추천 오프더볼(또는 고른 것)로 움직인다.
+ * 패스는 받는 선수가 이번 단계에 도착하는 곳으로 간다 (침투하는 선수에게 앞으로 찔러 주기).
+ */
+export function addBuildStep(
+  b: Board,
+  sit: Situation,
+  view: { slot: number; x: number; y: number }[],
+  choice: BallChoice,
+  picks: Record<number, string> = {},
+): Board {
+  const holder = ballHolder(view, b, sit);
+  const n = builtSteps(b, sit);
+  const ball = [...(b.extras.ball[sit] ?? [])];
+  if (holder == null || !ball.length) return b;
+  if (choice.kind === "shot") return { ...b, extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [...ball, { x: 50, y: 4 }] } } };
+  if (n >= MAX_MOVES || ball.length > MAX_BALL - 2) return b;
+  const cur = ball.at(-1)!;
+  const nextOf = (s: Spot): Move => {
+    const p = endPos(view, b, sit, s.slot, n);
+    if (s.slot === holder) return choice.kind === "dribble" ? choice.to : p;
+    const opts = offBallOptions(s.position, p, cur);
+    return (opts.find((o) => o.key === picks[s.slot]) ?? opts[0]).to;
+  };
+  const next = new Map(b.spots.map((s) => [s.slot, nextOf(s)]));
+  const to = choice.kind === "pass" ? next.get(choice.slot)! : choice.to;
+  // 받는 선수와 다른 선수가 같은 칸이면 다른 선수는 그대로 선다
+  for (const s of b.spots)
+    if (s.slot !== holder && (choice.kind !== "pass" || s.slot !== choice.slot) && cellName(next.get(s.slot)!) === cellName(to))
+      next.set(s.slot, endPos(view, b, sit, s.slot, n));
+  while (ball.length < n + 1) ball.push(ball.at(-1)!);
+  return {
+    ...b,
+    extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [...ball, to] }, cards: { ...b.extras.cards, [sit]: undefined } },
+    spots: b.spots.map((s) => {
+      const keep = s.moves.filter((m) => situationOf(m) !== sit);
+      const mine = s.moves.filter((m) => situationOf(m) === sit);
+      // 단계 수를 맞춘다: 안 움직인 단계는 제자리
+      while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
+      const t = next.get(s.slot)!;
+      return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
+    }),
+  };
+}
+
+/** 이번 단계에서 바꾼 한 선수의 오프더볼: 마지막 단계 그 선수 움직임만 고친다 (받는 선수면 공도 따라간다) */
+export function changeOffBall(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[], slot: number, to: Move): Board {
+  const n = builtSteps(b, sit);
+  if (n === 0) return b;
+  const ball = [...(b.extras.ball[sit] ?? [])];
+  const before = endPos(view, b, sit, slot, n);
+  if (ball.length === n + 1 && near(ball[n], before)) ball[n] = to;
+  return {
+    ...b,
+    extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: ball } },
+    spots: b.spots.map((s) => {
+      if (s.slot !== slot) return s;
+      const keep = s.moves.filter((m) => situationOf(m) !== sit);
+      const mine = s.moves.filter((m) => situationOf(m) === sit);
+      if (mine.length !== n) return s;
+      return { ...s, moves: [...keep, ...mine.slice(0, -1), { ...mine[n - 1], x: to.x, y: to.y }] };
+    }),
+  };
 }

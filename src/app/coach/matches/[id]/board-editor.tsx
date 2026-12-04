@@ -45,6 +45,15 @@ import {
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
+  offBallOptions,
+  dribbleOptions,
+  canShoot,
+  builtSteps,
+  endPos,
+  ballHolder,
+  startBuild,
+  addBuildStep,
+  changeOffBall,
   POSITION_GUIDE,
   POSITION_LABELS,
   zoneInfo,
@@ -102,6 +111,9 @@ export function BoardEditor({
   // 넘겨 보는 단계 (1부터). '전체'를 켜면 화살표를 한 번에
   const [shownAt, setShownAt] = useState({ key: "", n: 1 });
   const [showAll, setShowAll] = useState(false);
+  // 선택해서 만들기 (공 가진 선수가 패스·드리블·슛을 고르면 한 단계씩 생긴다)
+  const [build, setBuild] = useState(false);
+  const [showOff, setShowOff] = useState(false);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
   const [showStyle, setShowStyle] = useState(false);
@@ -130,7 +142,12 @@ export function BoardEditor({
   const selMoves = selSpot ? ofSit(selSpot.moves) : [];
   // 공·상대는 자동: 카드로 정한 것이 있으면 그것, 없으면 기본 배치·자동 경로 (정현님 12/4)
   const opp = board.extras.opp[sit]?.length ? board.extras.opp[sit]! : autoOpp(board.players, sit);
-  const { path: ball, shot } = playBall(board.extras.ball[sit], view, sit, opp);
+  const auto = playBall(board.extras.ball[sit], view, sit, opp);
+  // 만드는 중엔 자동 슛을 미리 그리지 않는다 (슛은 직접 고른다)
+  const raw = board.extras.ball[sit] ?? [];
+  const pre = build && ourBall(sit) && !((raw.at(-1)?.y ?? 100) <= 4);
+  const ball = pre ? raw : auto.path;
+  const shot = pre ? false : auto.shot;
   const style = coachStyle(board.extras.style);
   const { picks, others } = cardsFor(board.players, sit, board.extras.style);
   // 지금 상황에 쓰고 있는 전술 카드 (판에 저장된다. 감독 자동 추천도 여기 들어간다)
@@ -324,7 +341,9 @@ export function BoardEditor({
     setArrowMode(false);
   };
   // 선수를 고르거나 그릴 때·'전체'일 때는 화살표를 다 보여 준다
-  const focus = showAll || sel != null || arrowMode || steps === 0 ? null : cur;
+  const building = build && ourBall(sit);
+  const built = builtSteps(board, sit);
+  const focus = building ? built + 1 : showAll || sel != null || arrowMode || steps === 0 ? null : cur;
   const posAt = (s: Spot) => {
     const ms = ofSit(s.moves);
     if (focus == null || ms.length === 0) return s;
@@ -340,14 +359,17 @@ export function BoardEditor({
     const parts: string[] = [];
     if (n < ball.length) parts.push(shot && n === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[n])}`);
     for (const s of view) {
-      const m = ofSit(s.moves)[n - 1];
+      const ms = ofSit(s.moves);
+      const m = ms[n - 1];
       if (!m) continue;
+      const from = m.chain && n > 1 ? ms[n - 2] : s;
+      if (Math.abs(from.x - m.x) + Math.abs(from.y - m.y) < 0.5) continue; // 제자리
       const nm = s.player_id ? (byId.get(s.player_id)?.name ?? positionLabel(s.position)) : positionLabel(s.position);
       parts.push(`${nm} ${cellName(m)}`);
     }
     return `${n}/${steps} · ${parts.join(" · ")}`;
   };
-  const caption = focus != null ? describe(focus) : null;
+  const caption = building ? (built > 0 ? describe(built) : null) : focus != null ? describe(focus) : null;
 
   const fillFromPlan = () =>
     update((b) => {
@@ -402,12 +424,132 @@ export function BoardEditor({
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     .filter((a) => focus == null || a.step <= focus)
-    .map((a) => (focus != null && a.step < focus ? { ...a, faded: true } : a));
+    .map((a) => (focus != null && a.step < (building ? built : focus) ? { ...a, faded: true } : a));
   const passes = passSegments(ball)
     .map((p, i) => ({ ...p, step: i + 1 }))
     .filter((p) => focus == null || p.step <= focus)
-    .map((p) => (focus != null && p.step < focus ? { ...p, faded: true } : p));
+    .map((p) => (focus != null && p.step < (building ? built : focus) ? { ...p, faded: true } : p));
   const hasPlanned = roster.some((p) => p.planned);
+
+  // ----- 선택해서 만들기 -----
+  const nameOf = (slot: number) => {
+    const s = board.spots[slot];
+    return (s.player_id && byId.get(s.player_id)?.name) || positionLabel(s.position);
+  };
+  const holder = building ? ballHolder(view, board, sit) : null;
+  const storedBall = board.extras.ball[sit] ?? [];
+  const shotDone = (storedBall.at(-1)?.y ?? 100) <= 4;
+  const holderAt = holder != null ? endPos(view, board, sit, holder, built) : null;
+  // 이번 단계 다른 선수가 갈 곳 (추천 오프더볼 첫 번째) → 패스 받을 곳 미리 보기
+  const runTo = (slot: number) => {
+    const p = endPos(view, board, sit, slot, built);
+    return slot === holder ? p : offBallOptions(board.spots[slot].position, p, holderAt ?? undefined)[0].to;
+  };
+  const choose = (c: Parameters<typeof addBuildStep>[3]) => {
+    update((b) => addBuildStep(b, sit, view, c));
+    setShowOff(false);
+  };
+  const buildPanel = (
+    <section className="space-y-3 rounded-xl border-2 border-pitch p-3">
+      {holder == null || shotDone ? (
+        <div>
+          <p className="text-sm font-semibold">{shotDone ? "슛으로 끝났어요. 처음부터 다시 만들려면" : "누가 공을 갖고 시작하나요?"}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {view.map((s) => (
+              <SmallChip key={s.slot} on={false} onClick={() => update((b) => startBuild(b, sit, view, s.slot))}>
+                {nameOf(s.slot)} · {cellName(s)}
+              </SmallChip>
+            ))}
+          </div>
+          {built > 0 && !shotDone && (
+            <p className="mt-1 text-xs text-muted">고르면 이 상황 움직임을 비우고 처음부터 만들어요. 되돌리기로 취소돼요.</p>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="text-sm">
+            <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-white align-middle ring-2 ring-black/40" />
+            <b>{nameOf(holder)}</b> 공 · {cellName(holderAt!)} <span className="text-xs text-muted">({built}단계까지 만듦)</span>
+          </p>
+          {built >= MAX_MOVES ? (
+            <p className="text-xs text-muted">단계는 {MAX_MOVES}개까지예요. 슛하거나 여기서 끝내요.</p>
+          ) : (
+            <>
+              <div>
+                <p className="text-xs font-semibold text-pitch">패스</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {view
+                    .filter((s) => s.slot !== holder)
+                    .map((s) => {
+                      const to = runTo(s.slot);
+                      return (
+                        <SmallChip key={s.slot} on={false} onClick={() => choose({ kind: "pass", slot: s.slot, to })}>
+                          → {nameOf(s.slot)} {cellName(to)}
+                        </SmallChip>
+                      );
+                    })}
+                </div>
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-pitch">드리블</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {dribbleOptions(holderAt!).map((d) => (
+                    <SmallChip key={d.label} on={false} onClick={() => choose({ kind: "dribble", label: d.label, to: d.to })}>
+                      {d.label} {cellName(d.to)}
+                    </SmallChip>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+          {canShoot(holderAt!) && (
+            <button
+              type="button"
+              onClick={() => choose({ kind: "shot" })}
+              className="min-h-10 rounded-lg bg-pitch px-4 text-sm font-semibold text-white dark:text-black"
+            >
+              슛!
+            </button>
+          )}
+          <p className="text-xs text-muted">다른 선수는 포지션마다 추천 움직임으로 같이 움직여요. 잘못 골랐으면 되돌리기.</p>
+        </>
+      )}
+      {built > 0 && !shotDone && (
+        <div>
+          <button type="button" onClick={() => setShowOff((v) => !v)} className="min-h-10 text-xs text-muted underline">
+            {showOff ? "다른 선수 움직임 접기" : `${built}단계 다른 선수 움직임 바꾸기`}
+          </button>
+          {showOff && (
+            <ul className="mt-1 space-y-2">
+              {view
+                .filter((s) => s.slot !== 0)
+                .map((s) => {
+                  const from = endPos(view, board, sit, s.slot, built - 1);
+                  const now = endPos(view, board, sit, s.slot, built);
+                  const prevBall = storedBall[built - 1];
+                  return (
+                    <li key={s.slot}>
+                      <p className="text-xs font-semibold">{nameOf(s.slot)}</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {offBallOptions(s.position, from, prevBall).map((o) => (
+                          <SmallChip
+                            key={o.key}
+                            on={cellName(o.to) === cellName(now)}
+                            onClick={() => update((b) => changeOffBall(b, sit, view, s.slot, o.to))}
+                          >
+                            {o.label} {cellName(o.to)}
+                          </SmallChip>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
 
   return (
     <div ref={rootRef} className="space-y-4">
@@ -738,7 +880,22 @@ export function BoardEditor({
         </div>
         {/* 단계별 보기: ◀ ▶로 한 단계씩 */}
         <div className="mt-2 flex items-center gap-1.5">
-          {steps > 1 && (
+          {ourBall(sit) && (
+            <button
+              type="button"
+              aria-pressed={build}
+              onClick={() => {
+                setBuild((v) => !v);
+                setSel(null);
+                setArrowMode(false);
+                setShowAll(false);
+              }}
+              className={`min-h-10 rounded-lg border px-2.5 text-xs font-semibold ${build ? "border-pitch bg-pitch text-white dark:text-black" : "border-line"}`}
+            >
+              {build ? "만들기 끝" : "선택해서 만들기"}
+            </button>
+          )}
+          {!building && steps > 1 && (
             <>
               <button
                 type="button"
@@ -789,6 +946,9 @@ export function BoardEditor({
         )}
         {zone && <ZoneCard cell={zone} />}
       </div>
+
+      {/* 선택해서 만들기 (정현님 12/4): 공 가진 선수 → 패스·드리블·슛. 다른 선수는 추천 오프더볼이 자동으로 */}
+      {building && buildPanel}
 
       {/* 포지션별 옵션: 지금 상황에서 각 자리가 할 일 (정현님 12/4). 자리를 누르면 그 자리만 크게 */}
       {!selSpot && (
