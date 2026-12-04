@@ -19,17 +19,20 @@ import {
   situationOf,
   SITUATIONS,
   cardsFor,
-  snapToSpot,
+  autoOpp,
+  playBall,
   formOf,
   placeFor,
   withFormation,
   SPACINGS,
   SPACING_TEXT,
   SITUATION_HINT,
+  isTransition,
+  shapeSit,
+  TRANSITION_GUIDE,
   type Spacing,
   COACH_STYLES,
   coachStyle,
-  MAX_BALL,
   passSegments,
   applyTacticCard,
   type TacticCard,
@@ -66,8 +69,6 @@ type Drag =
   | { kind: "player"; id: string; sx: number; sy: number; moved: boolean };
 
 const MOVE_PX = 6;
-/** 코트에 무엇을 그리나: 우리 선수 움직임 · 공(패스) · 상대 선수 */
-type Tool = "player" | "ball" | "opp";
 const RSVP_ORDER = { yes: 0, null: 1, no: 2 } as const;
 
 /**
@@ -99,9 +100,6 @@ export function BoardEditor({
   const [sit, setSit] = useState<Situation>("attack");
   // 방금 불러온 전술 카드 (언제 쓰나 한 줄 보여 주기)
   const [card, setCard] = useState<TacticCard | null>(null);
-  const [tool, setTool] = useState<Tool>("player");
-  // 상대 선수는 켜고 끈다 (그려 둔 게 있으면 켠 채로 연다)
-  const [showOpp, setShowOpp] = useState(() => initialBoards.some((b) => Object.values(b.extras?.opp ?? {}).some((v) => v?.length)));
   const [showStyle, setShowStyle] = useState(false);
   // 누른 칸 (공간 설명을 보여 준다)
   const [zone, setZone] = useState<Cell | null>(null);
@@ -126,32 +124,17 @@ export function BoardEditor({
   const viewOf = (slot: number) => view.find((v) => v.slot === slot) ?? board.spots[slot];
   const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
   const selMoves = selSpot ? ofSit(selSpot.moves) : [];
-  const ball = board.extras.ball[sit] ?? [];
-  const opp = board.extras.opp[sit] ?? [];
+  // 공·상대는 자동: 카드로 정한 것이 있으면 그것, 없으면 기본 배치·자동 경로 (정현님 12/4)
+  const opp = board.extras.opp[sit]?.length ? board.extras.opp[sit]! : autoOpp(board.players, sit);
+  const { path: ball, shot } = playBall(board.extras.ball[sit], view, sit);
   const style = coachStyle(board.extras.style);
   const { cards, fitted } = cardsFor(board.players, sit, board.extras.style);
-  const setExtra = (key: "ball" | "opp", pts: Move[]) =>
-    update((b) => {
-      const next = { ...b.extras[key] };
-      if (pts.length) next[sit] = pts;
-      else delete next[sit];
-      return { ...b, extras: { ...b.extras, [key]: next } };
-    });
   /** 팀 스타일은 이 경기 모든 판에 같이 */
   const setStyle = (id: string | null) => {
     remember();
     setBoards((bs) => bs.map((b) => ({ ...b, extras: { ...b.extras, style: id } })));
     setCard(null);
     touch();
-  };
-  const pickTool = (t: Tool) => {
-    setTool((cur) => (cur === t ? "player" : t));
-    setSel(null);
-    setArrowMode(false);
-    if (t === "opp") setShowOpp(true);
-  };
-  const addBall = (m: Move) => {
-    if (ball.length < MAX_BALL) setExtra("ball", [...ball, { x: Math.round(m.x), y: Math.round(m.y) }]);
   };
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
@@ -243,9 +226,6 @@ export function BoardEditor({
     setGhost(null);
     if (!d) return;
     if (d.kind === "token") {
-      const t0 = viewOf(d.slot);
-      // 공 그리기 중이면 선수를 누른 게 '그 선수에게 패스'
-      if (tool === "ball" && t0) return addBall(t0);
       setArrowMode(false);
       setSel((cur) => (cur === d.slot ? null : d.slot));
       const t = viewOf(d.slot);
@@ -283,18 +263,6 @@ export function BoardEditor({
     const p = pct(e.clientX, e.clientY);
     const cell = cellAt(p.x, p.y);
     setZone(cell);
-    if (tool === "ball") return addBall(snapToSpot(view, cell));
-    if (tool === "opp") {
-      const c = cellCenter(cell);
-      const hit = opp.findIndex((o) => cellName(o) === cell.name);
-      if (hit >= 0)
-        setExtra(
-          "opp",
-          opp.filter((_, i) => i !== hit),
-        );
-      else if (opp.length < board.players) setExtra("opp", [...opp, c]);
-      return;
-    }
     if (arrowMode && sel != null) {
       // 누를 때마다 그 칸 가운데로 한 칸씩 이어서. 마지막 칸이면 끝낸다
       const all = board.spots[sel].moves;
@@ -346,7 +314,7 @@ export function BoardEditor({
   const caption = (() => {
     if (step == null || step === 0) return null;
     const parts: string[] = [];
-    if (step < ball.length) parts.push(`공 → ${cellName(ball[step])}`);
+    if (step < ball.length) parts.push(shot && step === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[step])}`);
     for (const s of view) {
       const m = ofSit(s.moves)[step - 1];
       if (!m) continue;
@@ -497,7 +465,7 @@ export function BoardEditor({
           </span>
           <span className="text-xs text-muted">{showStyle ? "접기" : "고르기"}</span>
         </button>
-        {showStyle && (
+        {(showStyle || !style) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {COACH_STYLES.map((c) => (
               <SmallChip key={c.id} on={style?.id === c.id} onClick={() => setStyle(style?.id === c.id ? null : c.id)}>
@@ -552,51 +520,6 @@ export function BoardEditor({
         <span className="text-xs text-muted">GK 포함</span>
       </div>
 
-      {/* 포메이션 (인원에 맞는 것만). 상황마다 따로: 공격과 수비 모양을 다르게 */}
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm">
-          <span className="font-semibold">{SITUATIONS.find((t) => t.key === sit)!.label} 포메이션</span>
-          <span className="text-xs text-muted"> · 아래 상황을 바꾸면 따로 정해요</span>
-        </span>
-      </div>
-      {/* 간격: 좁게·보통·넓게 + 특징 한 줄. 전환은 몇 초짜리 순간이라 따로 고르지 않는다 (공격·수비 간격이 그대로 이어진다) */}
-      {!SPACING_TEXT[sit] ? (
-        <p className="text-xs text-muted">
-          {sit === "transition"
-            ? "전환은 몇 초짜리 순간이라 간격을 따로 정하지 않아요. 뺏긴 순간엔 공격할 때 간격이 그대로 이어져요. 공격을 좁게 서면 뺏겨도 바로 되찾기 쉬워요."
-            : "전환은 몇 초짜리 순간이라 간격을 따로 정하지 않아요. 뺏은 순간엔 수비할 때 간격이 그대로 이어져요. 수비를 넓게 서면 뺏은 뒤 바로 넓게 나가기 쉬워요."}
-        </p>
-      ) : (
-        <div>
-          <div className="flex items-center gap-1.5">
-            <span className="mr-0.5 text-xs text-muted">간격</span>
-            {SPACINGS.map((t) => (
-              <SmallChip key={t.key} on={spacing.key === t.key} onClick={() => setSpacing(t.key)}>
-                {t.label}
-              </SmallChip>
-            ))}
-          </div>
-          <p className="mt-1 text-xs">
-            <span className="text-pitch">좋은 점</span> {SPACING_TEXT[sit]![spacing.key].good} ·{" "}
-            <span className="text-danger">약한 점</span> {SPACING_TEXT[sit]![spacing.key].risk}
-          </p>
-        </div>
-      )}
-      <div className="grid grid-cols-4 gap-1.5">
-        {formationsFor(board.players).map((f) => (
-          <button
-            key={f.key}
-            type="button"
-            onClick={() => setFormation(f.key)}
-            aria-pressed={formOf(board, sit) === f.key}
-            className={`min-h-12 rounded-xl border px-1 py-1 text-center ${formOf(board, sit) === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
-          >
-            <span className="block font-bold tabular-nums">{f.label}</span>
-            <span className="block text-[11px] text-muted">{f.hint}</span>
-          </button>
-        ))}
-      </div>
-
       {/* 상황 칩: 한 판에서 상황마다 움직임만 따로 */}
       <div className="grid grid-cols-4 gap-1.5">
         {SITUATIONS.map((t) => {
@@ -622,28 +545,59 @@ export function BoardEditor({
       </div>
       <p className="-mt-2 text-xs text-muted">{SITUATION_HINT[sit]}</p>
 
-      {/* 그리기 도구: 우리 선수 움직임(점선) · 공 패스(실선) · 상대 선수 */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <SmallChip on={tool === "ball"} onClick={() => pickTool("ball")}>
-          ● 공·패스{ball.length > 0 && ` ${ball.length}`}
-        </SmallChip>
-        <SmallChip on={tool === "opp"} onClick={() => pickTool("opp")}>
-          ✕ 상대 놓기{opp.length > 0 && ` ${opp.length}`}
-        </SmallChip>
-        <SmallChip on={showOpp} onClick={() => setShowOpp((v) => !v)}>
-          상대 보기 {showOpp ? "켬" : "끔"}
-        </SmallChip>
-        {tool === "ball" && ball.length > 0 && (
-          <button type="button" onClick={() => setExtra("ball", [])} className="min-h-10 px-1 text-xs text-muted underline">
-            공 지우기
-          </button>
-        )}
-        {tool === "opp" && opp.length > 0 && (
-          <button type="button" onClick={() => setExtra("opp", [])} className="min-h-10 px-1 text-xs text-muted underline">
-            상대 지우기
-          </button>
-        )}
-      </div>
+      {isTransition(sit) ? (
+        /* 전환: 포메이션·간격은 따로 없다. 어떻게 플레이하나만 */
+        <div className="rounded-xl bg-pitch-soft p-3 text-sm">
+          <p className="font-semibold text-pitch">{TRANSITION_GUIDE[sit as "transition" | "counter"].title}</p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+            {TRANSITION_GUIDE[sit as "transition" | "counter"].points.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ol>
+          <p className="mt-1.5 text-xs text-muted">
+            자리는 {sit === "transition" ? "공격" : "수비"} 포메이션 그대로 시작해요. 아래 카드나 화살표로 누가 어디로 뛸지 정해요.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* 포메이션 (인원에 맞는 것만). 상황마다 따로: 공격과 수비 모양을 다르게 */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm">
+              <span className="font-semibold">{SITUATIONS.find((t) => t.key === sit)!.label} 포메이션</span>
+              <span className="text-xs text-muted"> · 상황마다 따로 정해요</span>
+            </span>
+          </div>
+          {/* 간격: 좁게·보통·넓게 + 특징 한 줄. 전환은 몇 초짜리 순간이라 따로 고르지 않는다 (공격·수비 간격이 그대로 이어진다) */}
+          <div>
+            <div className="flex items-center gap-1.5">
+              <span className="mr-0.5 text-xs text-muted">간격</span>
+              {SPACINGS.map((t) => (
+                <SmallChip key={t.key} on={spacing.key === t.key} onClick={() => setSpacing(t.key)}>
+                  {t.label}
+                </SmallChip>
+              ))}
+            </div>
+            <p className="mt-1 text-xs">
+              <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(sit)]![spacing.key].good} ·{" "}
+              <span className="text-danger">약한 점</span> {SPACING_TEXT[shapeSit(sit)]![spacing.key].risk}
+            </p>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {formationsFor(board.players).map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFormation(f.key)}
+                aria-pressed={formOf(board, sit) === f.key}
+                className={`min-h-12 rounded-xl border px-1 py-1 text-center ${formOf(board, sit) === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
+              >
+                <span className="block font-bold tabular-nums">{f.label}</span>
+                <span className="block text-[11px] text-muted">{f.hint}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* 전술 카드: 지금 상황에 맞는 보편 전술을 판에 한 번에 (되돌리기로 취소). 팀 스타일에 맞는 것 먼저 */}
       {cards.length > 0 ? (
@@ -657,7 +611,6 @@ export function BoardEditor({
                 onClick={() => {
                   update((b) => applyTacticCard(b, c));
                   setCard(c);
-                  setShowOpp(true);
                   setSel(null);
                   setArrowMode(false);
                 }}
@@ -681,28 +634,19 @@ export function BoardEditor({
         <div
           ref={pitchRef}
           onClick={onPitchClick}
-          className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode || tool !== "player" ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
+          className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
         >
           <PitchLines arrows={arrows} passes={passSegments(ball)} grid labels highlight={zone} />
-          {showOpp &&
-            opp.map((o, i) => (
-              <button
-                key={`o${i}`}
-                type="button"
-                aria-label={`상대 ${cellName(o)}`}
-                disabled={tool !== "opp"}
-                onClick={() =>
-                  setExtra(
-                    "opp",
-                    opp.filter((_, k) => k !== i),
-                  )
-                }
-                className={`absolute -translate-x-1/2 -translate-y-1/2 ${tool === "opp" ? "" : "pointer-events-none"}`}
-                style={{ left: `${o.x}%`, top: `${o.y}%` }}
-              >
-                <OppFace />
-              </button>
-            ))}
+          {opp.map((o, i) => (
+            <span
+              key={`o${i}`}
+              aria-label={`상대 ${cellName(o)}`}
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${o.x}%`, top: `${o.y}%` }}
+            >
+              <OppFace />
+            </span>
+          ))}
           <span className="pointer-events-none absolute top-1 left-2 text-[10px] font-semibold text-white/70">↑ 공격</span>
           {view.map((s) => (
             <button
@@ -728,7 +672,6 @@ export function BoardEditor({
             onClick={() => {
               setSel(null);
               setArrowMode(false);
-              setTool("player");
               setStep((v) => (v == null ? 0 : null));
             }}
             disabled={steps === 0}
@@ -740,24 +683,15 @@ export function BoardEditor({
             {caption ??
               (steps
                 ? `${SITUATIONS.find((t) => t.key === sit)!.label} 움직임 ${steps}단계를 차례로 보여 줘요`
-                : "움직임이나 공을 그리면 재생할 수 있어요")}
+                : "선수 움직임을 그리거나 전술 카드를 부르면 재생할 수 있어요. 공·상대는 자동으로 나와요")}
           </p>
         </div>
-        {tool === "ball" && (
-          <p className="mt-1 text-center text-xs font-semibold text-pitch">
-            {ball.length === 0
-              ? "공이 있는 칸(또는 선수)을 누르세요"
-              : ball.length < MAX_BALL
-                ? `패스 받을 칸·선수를 이어서 누르세요 (${ball.length}/${MAX_BALL})`
-                : "공 경로를 다 그렸어요"}
+        {ball.length > 1 && (
+          <p className="mt-1 text-center text-xs text-muted tabular-nums">
+            공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}
+            {shot && " → 슛"}
           </p>
         )}
-        {tool === "opp" && (
-          <p className="mt-1 text-center text-xs font-semibold text-pitch">
-            칸을 누르면 상대가 놓이고, 다시 누르면 빠져요 ({opp.length}/{board.players})
-          </p>
-        )}
-        {ball.length > 1 && <p className="mt-1 text-center text-xs text-muted tabular-nums">공 {ball.map(cellName).join(" → ")}</p>}
         {arrowMode && (
           <p className="mt-1 text-center text-xs font-semibold text-pitch">
             {chainMode ? "누를 때마다 앞 화살표 끝에서 이어져요" : "누를 때마다 선수 자리에서 화살표가 나가요"} (최대 {MAX_MOVES}개)

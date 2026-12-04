@@ -96,9 +96,37 @@ export const SPACING_TEXT: Partial<Record<Situation, Record<Spacing, { good: str
 export const MAX_BALL = 5;
 export const emptyExtras = (): Extras => ({ ball: {}, opp: {} });
 
+/**
+ * 전환은 포메이션·간격을 따로 두지 않는다 (정현님 12/4). 뺏긴 순간은 공격 자리 그대로, 뺏은 순간은 수비 자리 그대로 시작한다.
+ */
+export const shapeSit = (sit: Situation): "attack" | "defend" => (sit === "transition" ? "attack" : sit === "counter" ? "defend" : sit);
+export const isTransition = (sit: Situation) => sit === "transition" || sit === "counter";
+
+/** 전환에서 어떻게 플레이하나 (아마추어용 핵심 3줄) */
+export const TRANSITION_GUIDE: Record<"transition" | "counter", { title: string; points: string[] }> = {
+  transition: {
+    title: "뺏긴 순간 (공격 → 수비)",
+    points: [
+      "가장 가까운 1~2명이 바로 공 가진 선수에게 (5초)",
+      "나머지는 가운데·골문 쪽으로 먼저 뛰어 복귀",
+      "무리하게 뺏으러 들어가지 말고 앞으로 못 오게 방향만 막기",
+    ],
+  },
+  counter: {
+    title: "뺏은 순간 (수비 → 공격)",
+    points: [
+      "첫 패스는 되도록 앞으로 (빈 사람에게)",
+      "양쪽으로 넓게 벌리며 같이 뛰기",
+      "3~4번 패스 안에 슛. 안 되면 무리하지 말고 다시 공 지키기",
+    ],
+  },
+};
+
 /** 이 상황의 포메이션 */
-export const formOf = (b: Pick<Board, "formation" | "extras">, sit: Situation): Formation =>
-  sit === "attack" ? b.formation : (b.extras.forms?.[sit] ?? b.formation);
+export const formOf = (b: Pick<Board, "formation" | "extras">, sit: Situation): Formation => {
+  const k = shapeSit(sit);
+  return k === "attack" ? b.formation : (b.extras.forms?.[k] ?? b.formation);
+};
 
 /**
  * 상황마다 자리: 그 상황 포메이션으로 다시 놓고, '간격 좁게'면 가운데로 모은다.
@@ -110,10 +138,11 @@ export function placeFor<T extends { slot: number; x: number; y: number; positio
   e: Extras | null | undefined,
   sit: Situation,
 ): T[] {
-  const f = sit === "attack" ? base : (e?.forms?.[sit] ?? base);
+  const k = shapeSit(sit);
+  const f = k === "attack" ? base : (e?.forms?.[k] ?? base);
   const pos = f === base ? null : layout(f);
   let out = pos ? spots.map((s) => (pos[s.slot] ? { ...s, position: pos[s.slot][0], x: pos[s.slot][1], y: pos[s.slot][2] } : s)) : spots;
-  const sp = SPACINGS.find((t) => t.key === e?.spacing?.[sit]);
+  const sp = SPACINGS.find((t) => t.key === e?.spacing?.[k]);
   if (sp && sp.scale !== 1) {
     const field = out.filter((s) => s.slot !== 0);
     const cy = field.reduce((a, s) => a + s.y, 0) / Math.max(1, field.length);
@@ -147,6 +176,41 @@ export function withFormation(b: Board, sit: Situation, f: Formation): Board {
   const spots = presetSpots(f, b.spots).map((s) => ({ ...s, moves: others(b.spots.find((o) => o.slot === s.slot) ?? s) }));
   return { ...b, formation: f, spots, extras: { ...b.extras, ball, forms } };
 }
+
+/** 우리 공인 상황 (공격·공격 전환): 공·슛을 우리가 가진다 */
+export const ourBall = (sit: Situation) => sit === "attack" || sit === "counter";
+
+/**
+ * 재생할 공 경로 (정현님 12/4: 공·상대는 자동으로, 마지막엔 슛까지).
+ * 카드로 정해 둔 공이 있으면 그것, 없으면 우리 공일 때 '가장 뒤 선수 → 가장 앞으로 가는 선수'.
+ * 공격 진영에서 끝나면 골문으로 슛을 더한다.
+ */
+export function playBall(
+  stored: Move[] | undefined,
+  view: { slot: number; x: number; y: number; moves: Move[] }[],
+  sit: Situation,
+): { path: Move[]; shot: boolean } {
+  let path = stored?.length ? stored : [];
+  if (!path.length && ourBall(sit)) {
+    const field = view.filter((s) => s.slot !== 0);
+    const movers = field
+      .map((s) => ({ s, last: s.moves.filter((m) => situationOf(m) === sit).at(-1) }))
+      .filter((m): m is { s: (typeof field)[number]; last: Move } => !!m.last);
+    if (movers.length) {
+      const target = movers.reduce((a, b) => (b.last.y < a.last.y ? b : a));
+      const from = field.filter((s) => s.slot !== target.s.slot).reduce((a, b) => (b.y > a.y ? b : a), target.s);
+      path = [
+        { x: from.x, y: from.y },
+        { x: target.last.x, y: target.last.y },
+      ];
+    }
+  }
+  const last = path.at(-1);
+  const shot = ourBall(sit) && !!last && last.y <= 45;
+  return { path: shot ? [...path, GOAL] : path, shot };
+}
+/** 상대 골문 가운데 (슛) */
+export const GOAL: Move = { x: 50, y: 1 };
 
 /** 상대 기본 배치: 같은 인원의 기본 포메이션을 뒤집어 놓는다. 우리가 공격이면 상대는 자기 진영에 모여 있다 */
 export function autoOpp(players: number, sit: Situation): Move[] {
@@ -378,7 +442,7 @@ export function readExtras(v: unknown): Extras {
   const spacing: Extras["spacing"] = {};
   for (const t of SITUATIONS) {
     const v = f[t.key];
-    if (t.key !== "attack" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
+    if (t.key === "defend" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
     if (t.key === "transition" || t.key === "counter") continue; // 전환은 간격을 따로 두지 않는다
     const v2 = sp[t.key] ?? (n[t.key] === true ? "narrow" : null);
     if (v2 === "narrow" || v2 === "wide") spacing[t.key] = v2;
@@ -1193,7 +1257,8 @@ export function snapToSpot(spots: { x: number; y: number }[], c: Cell): Move {
 /** 전술 카드를 판에 그린다: 그 상황 포메이션·화살표·공을 카드 것으로, 상대가 없으면 기본 배치로. 다른 상황은 그대로 */
 export function applyTacticCard(b: Board, card: TacticCard): Board {
   const fits = formationFits(card.formation, b.players);
-  const next = fits && formOf(b, card.sit) !== card.formation ? withFormation(b, card.sit, card.formation) : b;
+  // 전환 카드는 포메이션을 바꾸지 않는다 (공격·수비 자리에서 시작)
+  const next = fits && !isTransition(card.sit) && formOf(b, card.sit) !== card.formation ? withFormation(b, card.sit, card.formation) : b;
   const view = placeFor(next.spots, next.formation, next.extras, card.sit);
   const ball = { ...next.extras.ball };
   if (card.ball?.length) ball[card.sit] = card.ball.map((n) => snapToSpot(view, cellFromName(n)));
