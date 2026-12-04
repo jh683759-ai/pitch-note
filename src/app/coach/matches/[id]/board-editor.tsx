@@ -23,6 +23,8 @@ import {
   formOf,
   placeFor,
   withFormation,
+  SPACINGS,
+  type Spacing,
   COACH_STYLES,
   coachStyle,
   MAX_BALL,
@@ -317,9 +319,14 @@ export function BoardEditor({
     update((b) => withFormation(b, sit, f));
     setArrowMode(false);
   };
-  const narrow = !!board.extras.narrow?.[sit];
-  const toggleNarrow = () =>
-    update((b) => ({ ...b, extras: { ...b.extras, narrow: { ...b.extras.narrow, [sit]: !b.extras.narrow?.[sit] } } }));
+  const spacing = SPACINGS.find((t) => t.key === (board.extras.spacing?.[sit] ?? "normal"))!;
+  const setSpacing = (k: Spacing) =>
+    update((b) => {
+      const next = { ...b.extras.spacing };
+      if (k === "normal") delete next[sit];
+      else next[sit] = k;
+      return { ...b, extras: { ...b.extras, spacing: next } };
+    });
 
   // ----- 재생: 움직임과 공을 순서대로 보여 준다 -----
   const steps = Math.max(0, ...view.map((s) => ofSit(s.moves).length), ball.length - 1);
@@ -549,9 +556,20 @@ export function BoardEditor({
           <span className="font-semibold">{SITUATIONS.find((t) => t.key === sit)!.label} 포메이션</span>
           <span className="text-xs text-muted"> · 아래 상황을 바꾸면 따로 정해요</span>
         </span>
-        <SmallChip on={narrow} onClick={toggleNarrow}>
-          간격 좁게
-        </SmallChip>
+      </div>
+      {/* 간격: 좁게·보통·넓게 + 특징 한 줄 */}
+      <div>
+        <div className="flex items-center gap-1.5">
+          <span className="mr-0.5 text-xs text-muted">간격</span>
+          {SPACINGS.map((t) => (
+            <SmallChip key={t.key} on={spacing.key === t.key} onClick={() => setSpacing(t.key)}>
+              {t.label}
+            </SmallChip>
+          ))}
+        </div>
+        <p className="mt-1 text-xs">
+          <span className="text-pitch">좋은 점</span> {spacing.good} · <span className="text-danger">약한 점</span> {spacing.risk}
+        </p>
       </div>
       <div className="grid grid-cols-4 gap-1.5">
         {formationsFor(board.players).map((f) => (

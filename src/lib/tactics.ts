@@ -58,9 +58,29 @@ export type Extras = {
   style?: string | null;
   /** 수비·전환 포메이션 (없으면 공격 = 판 포메이션과 같다) */
   forms?: Partial<Record<Situation, Formation>>;
-  /** 상황마다 간격 좁게 (수비 블록) */
-  narrow?: Partial<Record<Situation, boolean>>;
+  /** 상황마다 간격 (없으면 보통) */
+  spacing?: Partial<Record<Situation, Spacing>>;
 };
+
+/** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
+export type Spacing = "narrow" | "normal" | "wide";
+export const SPACINGS: { key: Spacing; label: string; scale: number; good: string; risk: string }[] = [
+  {
+    key: "narrow",
+    label: "좁게",
+    scale: 0.65,
+    good: "가운데·골문 앞이 단단하다. 서로 도와주기 쉽다",
+    risk: "측면과 먼 쪽이 빈다. 측면 크로스, 반대편 전환에 약하다",
+  },
+  { key: "normal", label: "보통", scale: 1, good: "기본 간격. 어느 쪽으로든 바로 움직일 수 있다", risk: "특별히 단단하지도 넓지도 않다" },
+  {
+    key: "wide",
+    label: "넓게",
+    scale: 1.2,
+    good: "코트를 넓게 써서 상대 수비를 벌린다. 패스길이 많아진다",
+    risk: "뺏기면 사이가 멀어 역습에 약하다. 많이 뛰어야 한다",
+  },
+];
 export const MAX_BALL = 5;
 export const emptyExtras = (): Extras => ({ ball: {}, opp: {} });
 
@@ -81,10 +101,14 @@ export function placeFor<T extends { slot: number; x: number; y: number; positio
   const f = sit === "attack" ? base : (e?.forms?.[sit] ?? base);
   const pos = f === base ? null : layout(f);
   let out = pos ? spots.map((s) => (pos[s.slot] ? { ...s, position: pos[s.slot][0], x: pos[s.slot][1], y: pos[s.slot][2] } : s)) : spots;
-  if (e?.narrow?.[sit]) {
+  const sp = SPACINGS.find((t) => t.key === e?.spacing?.[sit]);
+  if (sp && sp.scale !== 1) {
     const field = out.filter((s) => s.slot !== 0);
     const cy = field.reduce((a, s) => a + s.y, 0) / Math.max(1, field.length);
-    out = out.map((s) => (s.slot === 0 ? s : { ...s, x: Math.round(50 + (s.x - 50) * 0.6), y: Math.round(cy + (s.y - cy) * 0.65) }));
+    const k = sp.scale;
+    // 좁게는 가로를 더 모으고(0.6), 넓게는 가로를 더 벌린다. 세로는 같은 비율
+    const kx = k < 1 ? 0.6 : 1.25;
+    out = out.map((s) => (s.slot === 0 ? s : { ...s, x: clampPct(50 + (s.x - 50) * kx), y: clampPct(cy + (s.y - cy) * k) }));
   }
   return out;
 }
@@ -332,15 +356,18 @@ export function readExtras(v: unknown): Extras {
   };
   const style = typeof o.style === "string" && COACH_STYLES.some((c) => c.id === o.style) ? o.style : null;
   const f = o.forms && typeof o.forms === "object" ? (o.forms as Record<string, unknown>) : {};
+  const sp = o.spacing && typeof o.spacing === "object" ? (o.spacing as Record<string, unknown>) : {};
+  // 예전 저장값 narrow: {defend: true}
   const n = o.narrow && typeof o.narrow === "object" ? (o.narrow as Record<string, unknown>) : {};
   const forms: Extras["forms"] = {};
-  const narrow: Extras["narrow"] = {};
+  const spacing: Extras["spacing"] = {};
   for (const t of SITUATIONS) {
     const v = f[t.key];
     if (t.key !== "attack" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
-    if (n[t.key] === true) narrow[t.key] = true;
+    const v2 = sp[t.key] ?? (n[t.key] === true ? "narrow" : null);
+    if (v2 === "narrow" || v2 === "wide") spacing[t.key] = v2;
   }
-  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, narrow };
+  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, spacing };
 }
 
 /** 패스 경로: 공 위치 → 다음 칸 → … (실선) */
