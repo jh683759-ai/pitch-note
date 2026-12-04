@@ -424,6 +424,83 @@ export const ROLE_PRESETS: Record<Position, string[]> = {
 };
 export const COMMON_ROLES = ["킥인 전담", "코너 키커", "상대 에이스 마크"];
 
+/**
+ * 포지션별 옵션 (정현님 12/4): 상황마다 어디서 어떻게 움직이고, 어떤 패스·드리블을 하나. 한 줄씩, 아마추어가 바로 따라 하게.
+ * 우리 공(공격·공격 전환) = 움직임·패스·드리블, 상대 공(수비·수비 전환) = 움직임·막기·뺏으면.
+ * 근거: FIFA Training Centre 풋살 (3-1 시스템의 피보 역할, 피보로 압박 넘기기, 마지막 1/3에서 피보 쓰기), FIFA 풋살 코칭 매뉴얼.
+ */
+export type PositionOption = { move: string; ball: string; extra: string };
+export const POSITION_LABELS: Record<"ours" | "theirs", [string, string, string]> = {
+  ours: ["움직임", "패스", "드리블"],
+  theirs: ["움직임", "막기", "뺏으면"],
+};
+export const POSITION_GUIDE: Record<Position, Record<Situation, PositionOption>> = {
+  GK: {
+    attack: {
+      move: "골문에서 한 걸음 나와 받을 각도를 만든다",
+      ball: "가까운 픽소·아라에게 굴려 준다. 막히면 피보에게 길게",
+      extra: "하지 않는다. 받으면 4초 안에 내준다",
+    },
+    defend: {
+      move: "공 쪽으로 각을 좁혀 앞에 선다",
+      ball: "1:1은 먼저 눕지 말고 끝까지 서서 막는다",
+      extra: "잡으면 반대편 빈 선수에게 바로 던진다",
+    },
+    transition: { move: "골문 가운데로 바로 돌아간다", ball: "수가 모자라면 서서 시간을 끈다", extra: "잡으면 서두르지 말고 다시 세운다" },
+    counter: { move: "앞으로 나와 던질 곳을 본다", ball: "앞쪽 빈 선수에게 바로 던진다 (첫 패스가 역습)", extra: "하지 않는다" },
+  },
+  FIXO: {
+    attack: {
+      move: "가운데 뒤, 늘 공보다 뒤에 남는다",
+      ball: "측면 아라에게. 피보가 열리면 바로 피보에게",
+      extra: "앞이 비면 가운데로 몰고 올라가 한 명을 끌어낸다",
+    },
+    defend: { move: "골문 앞 가운데를 지킨다", ball: "상대 피보 등 뒤에 붙어 돌아서지 못하게", extra: "뺏으면 측면으로 빨리 넘긴다" },
+    transition: {
+      move: "가장 먼저 가운데로 돌아간다",
+      ball: "덤비지 말고 공 가진 사람 앞에서 늦춘다",
+      extra: "뺏으면 안전하게 GK나 측면으로",
+    },
+    counter: {
+      move: "공 뒤에 남아 다시 뺏길 때를 대비한다",
+      ball: "앞으로 달리는 아라에게 첫 패스",
+      extra: "앞이 비면 가운데로 몰고 간다",
+    },
+  },
+  ALA: {
+    attack: {
+      move: "측면 줄에 넓게 서고, 패스하면 뒷공간으로 달린다",
+      ball: "피보에게 넣거나 반대편 아라에게 넘긴다",
+      extra: "측면 1:1이면 안쪽으로 치고 들어가 슛",
+    },
+    defend: {
+      move: "측면 상대를 마크, 공 반대편이면 안쪽으로 좁힌다",
+      ball: "안쪽 길을 막고 바깥으로 몬다",
+      extra: "뺏으면 반대편 아라·피보를 보고 바로 앞으로",
+    },
+    transition: {
+      move: "공 가까운 아라는 5초 압박, 반대 아라는 가운데로 복귀",
+      ball: "공 가진 사람의 앞 패스 길을 막는다",
+      extra: "다시 뺏으면 바로 슛이나 피보에게",
+    },
+    counter: { move: "측면으로 넓게 전력 질주", ball: "가운데 들어오는 선수에게 낮고 빠르게", extra: "앞이 비면 골문 쪽으로 몰고 간다" },
+  },
+  PIVO: {
+    attack: {
+      move: "상대 골문 앞에서 등지고 서고, 공 쪽으로 짧게 내려온다",
+      ball: "등지고 받아 달려드는 아라에게 내준다",
+      extra: "수비가 떨어져 있으면 돌아서서 슛",
+    },
+    defend: {
+      move: "가장 앞에서 상대 픽소 쪽 패스 길을 막는다",
+      ball: "공을 한쪽 측면으로 몬다 (첫 압박)",
+      extra: "뺏으면 바로 슛이나 아라에게",
+    },
+    transition: { move: "공 가진 상대에게 가장 먼저 붙는다", ball: "앞으로 가는 패스 길을 막는다", extra: "뺏으면 바로 슛" },
+    counter: { move: "가장 앞으로 달려 골문 앞에 선다", ball: "받아서 따라오는 아라에게 내준다", extra: "1:1이면 바로 슛까지" },
+  },
+};
+
 export const MAX_BOARDS = 8;
 export const QUARTERS = [1, 2, 3, 4];
 export const quarterTitle = (q: number) => `${q}쿼터`;

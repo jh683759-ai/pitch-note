@@ -21,6 +21,7 @@ import {
   cardsFor,
   applyCoachStyle,
   oppShift,
+  ourBall,
   autoOpp,
   playBall,
   formOf,
@@ -44,6 +45,8 @@ import {
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
+  POSITION_GUIDE,
+  POSITION_LABELS,
   zoneInfo,
   type Cell,
   type Board,
@@ -787,6 +790,32 @@ export function BoardEditor({
         {zone && <ZoneCard cell={zone} />}
       </div>
 
+      {/* 포지션별 옵션: 지금 상황에서 각 자리가 할 일 (정현님 12/4). 자리를 누르면 그 자리만 크게 */}
+      {!selSpot && (
+        <section className="rounded-xl border border-line p-3">
+          <h2 className="text-sm font-semibold">
+            포지션별 역할 · <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label}</span>
+          </h2>
+          <ul className="mt-2 space-y-3">
+            {POSITIONS.filter((p) => board.spots.some((s) => s.position === p.value)).map((p) => {
+              const names = board.spots
+                .filter((s) => s.position === p.value && s.player_id)
+                .map((s) => byId.get(s.player_id!)?.name)
+                .filter(Boolean);
+              return (
+                <li key={p.value}>
+                  <p className="text-sm font-semibold">
+                    {p.label}
+                    {names.length > 0 && <span className="ml-1 font-normal text-muted">{names.join(", ")}</span>}
+                  </p>
+                  <PositionGuide position={p.value} sit={sit} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* 고른 자리: 선수·역할·움직임 */}
       {selSpot ? (
         <section className="space-y-3 rounded-xl border border-line p-3">
@@ -802,6 +831,10 @@ export function BoardEditor({
             <button type="button" onClick={() => setSel(null)} className="min-h-10 px-1 text-sm text-muted">
               닫기
             </button>
+          </div>
+          <div className="rounded-lg bg-pitch-soft/60 px-3 py-2">
+            <p className="text-xs text-muted">{SITUATIONS.find((t) => t.key === sit)!.label}에서 할 일</p>
+            <PositionGuide position={selSpot.position} sit={sit} />
           </div>
           {selSpot.slot !== 0 && (
             <div className="flex gap-1.5">
@@ -1042,5 +1075,21 @@ function ZoneCard({ cell }: { cell: Cell }) {
         {z.defend}
       </p>
     </div>
+  );
+}
+
+/** 한 포지션의 옵션 세 줄: 움직임 · 패스(막기) · 드리블(뺏으면) */
+function PositionGuide({ position, sit }: { position: Position; sit: Situation }) {
+  const g = POSITION_GUIDE[position][sit];
+  const [l1, l2, l3] = POSITION_LABELS[ourBall(sit) ? "ours" : "theirs"];
+  return (
+    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+      <dt className="font-semibold text-pitch">{l1}</dt>
+      <dd>{g.move}</dd>
+      <dt className="font-semibold text-pitch">{l2}</dt>
+      <dd>{g.ball}</dd>
+      <dt className="font-semibold text-pitch">{l3}</dt>
+      <dd>{g.extra}</dd>
+    </dl>
   );
 }
