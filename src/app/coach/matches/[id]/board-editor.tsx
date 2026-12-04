@@ -19,6 +19,7 @@ import {
   situationOf,
   SITUATIONS,
   cardsFor,
+  oppShift,
   autoOpp,
   playBall,
   formOf,
@@ -126,9 +127,10 @@ export function BoardEditor({
   const selMoves = selSpot ? ofSit(selSpot.moves) : [];
   // 공·상대는 자동: 카드로 정한 것이 있으면 그것, 없으면 기본 배치·자동 경로 (정현님 12/4)
   const opp = board.extras.opp[sit]?.length ? board.extras.opp[sit]! : autoOpp(board.players, sit);
-  const { path: ball, shot } = playBall(board.extras.ball[sit], view, sit);
+  const { path: ball, shot } = playBall(board.extras.ball[sit], view, sit, opp);
   const style = coachStyle(board.extras.style);
-  const { cards, fitted } = cardsFor(board.players, sit, board.extras.style);
+  const { picks, others } = cardsFor(board.players, sit, board.extras.style);
+  const [showOthers, setShowOthers] = useState(false);
   /** 팀 스타일은 이 경기 모든 판에 같이 */
   const setStyle = (id: string | null) => {
     remember();
@@ -311,6 +313,8 @@ export function BoardEditor({
     return ms[Math.min(step, ms.length) - 1];
   };
   const ballAt = step == null ? ball[0] : ball[Math.min(step, ball.length - 1)];
+  // 재생 중엔 상대도 공 쪽으로 움직인다
+  const oppNow = step == null || step === 0 ? opp : oppShift(opp, ballAt, sit);
   const caption = (() => {
     if (step == null || step === 0) return null;
     const parts: string[] = [];
@@ -544,6 +548,17 @@ export function BoardEditor({
         })}
       </div>
       <p className="-mt-2 text-xs text-muted">{SITUATION_HINT[sit]}</p>
+      {/* 우리 경기 컨셉: 패턴보다 먼저 이해할 핵심 한 줄 (정현님 12/4) */}
+      {style ? (
+        <div className="rounded-xl border-2 border-pitch px-3 py-2">
+          <p className="text-xs text-muted">
+            우리 경기 컨셉 · {style.coach}형 {SITUATIONS.find((t) => t.key === sit)!.label}
+          </p>
+          <p className="font-semibold">{style.concept[sit]}</p>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">위에서 팀 스타일을 고르면 상황마다 &lsquo;우리 경기 컨셉&rsquo; 한 줄과 맞는 전술이 나와요.</p>
+      )}
 
       {isTransition(sit) ? (
         /* 전환: 포메이션·간격은 따로 없다. 어떻게 플레이하나만 */
@@ -599,12 +614,12 @@ export function BoardEditor({
         </>
       )}
 
-      {/* 전술 카드: 지금 상황에 맞는 보편 전술을 판에 한 번에 (되돌리기로 취소). 팀 스타일에 맞는 것 먼저 */}
-      {cards.length > 0 ? (
+      {/* 전술 카드: 컨셉을 보여 주는 패턴. 감독을 골랐으면 그 감독 추천 먼저, 나머지는 '다른 전술' (되돌리기로 취소) */}
+      {picks.length + others.length > 0 ? (
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-0.5 text-xs text-muted">{fitted && style ? `${style.coach}형 전술` : "전술 불러오기"}</span>
-            {cards.map((c) => (
+            <span className="mr-0.5 text-xs text-muted">{style ? `${style.coach}형 추천` : "전술 불러오기"}</span>
+            {picks.map((c: TacticCard) => (
               <SmallChip
                 key={c.id}
                 on={card?.id === c.id}
@@ -618,7 +633,30 @@ export function BoardEditor({
                 {c.name}
               </SmallChip>
             ))}
+            {others.length > 0 && (
+              <button type="button" onClick={() => setShowOthers((v) => !v)} className="min-h-10 px-1 text-xs text-muted underline">
+                {showOthers ? "다른 전술 숨기기" : `다른 전술 ${others.length}`}
+              </button>
+            )}
           </div>
+          {showOthers && others.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {others.map((c: TacticCard) => (
+                <SmallChip
+                  key={c.id}
+                  on={card?.id === c.id}
+                  onClick={() => {
+                    update((b) => applyTacticCard(b, c));
+                    setCard(c);
+                    setSel(null);
+                    setArrowMode(false);
+                  }}
+                >
+                  {c.name}
+                </SmallChip>
+              ))}
+            </div>
+          )}
           {card && (
             <p className="mt-1 text-xs text-muted">
               <span className="font-semibold text-foreground">{card.name}</span> · {card.when}. 마음에 안 들면 되돌리기.
@@ -637,11 +675,11 @@ export function BoardEditor({
           className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
         >
           <PitchLines arrows={arrows} passes={passSegments(ball)} grid labels highlight={zone} />
-          {opp.map((o, i) => (
+          {oppNow.map((o, i) => (
             <span
               key={`o${i}`}
               aria-label={`상대 ${cellName(o)}`}
-              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+              className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top] duration-700 ease-in-out"
               style={{ left: `${o.x}%`, top: `${o.y}%` }}
             >
               <OppFace />

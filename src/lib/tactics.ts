@@ -189,8 +189,16 @@ export function playBall(
   stored: Move[] | undefined,
   view: { slot: number; x: number; y: number; moves: Move[] }[],
   sit: Situation,
+  opp: Move[] = [],
 ): { path: Move[]; shot: boolean } {
   let path = stored?.length ? stored : [];
+  // 상대 공(수비·수비 전환): 상대 뒤쪽 선수 → 우리 골문에 가장 가까운 상대에게
+  if (!path.length && !ourBall(sit) && opp.length > 2) {
+    const field = opp.slice(1);
+    const from = field.reduce((a, b) => (b.y < a.y ? b : a));
+    const to = field.reduce((a, b) => (b.y > a.y ? b : a));
+    path = [from, to];
+  }
   if (!path.length && ourBall(sit)) {
     const field = view.filter((s) => s.slot !== 0);
     const movers = field
@@ -209,6 +217,30 @@ export function playBall(
   const shot = ourBall(sit) && !!last && last.y <= 45;
   return { path: shot ? [...path, GOAL] : path, shot };
 }
+/**
+ * 재생 중 상대 움직임: 공 쪽으로 미끄러진다. 우리 공이면 가장 가까운 상대가 공에 붙고(압박) 나머지는 공 쪽으로 좁힌다.
+ * 상대 공이면 공 가진 상대만 공을 따라가고 나머지는 조금 앞으로.
+ */
+export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation): Move[] {
+  if (!ballAt) return opp;
+  let near = -1;
+  let best = Infinity;
+  opp.forEach((o, i) => {
+    if (i === 0) return; // GK는 그대로
+    const d = Math.hypot(o.x - ballAt.x, (o.y - ballAt.y) * 1.5);
+    if (d < best) [best, near] = [d, i];
+  });
+  return opp.map((o, i) => {
+    if (i === 0) return { x: clampPct(o.x + (ballAt.x - o.x) * 0.15), y: o.y };
+    if (ourBall(sit)) {
+      if (i === near) return { x: clampPct(o.x + (ballAt.x - o.x) * 0.7), y: clampPct(o.y + (ballAt.y - o.y) * 0.7 - 3) };
+      return { x: clampPct(o.x + (ballAt.x - o.x) * 0.25), y: clampPct(o.y + (ballAt.y - o.y) * 0.12) };
+    }
+    if (i === near) return { x: clampPct(ballAt.x), y: clampPct(ballAt.y - 3) };
+    return { x: o.x, y: clampPct(o.y + 4) };
+  });
+}
+
 /** 상대 골문 가운데 (슛) */
 export const GOAL: Move = { x: 50, y: 1 };
 
@@ -537,7 +569,14 @@ export type CoachStyle = {
   /** 아마추어가 따라 할 것 하나 */
   amateur: string;
   tags: CardTag[];
+  /** 우리 경기 컨셉: 상황마다 핵심 한 줄 (패턴보다 이걸 먼저 이해한다) */
+  concept: Record<Situation, string>;
+  /** 상황마다 추천 카드 종류 (앞에 있을수록 먼저) */
+  recipe: Record<Situation, CardKind[]>;
 };
+
+/** 카드 종류. 인원마다 같은 종류가 있어서 감독 추천을 인원과 상관없이 고를 수 있다 */
+export type CardKind = "build" | "wide" | "direct" | "block" | "press" | "5s" | "recover" | "counter" | "keep";
 
 export const COACH_STYLES: CoachStyle[] = [
   {
@@ -549,6 +588,13 @@ export const COACH_STYLES: CoachStyle[] = [
     fits: "선수끼리 실력 차가 크고 실점이 많은 팀, 강한 상대를 자주 만나는 팀",
     amateur: "두 줄로 가운데를 닫고, 먼저 넣으면 지킨다",
     tags: ["block", "counter", "direct"],
+    concept: {
+      attack: "적은 패스로 빨리 앞으로. 세트피스로 한 골",
+      defend: "두 줄로 가운데를 닫고 기다린다",
+      transition: "뺏기면 먼저 우리 진영으로 돌아온다",
+      counter: "뺏으면 바로 앞으로 길게",
+    },
+    recipe: { attack: ["direct", "wide"], defend: ["block"], transition: ["recover"], counter: ["counter"] },
   },
   {
     id: "alonso",
@@ -559,56 +605,99 @@ export const COACH_STYLES: CoachStyle[] = [
     fits: "기본 패스가 되고, 다 같이 5초는 뛸 체력이 있는 팀",
     amateur: "뺏긴 직후 5초만 가까운 2명이 바로 압박",
     tags: ["possession", "press", "wide"],
+    concept: {
+      attack: "짧게 돌리다 측면으로 벌리고 가운데로 들어간다",
+      defend: "상대 진영부터 같이 누른다",
+      transition: "뺏기면 5초 안에 그 자리에서 되찾는다",
+      counter: "뺏으면 빠르고 넓게 달린다",
+    },
+    recipe: { attack: ["build", "wide"], defend: ["press"], transition: ["5s"], counter: ["counter"] },
   },
   {
     id: "pep",
     coach: "펩",
     team: "바르셀로나·맨시티",
     idea: "자리로 공을 지킨다 (점유·포지셔널)",
-    teamNote: "짧은 패스와 자리 잡기로 공을 오래 갖는 축구의 대표",
+    teamNote: "17/18 맨시티: 리그 18연승, 첼시전 한 경기 패스 902개 성공 (FourFourTwo)",
     fits: "패스·볼 터치가 좋은 선수가 많고, 고정 멤버가 자주 모이는 팀",
     amateur: "같은 칸에 둘이 겹치지 않고, 공 가진 사람 옆에 두 명이 각을 만든다",
     tags: ["possession", "press"],
+    concept: {
+      attack: "칸마다 한 명. 짧게 주고 빈 사람을 찾는다",
+      defend: "높이 올라가 상대 패스길을 막는다",
+      transition: "뺏긴 자리에서 바로 되찾는다",
+      counter: "뺏으면 서두르지 말고 먼저 공을 지킨다",
+    },
+    recipe: { attack: ["build"], defend: ["press"], transition: ["5s"], counter: ["keep"] },
   },
   {
     id: "klopp",
     coach: "클롭",
     team: "도르트문트·리버풀",
     idea: "압박이 최고의 플레이메이커 (게겐프레싱)",
-    teamNote: "뺏긴 직후 압박으로 상대 진영에서 공을 되찾아 바로 골문으로",
+    teamNote: "19/20 리버풀: 상대 진영에서 뺏기 240번(전 시즌 195), 거기서 나온 슛 51번 (시즌 중반, LFC 분석)",
     fits: "젊고 많이 뛸 수 있는 팀, 교체 인원이 넉넉한 팀",
     amateur: "뺏긴 쪽 가까운 2명이 먼저 뛰고, 되찾으면 3번 패스 안에 슈팅",
     tags: ["press", "counter", "direct"],
+    concept: {
+      attack: "되찾으면 몇 번 안에 골문으로",
+      defend: "다 같이 앞에서 덮친다",
+      transition: "뺏기면 물러서지 않고 바로 압박",
+      counter: "되찾으면 3번 패스 안에 슛",
+    },
+    recipe: { attack: ["direct"], defend: ["press"], transition: ["5s"], counter: ["counter"] },
   },
   {
     id: "mourinho",
     coach: "무리뉴",
     team: "포르투·첼시·인테르",
     idea: "상대 장점을 지우고 전환으로 이긴다",
-    teamNote: "인테르 2010: 바르셀로나 상대로 점유를 내주고 간격 좁힌 수비와 역습으로 결승행",
+    teamNote: "04/05 첼시: 38경기 15실점, 승점 95 (11v11)",
     fits: "상대마다 실력 차가 크고, 이기는 게 중요한 경기가 많은 팀",
     amateur: "상대 에이스 한 명만 정해 막고, 뺏으면 바로 앞으로",
     tags: ["block", "counter"],
+    concept: {
+      attack: "상대 약점 한 곳을 빠르게 찌른다",
+      defend: "간격을 좁혀 상대 에이스를 지운다",
+      transition: "뺏기면 먼저 자리부터 잡는다",
+      counter: "뺏는 순간이 가장 좋은 공격 기회",
+    },
+    recipe: { attack: ["direct"], defend: ["block"], transition: ["recover"], counter: ["counter"] },
   },
   {
     id: "ferguson",
     coach: "퍼거슨",
     team: "맨체스터 유나이티드",
     idea: "측면으로 빠르게, 끝까지 공격",
-    teamNote: "윙어 1:1·크로스와 빠른 역습, 끝까지 밀어붙이는 막판 골",
+    teamNote:
+      "98/99 챔스 결승 추가시간 2골로 역전. 다만 리그 90분 이후 결승골은 16번으로 리버풀(24)보다 적다 (PL 분석, '퍼기 타임'은 과장)",
     fits: "발 빠른 측면 선수가 있고, 끝까지 포기 안 하는 팀",
     amateur: "측면에 한 명은 늘 넓게, 마지막 5분은 앞으로",
     tags: ["wide", "counter", "direct"],
+    concept: {
+      attack: "측면으로 벌려 1:1과 크로스",
+      defend: "버티다가 측면으로 몰아낸다",
+      transition: "뺏기면 빠르게 돌아와 버틴다",
+      counter: "뺏으면 측면이 빠르게 치고 나간다",
+    },
+    recipe: { attack: ["wide"], defend: ["block"], transition: ["recover"], counter: ["counter"] },
   },
   {
     id: "ancelotti",
     coach: "안첼로티",
     team: "밀란·레알 마드리드",
     idea: "선수에게 맞춘 단순한 틀",
-    teamNote: "단순한 틀 위에 선수 장점을 살려 큰 경기에 강함",
+    teamNote: "21/22 레알: 챔스 토너먼트에서 PSG·첼시·맨시티를 연달아 뒤집고 우승",
     fits: "선수마다 장점이 뚜렷하고, 매번 나오는 사람이 바뀌는 팀",
     amateur: "선수마다 잘하는 것 하나씩 역할로 적어 준다",
     tags: ["possession", "counter", "wide"],
+    concept: {
+      attack: "잘하는 선수에게 공을 모은다",
+      defend: "단순하게 두 줄로 버틴다",
+      transition: "급하게 쫓지 말고 자리부터",
+      counter: "빠르게 갈 수 있으면 가고, 아니면 지킨다",
+    },
+    recipe: { attack: ["build", "wide"], defend: ["block"], transition: ["recover"], counter: ["counter", "keep"] },
   },
 ];
 
@@ -636,6 +725,8 @@ export type TacticCard = {
   paths: Record<number, string[]>;
   /** 공: 시작 칸 → 패스 받는 칸들 */
   ball?: string[];
+  /** 카드 종류 (없으면 id로 정한다) */
+  kind?: CardKind;
 };
 
 export const TACTIC_CARDS: TacticCard[] = [
@@ -663,6 +754,18 @@ export const TACTIC_CARDS: TacticCard[] = [
     note: "뒤에서 앞 선수에게 바로 길게. 버티면 가까운 한 명만 따라 올라간다.",
     paths: { 1: ["B4"], 3: ["C6"] },
     ball: ["C1", "C5", "B4"],
+  },
+  {
+    id: "t4-wide",
+    name: "측면으로 벌려 크로스",
+    players: 4,
+    sit: "attack",
+    formation: "1-2",
+    tags: ["wide", "direct"],
+    when: "앞 둘 중 측면 1:1이 되는 선수가 있을 때",
+    note: "앞 둘이 양쪽으로 넓게. 한쪽이 측면 끝까지 가서 올리면 반대쪽이 골문 앞으로.",
+    paths: { 2: ["A6"], 3: ["C6"] },
+    ball: ["C2", "A5", "A6", "C6"],
   },
   {
     id: "t4-block",
@@ -1232,13 +1335,120 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
 ];
 
-/** 이 판(인원·상황)에 맞는 카드. 스타일을 골랐으면 태그가 겹치는 것 먼저 (없으면 전부) */
+const KIND_BY_ID: Record<string, CardKind> = {
+  "t4-rotate": "build",
+  "t4-long": "direct",
+  "t4-block": "block",
+  "t4-man": "press",
+  parallel: "wide",
+  eight: "build",
+  pivot: "direct",
+  "wide-cross": "wide",
+  "half-block": "block",
+  "y-press": "press",
+  counterpress: "5s",
+  counter: "counter",
+  "t6-overlap": "wide",
+  "t6-two": "direct",
+  "t6-mid": "block",
+  "t6-high": "press",
+  "t7-low": "block",
+};
+export function kindOf(c: TacticCard): CardKind {
+  if (c.kind) return c.kind;
+  if (KIND_BY_ID[c.id]) return KIND_BY_ID[c.id];
+  const suf = c.id.split("-").pop() as string;
+  return (["wide", "direct", "block", "press", "5s", "counter"].includes(suf) ? suf : "build") as CardKind;
+}
+
+/**
+ * 인원마다 같은 종류를 채워 넣는 카드: 공 지키며 빌드업(6명 이상), 뺏기면 먼저 복귀, 뺏으면 먼저 지키기.
+ * 그 인원 기본 포메이션 자리에서 칸 이름을 계산해 만든다.
+ */
+function generatedCards(): TacticCard[] {
+  const out: TacticCard[] = [];
+  for (let n = 4; n <= MAX_PLAYERS; n++) {
+    const f = defaultFormation(n);
+    const field = presetSpots(f).filter((s) => s.slot !== 0);
+    const cell = (s: { x: number; y: number }) => cellAt(s.x, s.y);
+    const nm = (col: number, row: number) => cellCenterName(Math.min(3, Math.max(0, col)), Math.min(6, Math.max(1, row)));
+    const front = field.reduce((a, b) => (b.y < a.y ? b : a));
+    const back = field.reduce((a, b) => (b.y > a.y ? b : a));
+    const wideOnes = field.filter((s) => s.slot !== front.slot && s.slot !== back.slot && (s.x < 30 || s.x > 70)).slice(0, 2);
+    if (n >= 6) {
+      const w = wideOnes[0];
+      const paths: Record<number, string[]> = { [front.slot]: [nm(cell(front).col, cell(front).row - 1)] };
+      if (w) paths[w.slot] = [nm(cell(w).col, cell(w).row + 1)];
+      out.push({
+        id: `t${n}-build`,
+        kind: "build",
+        name: "짧게 돌리며 빈 사람 찾기",
+        players: n,
+        sit: "attack",
+        formation: f,
+        tags: ["possession"],
+        when: "상대가 세게 누르지 않을 때",
+        note: "뒤에서 짧게 시작. 앞 선수가 한 칸 내려와 받고, 받으면 바로 옆·앞의 빈 사람에게.",
+        paths,
+        ball: [cell(back).name, ...(w ? [nm(cell(w).col, cell(w).row + 1)] : []), nm(cell(front).col, cell(front).row - 1)],
+      });
+    }
+    // 뺏기면 먼저 복귀: 가장 앞 선수는 그 자리에서 앞을 막고(움직임 없음), 다음 셋이 우리 진영 쪽으로 내려온다
+    const rec: Record<number, string[]> = {};
+    [...field]
+      .sort((a, b) => a.y - b.y)
+      .slice(1)
+      .filter((s) => cell(s).row >= 2)
+      .slice(0, 3)
+      .forEach((s) => (rec[s.slot] = [nm(cell(s).col, cell(s).row - (cell(s).row >= 3 ? 2 : 1))]));
+    out.push({
+      id: `t${n}-recover`,
+      kind: "recover",
+      name: "뺏기면 먼저 복귀",
+      players: n,
+      sit: "transition",
+      formation: f,
+      tags: ["block"],
+      when: "상대 역습이 빠르거나 우리 수가 적을 때",
+      note: "공 가까운 한 명은 앞을 막아 늦추고, 나머지는 우리 진영 가운데로 먼저 돌아온다.",
+      paths: rec,
+    });
+    // 뺏으면 먼저 지키기: 앞쪽 둘이 한 칸 내려와(가운데면 바깥으로) 받을 각을 만든다
+    const keep: Record<number, string[]> = {};
+    const offer = [...field].sort((a, b) => a.y - b.y).slice(0, 2);
+    for (const s of offer) {
+      const c = cell(s);
+      keep[s.slot] = [nm(c.col === 1 ? 0 : c.col === 2 ? 3 : c.col, Math.max(1, c.row - 1))];
+    }
+    out.push({
+      id: `t${n}-keep`,
+      kind: "keep",
+      name: "뺏으면 먼저 지키기",
+      players: n,
+      sit: "counter",
+      formation: f,
+      tags: ["possession"],
+      when: "앞이 막혀 있거나 지쳐 있을 때",
+      note: "서두르지 말고 옆·뒤로 주며 공을 지킨다. 양쪽이 벌려 받을 각을 만든다.",
+      paths: keep,
+      ball: [cell(back).name, keep[offer[0].slot][0]],
+    });
+  }
+  return out;
+}
+const cellCenterName = (col: number, row: number) => `${"ABCD"[col]}${row}`;
+
+let ALL_CARDS: TacticCard[] | null = null;
+export const allCards = () => (ALL_CARDS ??= [...TACTIC_CARDS, ...generatedCards()]);
+
+/** 이 판(인원·상황)에 맞는 카드. 감독을 골랐으면 그 감독 추천 종류를 먼저, 나머지는 '다른 전술' */
 export function cardsFor(players: number, sit: Situation, styleId?: string | null) {
-  const all = TACTIC_CARDS.filter((c) => c.players === players && c.sit === sit);
+  const all = allCards().filter((c) => c.players === players && c.sit === sit);
   const st = coachStyle(styleId);
-  if (!st) return { cards: all, fitted: false };
-  const fit = all.filter((c) => c.tags.some((t) => st.tags.includes(t)));
-  return fit.length ? { cards: fit, fitted: true } : { cards: all, fitted: false };
+  if (!st) return { picks: all, others: [] as TacticCard[] };
+  const order = st.recipe[sit];
+  const picks = all.filter((c) => order.includes(kindOf(c))).sort((a, b) => order.indexOf(kindOf(a)) - order.indexOf(kindOf(b)));
+  return { picks, others: all.filter((c) => !picks.includes(c)) };
 }
 
 const cellFromName = (n: string): Cell => {
