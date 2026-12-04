@@ -295,14 +295,19 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
       note: b.note.trim().slice(0, 500),
       visibility: b.visibility === "coach" ? "coach" : "team",
       // 공·상대·스타일: 모르는 값은 버리고 좌표는 코트 안으로
-      extras: readExtras(b.extras),
+      extras: (() => {
+        const e = readExtras(b.extras);
+        // 인원에 안 맞는 상황 포메이션은 버린다
+        const forms = Object.fromEntries(Object.entries(e.forms ?? {}).filter(([, f]) => f && formationFits(f, players)));
+        return { ...e, forms };
+      })(),
       spots: b.spots.slice(0, players).map((s, slot) => {
         // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
         if (pid) seen.add(pid);
         const moves = (s.moves ?? [])
-          .map((m) => ({ x: pct(m.x), y: pct(m.y), sit: situationOf(m) }))
-          .filter((m): m is { x: number; y: number; sit: ReturnType<typeof situationOf> } => m.x != null && m.y != null)
+          .map((m) => ({ x: pct(m.x), y: pct(m.y), sit: situationOf(m), ...(m.chain ? { chain: true } : {}) }))
+          .filter((m): m is { x: number; y: number; sit: ReturnType<typeof situationOf>; chain?: boolean } => m.x != null && m.y != null)
           .slice(0, MAX_MOVES_TOTAL);
         const firstAttack = moves.find((m) => m.sit === "attack");
         return {

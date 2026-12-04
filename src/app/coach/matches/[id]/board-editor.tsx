@@ -20,6 +20,9 @@ import {
   SITUATIONS,
   cardsFor,
   snapToSpot,
+  formOf,
+  placeFor,
+  withFormation,
   COACH_STYLES,
   coachStyle,
   MAX_BALL,
@@ -84,6 +87,10 @@ export function BoardEditor({
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
   const [arrowMode, setArrowMode] = useState(false);
+  // 움직임 그리기: 선수 자리에서 출발(false) / 앞 화살표 끝에서 이어서(true)
+  const [chainMode, setChainMode] = useState(false);
+  // 재생: 지금 몇 번째 움직임인지 (null = 멈춤)
+  const [step, setStep] = useState<number | null>(null);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
   // 방금 불러온 전술 카드 (언제 쓰나 한 줄 보여 주기)
@@ -110,6 +117,9 @@ export function BoardEditor({
   const going = roster.filter((p) => p.rsvp === "yes").length;
   const noGo = board.spots.filter((s) => s.player_id && byId.get(s.player_id)?.rsvp === "no");
   const selSpot = sel != null ? board.spots[sel] : null;
+  // 지금 상황의 자리 (수비·전환 포메이션, 간격 좁게)
+  const view = placeFor(board.spots, board.formation, board.extras, sit);
+  const viewOf = (slot: number) => view.find((v) => v.slot === slot) ?? board.spots[slot];
   const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
   const selMoves = selSpot ? ofSit(selSpot.moves) : [];
   const ball = board.extras.ball[sit] ?? [];
@@ -197,7 +207,7 @@ export function BoardEditor({
     };
   };
   const nearest = (x: number, y: number) =>
-    board.spots.reduce((best, s) => (Math.hypot(s.x - x, (s.y - y) * 1.5) < Math.hypot(best.x - x, (best.y - y) * 1.5) ? s : best)).slot;
+    view.reduce((best, s) => (Math.hypot(s.x - x, (s.y - y) * 1.5) < Math.hypot(best.x - x, (best.y - y) * 1.5) ? s : best)).slot;
 
   /** 자리를 안 고르고 선수를 누르면: 그 선수 포지션 빈자리 → 아무 빈자리 */
   const autoSlot = (p: RosterPlayer) => {
@@ -229,12 +239,12 @@ export function BoardEditor({
     setGhost(null);
     if (!d) return;
     if (d.kind === "token") {
-      const t0 = board.spots[d.slot];
+      const t0 = viewOf(d.slot);
       // 공 그리기 중이면 선수를 누른 게 '그 선수에게 패스'
       if (tool === "ball" && t0) return addBall(t0);
       setArrowMode(false);
       setSel((cur) => (cur === d.slot ? null : d.slot));
-      const t = board.spots[d.slot];
+      const t = viewOf(d.slot);
       if (t) setZone(cellAt(t.x, t.y));
       return;
     }
@@ -269,10 +279,10 @@ export function BoardEditor({
     const p = pct(e.clientX, e.clientY);
     const cell = cellAt(p.x, p.y);
     setZone(cell);
-    if (tool === "ball") return addBall(snapToSpot(board.spots, cell));
+    if (tool === "ball") return addBall(snapToSpot(view, cell));
     if (tool === "opp") {
       const c = cellCenter(cell);
-      const hit = opp.findIndex((o) => o.x === c.x && o.y === c.y);
+      const hit = opp.findIndex((o) => cellName(o) === cell.name);
       if (hit >= 0)
         setExtra(
           "opp",
@@ -285,7 +295,7 @@ export function BoardEditor({
       // 누를 때마다 그 칸 가운데로 한 칸씩 이어서. 마지막 칸이면 끝낸다
       const all = board.spots[sel].moves;
       const n = ofSit(all).length;
-      if (n < MAX_MOVES) setSpot(sel, { moves: [...all, { ...cellCenter(cell), sit }] });
+      if (n < MAX_MOVES) setSpot(sel, { moves: [...all, { ...cellCenter(cell), sit, ...(chainMode && n > 0 ? { chain: true } : {}) }] });
       if (n + 1 >= MAX_MOVES) setArrowMode(false);
       return;
     }
@@ -302,11 +312,40 @@ export function BoardEditor({
     setArrowMode(false);
   };
 
+  /** 지금 상황(공격·수비·전환)의 포메이션만 바꾼다. 그 상황 움직임·공만 새로 */
   const setFormation = (f: Formation) => {
-    // 자리가 바뀌면 움직임처럼 공 경로도 새로 (상대는 그대로)
-    update((b) => ({ ...b, formation: f, spots: presetSpots(f, b.spots), extras: { ...b.extras, ball: {} } }));
+    update((b) => withFormation(b, sit, f));
     setArrowMode(false);
   };
+  const narrow = !!board.extras.narrow?.[sit];
+  const toggleNarrow = () =>
+    update((b) => ({ ...b, extras: { ...b.extras, narrow: { ...b.extras.narrow, [sit]: !b.extras.narrow?.[sit] } } }));
+
+  // ----- 재생: 움직임과 공을 순서대로 보여 준다 -----
+  const steps = Math.max(0, ...view.map((s) => ofSit(s.moves).length), ball.length - 1);
+  useEffect(() => {
+    if (step == null) return;
+    const t = setTimeout(() => setStep(step < steps ? step + 1 : null), step === 0 ? 500 : step >= steps ? 1600 : 1300);
+    return () => clearTimeout(t);
+  }, [step, steps]);
+  const posAt = (s: Spot) => {
+    const ms = ofSit(s.moves);
+    if (step == null || step === 0 || ms.length === 0) return s;
+    return ms[Math.min(step, ms.length) - 1];
+  };
+  const ballAt = step == null ? ball[0] : ball[Math.min(step, ball.length - 1)];
+  const caption = (() => {
+    if (step == null || step === 0) return null;
+    const parts: string[] = [];
+    if (step < ball.length) parts.push(`공 → ${cellName(ball[step])}`);
+    for (const s of view) {
+      const m = ofSit(s.moves)[step - 1];
+      if (!m) continue;
+      const nm = s.player_id ? (byId.get(s.player_id)?.name ?? positionLabel(s.position)) : positionLabel(s.position);
+      parts.push(`${nm} ${cellName(m)}`);
+    }
+    return `${step}/${steps} · ${parts.join(" · ")}`;
+  })();
 
   const fillFromPlan = () =>
     update((b) => {
@@ -358,7 +397,7 @@ export function BoardEditor({
     const p = s.player_id ? byId.get(s.player_id) : undefined;
     return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
   };
-  const arrows = board.spots.flatMap((s) => moveSegments(s, sit));
+  const arrows = view.flatMap((s) => moveSegments(s, sit));
   const hasPlanned = roster.some((p) => p.planned);
 
   return (
@@ -504,15 +543,24 @@ export function BoardEditor({
         <span className="text-xs text-muted">GK 포함</span>
       </div>
 
-      {/* 포메이션 (인원에 맞는 것만) */}
+      {/* 포메이션 (인원에 맞는 것만). 상황마다 따로: 공격과 수비 모양을 다르게 */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm">
+          <span className="font-semibold">{SITUATIONS.find((t) => t.key === sit)!.label} 포메이션</span>
+          <span className="text-xs text-muted"> · 아래 상황을 바꾸면 따로 정해요</span>
+        </span>
+        <SmallChip on={narrow} onClick={toggleNarrow}>
+          간격 좁게
+        </SmallChip>
+      </div>
       <div className="grid grid-cols-4 gap-1.5">
         {formationsFor(board.players).map((f) => (
           <button
             key={f.key}
             type="button"
             onClick={() => setFormation(f.key)}
-            aria-pressed={board.formation === f.key}
-            className={`min-h-12 rounded-xl border px-1 py-1 text-center ${board.formation === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
+            aria-pressed={formOf(board, sit) === f.key}
+            className={`min-h-12 rounded-xl border px-1 py-1 text-center ${formOf(board, sit) === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
           >
             <span className="block font-bold tabular-nums">{f.label}</span>
             <span className="block text-[11px] text-muted">{f.hint}</span>
@@ -579,6 +627,7 @@ export function BoardEditor({
                 onClick={() => {
                   update((b) => applyTacticCard(b, c));
                   setCard(c);
+                  setShowOpp(true);
                   setSel(null);
                   setArrowMode(false);
                 }}
@@ -625,7 +674,7 @@ export function BoardEditor({
               </button>
             ))}
           <span className="pointer-events-none absolute top-1 left-2 text-[10px] font-semibold text-white/70">↑ 공격</span>
-          {board.spots.map((s) => (
+          {view.map((s) => (
             <button
               key={s.slot}
               type="button"
@@ -634,13 +683,35 @@ export function BoardEditor({
               onPointerMove={move}
               onPointerUp={up}
               onPointerCancel={() => (drag.current = null)}
-              className={`absolute ${TOKEN_OFFSET} touch-none cursor-grab active:cursor-grabbing`}
-              style={{ left: `${s.x}%`, top: `${s.y}%` }}
+              className={`absolute ${TOKEN_OFFSET} touch-none cursor-grab transition-[left,top] duration-700 ease-in-out active:cursor-grabbing`}
+              style={{ left: `${posAt(s).x}%`, top: `${posAt(s).y}%` }}
             >
               <TokenFace s={draw(s)} selected={sel === s.slot} />
             </button>
           ))}
-          {ball[0] && <BallMark at={ball[0]} />}
+          {ballAt && <BallMark at={ballAt} className="transition-[left,top] duration-700 ease-in-out" />}
+        </div>
+        {/* 재생: 상대·공을 놓고 움직임을 순서대로 */}
+        <div className="mt-2 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSel(null);
+              setArrowMode(false);
+              setTool("player");
+              setStep((v) => (v == null ? 0 : null));
+            }}
+            disabled={steps === 0}
+            className={`min-h-10 rounded-lg border px-3 text-sm font-semibold disabled:opacity-30 ${step != null ? "border-pitch bg-pitch text-white dark:text-black" : "border-line"}`}
+          >
+            {step != null ? "■ 멈춤" : "▶ 재생"}
+          </button>
+          <p className="min-w-0 flex-1 text-xs text-muted">
+            {caption ??
+              (steps
+                ? `${SITUATIONS.find((t) => t.key === sit)!.label} 움직임 ${steps}단계를 차례로 보여 줘요`
+                : "움직임이나 공을 그리면 재생할 수 있어요")}
+          </p>
         </div>
         {tool === "ball" && (
           <p className="mt-1 text-center text-xs font-semibold text-pitch">
@@ -657,7 +728,11 @@ export function BoardEditor({
           </p>
         )}
         {ball.length > 1 && <p className="mt-1 text-center text-xs text-muted tabular-nums">공 {ball.map(cellName).join(" → ")}</p>}
-        {arrowMode && <p className="mt-1 text-center text-xs font-semibold text-pitch">갈 칸을 누를 때마다 움직임이 이어져요 (최대 4번)</p>}
+        {arrowMode && (
+          <p className="mt-1 text-center text-xs font-semibold text-pitch">
+            {chainMode ? "누를 때마다 앞 화살표 끝에서 이어져요" : "누를 때마다 선수 자리에서 화살표가 나가요"} (최대 {MAX_MOVES}개)
+          </p>
+        )}
         {zone && <ZoneCard cell={zone} />}
       </div>
 
@@ -710,25 +785,41 @@ export function BoardEditor({
             <p className="text-sm">
               <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label} </span>
               <span className="font-semibold tabular-nums">
-                {[cellAt(selSpot.x, selSpot.y).name, ...selMoves.map(cellName)].join(" → ")}
+                {cellAt(viewOf(selSpot.slot).x, viewOf(selSpot.slot).y).name}
+                {selMoves.map((m, i) => `${m.chain && i ? " → " : i ? " · ↗ " : " ↗ "}${cellName(m)}`).join("")}
               </span>
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                // 휴대폰에선 코트가 위로 밀려 있으니 그릴 수 있게 코트를 보여 준다
-                if (!arrowMode) pitchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                setArrowMode((v) => !v);
-              }}
-              disabled={!arrowMode && selMoves.length >= MAX_MOVES}
-              className={`min-h-10 rounded-lg border px-3 text-sm disabled:opacity-40 ${arrowMode ? "border-yellow-500 bg-yellow-400 font-semibold text-black" : "border-line"}`}
-            >
-              {arrowMode
-                ? "움직임 다 그렸어요"
-                : `↗ ${SITUATIONS.find((t) => t.key === sit)!.label} 움직임 추가 (${selMoves.length}/${MAX_MOVES})`}
-            </button>
+            {arrowMode ? (
+              <button
+                type="button"
+                onClick={() => setArrowMode(false)}
+                className="min-h-10 rounded-lg border border-yellow-500 bg-yellow-400 px-3 text-sm font-semibold text-black"
+              >
+                움직임 다 그렸어요
+              </button>
+            ) : (
+              <>
+                {(selMoves.length > 0 ? [false, true] : [false]).map((chain) => (
+                  <button
+                    key={String(chain)}
+                    type="button"
+                    onClick={() => {
+                      // 휴대폰에선 코트가 위로 밀려 있으니 그릴 수 있게 코트를 보여 준다
+                      pitchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      setChainMode(chain);
+                      setArrowMode(true);
+                    }}
+                    disabled={selMoves.length >= MAX_MOVES}
+                    className="min-h-10 rounded-lg border border-line px-3 text-sm disabled:opacity-40"
+                  >
+                    {chain ? "→ 이어서" : `↗ ${selMoves.length ? "자리에서" : `${SITUATIONS.find((t) => t.key === sit)!.label} 움직임`}`} (
+                    {selMoves.length}/{MAX_MOVES})
+                  </button>
+                ))}
+              </>
+            )}
             {selMoves.length > 0 && (
               <button
                 type="button"

@@ -17,7 +17,8 @@ export const SITUATIONS: { key: Situation; label: string; color: string }[] = [
 ];
 export const situationOf = (m: { sit?: string | null }): Situation => (m.sit === "defend" || m.sit === "transition" ? m.sit : "attack");
 
-export type Move = { x: number; y: number; sit?: Situation };
+/** chain = 앞 움직임 끝에서 이어서 (없으면 선수 자리에서 출발) */
+export type Move = { x: number; y: number; sit?: Situation; chain?: boolean };
 /** 상황마다 이어진 움직임 최대 개수 */
 export const MAX_MOVES = 4;
 export const MAX_MOVES_TOTAL = MAX_MOVES * SITUATIONS.length;
@@ -55,9 +56,71 @@ export type Extras = {
   opp: BySit;
   /** 감독이 고른 팀 스타일 (COACH_STYLES id) */
   style?: string | null;
+  /** 수비·전환 포메이션 (없으면 공격 = 판 포메이션과 같다) */
+  forms?: Partial<Record<Situation, Formation>>;
+  /** 상황마다 간격 좁게 (수비 블록) */
+  narrow?: Partial<Record<Situation, boolean>>;
 };
 export const MAX_BALL = 5;
 export const emptyExtras = (): Extras => ({ ball: {}, opp: {} });
+
+/** 이 상황의 포메이션 */
+export const formOf = (b: Pick<Board, "formation" | "extras">, sit: Situation): Formation =>
+  sit === "attack" ? b.formation : (b.extras.forms?.[sit] ?? b.formation);
+
+/**
+ * 상황마다 자리: 그 상황 포메이션으로 다시 놓고, '간격 좁게'면 가운데로 모은다.
+ * 선수·역할·움직임은 자리 번호(slot)로 그대로 따라간다.
+ */
+export function placeFor<T extends { slot: number; x: number; y: number; position: string }>(
+  spots: T[],
+  base: Formation,
+  e: Extras | null | undefined,
+  sit: Situation,
+): T[] {
+  const f = sit === "attack" ? base : (e?.forms?.[sit] ?? base);
+  const pos = f === base ? null : layout(f);
+  let out = pos ? spots.map((s) => (pos[s.slot] ? { ...s, position: pos[s.slot][0], x: pos[s.slot][1], y: pos[s.slot][2] } : s)) : spots;
+  if (e?.narrow?.[sit]) {
+    const field = out.filter((s) => s.slot !== 0);
+    const cy = field.reduce((a, s) => a + s.y, 0) / Math.max(1, field.length);
+    out = out.map((s) => (s.slot === 0 ? s : { ...s, x: Math.round(50 + (s.x - 50) * 0.6), y: Math.round(cy + (s.y - cy) * 0.65) }));
+  }
+  return out;
+}
+
+/** 상황 하나의 포메이션을 바꾼다. 그 상황 움직임·공만 지우고 다른 상황은 그대로 둔다 */
+export function withFormation(b: Board, sit: Situation, f: Formation): Board {
+  const others = (s: Spot) => s.moves.filter((m) => situationOf(m) !== sit);
+  const ball = { ...b.extras.ball };
+  delete ball[sit];
+  if (sit !== "attack") {
+    return {
+      ...b,
+      spots: b.spots.map((s) => ({ ...s, moves: others(s) })),
+      extras: { ...b.extras, ball, forms: { ...b.extras.forms, [sit]: f } },
+    };
+  }
+  // 공격(판 포메이션)을 바꿀 때: 따로 정하지 않은 상황에 그려 둔 게 있으면 그 상황은 예전 포메이션으로 묶어 둔다
+  const forms = { ...b.extras.forms };
+  for (const t of SITUATIONS) {
+    if (t.key === "attack" || forms[t.key]) continue;
+    const drawn = b.spots.some((s) => s.moves.some((m) => situationOf(m) === t.key)) || !!b.extras.ball[t.key]?.length;
+    if (drawn) forms[t.key] = b.formation;
+  }
+  const spots = presetSpots(f, b.spots).map((s) => ({ ...s, moves: others(b.spots.find((o) => o.slot === s.slot) ?? s) }));
+  return { ...b, formation: f, spots, extras: { ...b.extras, ball, forms } };
+}
+
+/** 상대 기본 배치: 같은 인원의 기본 포메이션을 뒤집어 놓는다. 우리가 공격이면 상대는 자기 진영에 모여 있다 */
+export function autoOpp(players: number, sit: Situation): Move[] {
+  return presetSpots(defaultFormation(players)).map((s) => {
+    const x = 100 - s.x;
+    let y = 100 - s.y;
+    if (s.slot !== 0) y = sit === "attack" ? 8 + (y - 8) * 0.6 : sit === "defend" ? Math.min(90, y + 12) : y;
+    return { x: clampPct(x), y: clampPct(y) };
+  });
+}
 
 /** 화면에 그릴 때 쓰는 자리 (선수 이름까지 붙인 것) */
 export type DrawSpot = {
@@ -227,10 +290,13 @@ export function moveSegments(
   only?: Situation,
 ) {
   const all: Move[] = s.moves?.length ? s.moves : s.arrow_x != null && s.arrow_y != null ? [{ x: s.arrow_x, y: s.arrow_y }] : [];
-  // 상황마다 자리에서 따로 시작하는 경로
+  // 화살표는 선수 자리에서 출발하거나(위아래로 움직여 = 위·아래 화살표 둘), 앞 화살표 끝에서 이어진다 (정현님 12/4)
   return SITUATIONS.filter((t) => !only || t.key === only).flatMap((t) => {
     const pts = all.filter((m) => situationOf(m) === t.key);
-    return pts.map((p, i) => ({ x: i ? pts[i - 1].x : s.x, y: i ? pts[i - 1].y : s.y, ax: p.x, ay: p.y, color: t.color }));
+    return pts.map((p, i) => {
+      const from = p.chain && i > 0 ? pts[i - 1] : s;
+      return { x: from.x, y: from.y, ax: p.x, ay: p.y, color: t.color };
+    });
   });
 }
 
@@ -239,7 +305,7 @@ export function readMoves(moves: unknown, ax: number | null, ay: number | null):
   const list = Array.isArray(moves)
     ? moves.filter((m): m is Move => !!m && typeof m.x === "number" && typeof m.y === "number").slice(0, MAX_MOVES_TOTAL)
     : [];
-  if (list.length) return list.map((m) => ({ x: m.x, y: m.y, sit: situationOf(m) }));
+  if (list.length) return list.map((m) => ({ x: m.x, y: m.y, sit: situationOf(m), ...(m.chain ? { chain: true } : {}) }));
   return ax != null && ay != null ? [{ x: ax, y: ay }] : [];
 }
 
@@ -265,7 +331,16 @@ export function readExtras(v: unknown): Extras {
     return out;
   };
   const style = typeof o.style === "string" && COACH_STYLES.some((c) => c.id === o.style) ? o.style : null;
-  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style };
+  const f = o.forms && typeof o.forms === "object" ? (o.forms as Record<string, unknown>) : {};
+  const n = o.narrow && typeof o.narrow === "object" ? (o.narrow as Record<string, unknown>) : {};
+  const forms: Extras["forms"] = {};
+  const narrow: Extras["narrow"] = {};
+  for (const t of SITUATIONS) {
+    const v = f[t.key];
+    if (t.key !== "attack" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
+    if (n[t.key] === true) narrow[t.key] = true;
+  }
+  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, narrow };
 }
 
 /** 패스 경로: 공 위치 → 다음 칸 → … (실선) */
@@ -1072,24 +1147,24 @@ export function snapToSpot(spots: { x: number; y: number }[], c: Cell): Move {
   return s ? { x: s.x, y: s.y } : cellCenter(c);
 }
 
-/** 전술 카드를 판에 그린다: 포메이션 바꾸고(선수는 그대로, 다른 상황 화살표가 있으면 안 바꿈), 그 상황 화살표·공만 카드 것으로 */
+/** 전술 카드를 판에 그린다: 그 상황 포메이션·화살표·공을 카드 것으로, 상대가 없으면 기본 배치로. 다른 상황은 그대로 */
 export function applyTacticCard(b: Board, card: TacticCard): Board {
-  // 다른 상황 화살표가 이미 있으면 포메이션은 그대로 (자리가 바뀌면 그 화살표 출발점이 어긋난다)
-  const others = b.spots.some((s) => s.moves.some((m) => situationOf(m) !== card.sit));
-  const formation = others || !formationFits(card.formation, b.players) ? b.formation : card.formation;
-  const spots = b.formation === formation ? b.spots : presetSpots(formation, b.spots);
-  const ball = { ...b.extras.ball };
-  if (card.ball?.length) ball[card.sit] = card.ball.map((n) => snapToSpot(spots, cellFromName(n)));
+  const fits = formationFits(card.formation, b.players);
+  const next = fits && formOf(b, card.sit) !== card.formation ? withFormation(b, card.sit, card.formation) : b;
+  const view = placeFor(next.spots, next.formation, next.extras, card.sit);
+  const ball = { ...next.extras.ball };
+  if (card.ball?.length) ball[card.sit] = card.ball.map((n) => snapToSpot(view, cellFromName(n)));
   else delete ball[card.sit];
+  const opp = { ...next.extras.opp };
+  if (!opp[card.sit]?.length) opp[card.sit] = autoOpp(b.players, card.sit);
   return {
-    ...b,
-    formation,
-    note: b.note.trim() ? b.note : card.note,
-    extras: { ...b.extras, ball },
-    spots: spots.map((s) => {
-      // 다른 상황 화살표는 그대로 둔다 (포메이션이 바뀌어도)
-      const keep = (b.spots.find((o) => o.slot === s.slot)?.moves ?? []).filter((m) => situationOf(m) !== card.sit);
-      const path = (card.paths[s.slot] ?? []).map((n) => ({ ...at(n), sit: card.sit }));
+    ...next,
+    note: next.note.trim() ? next.note : card.note,
+    extras: { ...next.extras, ball, opp },
+    spots: next.spots.map((s) => {
+      const keep = s.moves.filter((m) => situationOf(m) !== card.sit);
+      // 카드 경로는 이어진 움직임 (첫 칸은 자리에서, 다음 칸부터 이어서)
+      const path = (card.paths[s.slot] ?? []).map((n, i) => ({ ...at(n), sit: card.sit, ...(i ? { chain: true } : {}) }));
       return { ...s, moves: [...keep, ...path] };
     }),
   };

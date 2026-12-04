@@ -22,7 +22,6 @@ export function PlanForm({
   players,
   initialLineup,
   attendance,
-  boardPreview,
   boardEditor,
 }: {
   matchId: string;
@@ -35,8 +34,6 @@ export function PlanForm({
   initialLineup: { player_id: string; position: string | null; squad: number | null }[];
   /** 출석 체크 칸 (누르면 바로 저장돼서 아래 저장 버튼과 상관없다) */
   attendance: React.ReactNode;
-  /** 저장된 작전판 미리보기 (없으면 null) */
-  boardPreview: React.ReactNode;
   /** 카드 안에서 바로 여는 작전판 편집기 데이터 */
   boardEditor: { initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null };
 }) {
@@ -50,7 +47,6 @@ export function PlanForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [boardOpen, setBoardOpen] = useState(false);
   // 작전판을 손댔을 때만 같이 저장한다
   const [boards, setBoards] = useState<Board[] | null>(null);
   const onBoardsChange = useCallback((bs: Board[]) => {
@@ -81,7 +77,6 @@ export function PlanForm({
       if (!err) {
         setDirty(false);
         setBoards(null);
-        setBoardOpen(false);
         markSaved();
       }
     });
@@ -130,29 +125,9 @@ export function PlanForm({
 
       {/* 3. 작전판: 같은 화면 카드 안에서 바로 만들고 고친다 */}
       <section className="card p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-semibold">작전판</h2>
-          <button
-            type="button"
-            onClick={() => setBoardOpen((v) => !v)}
-            aria-expanded={boardOpen}
-            className={`min-h-10 px-1 text-sm ${boardOpen || boardPreview ? "text-muted" : "font-semibold text-pitch"}`}
-          >
-            {boardOpen ? "접기 ▲" : boardPreview ? "고치기 ▼" : "만들기 ▼"}
-          </button>
-        </div>
-        {!boardOpen &&
-          (boards ? (
-            <p className="text-sm text-pitch">작전판을 고쳤어요. 아래 &lsquo;저장&rsquo;을 누르면 같이 저장돼요.</p>
-          ) : (
-            (boardPreview ?? (
-              <p className="text-sm text-muted">포메이션에 선수를 놓고 역할·작전을 적어요. 팀 공개로 두면 선수 다음 경기 카드에 떠요.</p>
-            ))
-          ))}
-        {/* 접어도 고친 내용이 남게 숨기기만 한다 */}
-        <div hidden={!boardOpen}>
-          <BoardEditor {...boardEditor} onChange={onBoardsChange} />
-        </div>
+        {/* 항상 펼쳐 둔다 (정현님 12/4). 저장은 아래 버튼 하나로 계획과 같이 */}
+        <h2 className="mb-2 font-semibold">작전판</h2>
+        <BoardEditor {...boardEditor} onChange={onBoardsChange} />
       </section>
 
       {/* 4. 나머지는 접어 둔다: 필요할 때만 */}

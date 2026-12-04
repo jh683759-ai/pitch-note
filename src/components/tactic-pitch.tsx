@@ -1,5 +1,16 @@
 import { positionLabel } from "@/lib/players";
-import { GRID_COLS, GRID_ROWS, moveSegments, passSegments, SITUATIONS, type DrawSpot, type Extras, type Move } from "@/lib/tactics";
+import {
+  GRID_COLS,
+  GRID_ROWS,
+  moveSegments,
+  passSegments,
+  placeFor,
+  situationOf,
+  SITUATIONS,
+  type DrawSpot,
+  type Extras,
+  type Move,
+} from "@/lib/tactics";
 
 /**
  * 풋살 코트 (세로, 위로 공격). 좌표는 %, 코트 비율은 2:3으로 줄여 휴대폰 한 화면에 들어오게.
@@ -146,10 +157,10 @@ export function TokenFace({ s, selected = false, small = false }: { s: DrawSpot;
 }
 
 /** 공 (좌표가 공 가운데) */
-export function BallMark({ at, small = false }: { at: Move; small?: boolean }) {
+export function BallMark({ at, small = false, className = "" }: { at: Move; small?: boolean; className?: string }) {
   return (
     <span
-      className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-2 ring-black/70 ${small ? "h-2.5 w-2.5" : "h-4 w-4"}`}
+      className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-2 ring-black/70 ${small ? "h-2.5 w-2.5" : "h-4 w-4"} ${className}`}
       style={{ left: `${at.x}%`, top: `${at.y}%` }}
       aria-label="공"
     />
@@ -174,18 +185,25 @@ export function previewSit(e?: Extras | null) {
 
 /** 읽기 전용 작전판: 감독 경기 화면 미리보기, 선수 다음 경기 카드 */
 export function TacticPitch({
-  spots,
+  spots: base,
   extras,
+  formation,
   small = false,
   className = "",
 }: {
   spots: DrawSpot[];
+  /** 있으면 상황 하나만 그린다 (공·상대·그 상황 포메이션). 없으면 예전처럼 모든 화살표 */
   extras?: Extras | null;
+  formation?: string;
   small?: boolean;
   className?: string;
 }) {
-  const arrows = spots.flatMap((s) => moveSegments(s).map((a) => ({ ...a, me: s.me })));
-  const sit = previewSit(extras);
+  // 보여 줄 상황: 공·상대가 있는 상황 → 움직임이 있는 상황 → 공격
+  const sit = extras
+    ? (previewSit(extras) ?? SITUATIONS.find((t) => base.some((s) => s.moves?.some((m) => situationOf(m) === t.key)))?.key ?? "attack")
+    : null;
+  const spots = sit && formation ? placeFor(base, formation, extras, sit) : base;
+  const arrows = spots.flatMap((s) => moveSegments(s, sit ?? undefined).map((a) => ({ ...a, me: s.me })));
   const ball = sit ? (extras?.ball[sit] ?? []) : [];
   const opp = sit ? (extras?.opp[sit] ?? []) : [];
   return (
