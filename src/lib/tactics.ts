@@ -9,13 +9,23 @@ export type Formation = string;
 
 /** 움직임 한 칸 (코트 %). 자리에서 시작해 순서대로 이어진다 */
 /** 상황: 화살표마다 붙인다. 칩을 누르면 그 상황 화살표만 보인다 */
-export type Situation = "attack" | "defend" | "transition";
+/** transition = 수비 전환 (공격 중 뺏겼을 때), counter = 공격 전환 (수비 중 뺏었을 때). 정현님 12/4 */
+export type Situation = "attack" | "defend" | "transition" | "counter";
 export const SITUATIONS: { key: Situation; label: string; color: string }[] = [
   { key: "attack", label: "공격", color: "#ffffff" },
   { key: "defend", label: "수비", color: "#7dd3fc" },
-  { key: "transition", label: "전환", color: "#fdba74" },
+  { key: "transition", label: "수비 전환", color: "#fdba74" },
+  { key: "counter", label: "공격 전환", color: "#c4b5fd" },
 ];
-export const situationOf = (m: { sit?: string | null }): Situation => (m.sit === "defend" || m.sit === "transition" ? m.sit : "attack");
+export const situationOf = (m: { sit?: string | null }): Situation =>
+  m.sit === "defend" || m.sit === "transition" || m.sit === "counter" ? m.sit : "attack";
+/** 상황 칩 아래 한 줄 */
+export const SITUATION_HINT: Record<Situation, string> = {
+  attack: "우리 공일 때",
+  defend: "상대 공일 때",
+  transition: "공격하다 뺏긴 순간 (공격 → 수비)",
+  counter: "수비하다 뺏은 순간 (수비 → 공격)",
+};
 
 /** chain = 앞 움직임 끝에서 이어서 (없으면 선수 자리에서 출발) */
 export type Move = { x: number; y: number; sit?: Situation; chain?: boolean };
@@ -71,7 +81,7 @@ export const SPACINGS: { key: Spacing; label: string; scale: number }[] = [
 ];
 
 /** 간격마다 좋은 점·약한 점. 상황(공격·수비·전환)마다 뜻이 다르다 */
-export const SPACING_TEXT: Record<Situation, Record<Spacing, { good: string; risk: string }>> = {
+export const SPACING_TEXT: Partial<Record<Situation, Record<Spacing, { good: string; risk: string }>>> = {
   attack: {
     narrow: { good: "가까워서 짧은 패스·원투가 쉽다", risk: "상대도 가운데로 모여 막기 쉽고, 측면 공간을 못 쓴다" },
     normal: { good: "기본 간격. 짧게도 길게도 줄 수 있다", risk: "특별히 상대를 흔들지는 못한다" },
@@ -81,11 +91,6 @@ export const SPACING_TEXT: Record<Situation, Record<Spacing, { good: string; ris
     narrow: { good: "가운데·골문 앞이 단단하고 서로 도와주기 쉽다", risk: "측면과 반대편이 빈다. 크로스·방향 전환에 약하다" },
     normal: { good: "기본 간격. 가운데와 측면을 고르게 막는다", risk: "강하게 막는 곳이 따로 없다" },
     wide: { good: "측면까지 붙어서 막는다. 1:1로 맞서기 좋다", risk: "선수 사이가 벌어져 가운데로 뚫리기 쉽고 많이 뛰어야 한다" },
-  },
-  transition: {
-    narrow: { good: "뺏긴 곳 가까이 모여 있어 바로 되찾기 쉽다", risk: "뺏은 뒤 넓게 나갈 사람이 없어 역습 길이 적다" },
-    normal: { good: "기본 간격. 되찾기와 역습 둘 다 무난하다", risk: "어느 쪽도 특별히 빠르지 않다" },
-    wide: { good: "뺏으면 바로 넓게 퍼져 역습 길이 많다", risk: "뺏긴 순간 압박할 사람이 멀다" },
   },
 };
 export const MAX_BALL = 5;
@@ -148,8 +153,11 @@ export function autoOpp(players: number, sit: Situation): Move[] {
   return presetSpots(defaultFormation(players)).map((s) => {
     const x = 100 - s.x;
     let y = 100 - s.y;
-    if (s.slot !== 0) y = sit === "attack" ? 8 + (y - 8) * 0.6 : sit === "defend" ? Math.min(90, y + 12) : y;
-    return { x: clampPct(x), y: clampPct(y) };
+    // 우리 공(공격·수비 전환 직전): 상대는 자기 진영에 모여 있다. 상대 공(수비·공격 전환 직전): 우리 진영으로 올라와 있다
+    const ours = sit === "attack" || sit === "transition";
+    if (s.slot !== 0) y = ours ? 8 + (y - 8) * 0.6 : Math.min(90, y + 12);
+    // 우리 선수와 딱 겹치지 않게 살짝 비킨다
+    return { x: clampPct(s.slot === 0 ? x : x + (x < 50 ? 7 : -7)), y: clampPct(y) };
   });
 }
 
@@ -371,7 +379,7 @@ export function readExtras(v: unknown): Extras {
   for (const t of SITUATIONS) {
     const v = f[t.key];
     if (t.key !== "attack" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
-    if (t.key === "transition") continue; // 전환은 간격을 따로 두지 않는다
+    if (t.key === "transition" || t.key === "counter") continue; // 전환은 간격을 따로 두지 않는다
     const v2 = sp[t.key] ?? (n[t.key] === true ? "narrow" : null);
     if (v2 === "narrow" || v2 === "wide") spacing[t.key] = v2;
   }
@@ -629,7 +637,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t4-counter",
     name: "뺏으면 바로 슈팅",
     players: 4,
-    sit: "transition",
+    sit: "counter",
     formation: "2-1",
     tags: ["counter", "direct"],
     when: "공을 뺏은 바로 그때",
@@ -724,7 +732,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "counter",
     name: "뺏으면 넓게 역습",
     players: 5,
-    sit: "transition",
+    sit: "counter",
     formation: "1-2-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
@@ -795,7 +803,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t6-counter",
     name: "뺏으면 넓게 역습",
     players: 6,
-    sit: "transition",
+    sit: "counter",
     formation: "2-2-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
@@ -866,7 +874,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t7-counter",
     name: "뺏으면 넓게 역습",
     players: 7,
-    sit: "transition",
+    sit: "counter",
     formation: "2-3-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
@@ -937,7 +945,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t8-counter",
     name: "뺏으면 넓게 역습",
     players: 8,
-    sit: "transition",
+    sit: "counter",
     formation: "3-3-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
@@ -1008,7 +1016,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t9-counter",
     name: "뺏으면 넓게 역습",
     players: 9,
-    sit: "transition",
+    sit: "counter",
     formation: "3-4-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
@@ -1079,7 +1087,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t10-counter",
     name: "뺏으면 넓게 역습",
     players: 10,
-    sit: "transition",
+    sit: "counter",
     formation: "4-4-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
@@ -1150,7 +1158,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     id: "t11-counter",
     name: "뺏으면 넓게 역습",
     players: 11,
-    sit: "transition",
+    sit: "counter",
     formation: "4-4-2",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",

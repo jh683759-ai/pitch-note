@@ -926,12 +926,12 @@ const tb = await as("authenticated", COACH, async () => {
   const [mv] = await q(`select moves, arrow_x, arrow_y from tactic_board_spots where player_id = $1`, [PP.D]);
   assert.deepEqual(mv.moves, path);
   assert.equal(mv.arrow_x, 30);
-  const twelve = [{ ...boards[0], spots: spots(null, null).map((sp) => (sp.slot === 1 ? { ...sp, moves: ["attack", "defend", "transition"].flatMap((sit) => Array(4).fill({ x: 1, y: 1, sit })) } : sp)) }];
-  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(twelve)]);
+  const sixteen = [{ ...boards[0], spots: spots(null, null).map((sp) => (sp.slot === 1 ? { ...sp, moves: ["attack", "defend", "transition", "counter"].flatMap((sit) => Array(4).fill({ x: 1, y: 1, sit })) } : sp)) }];
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(sixteen)]);
   const [sits] = await q(`select moves from tactic_board_spots s join tactic_boards b on b.id = s.board_id where b.match_id = $1 and s.slot = 1`, [m.id]);
   assert.equal(sits.moves.filter((x) => x.sit === "defend").length, 4);
-  const thirteen = [{ ...boards[0], spots: spots(null, null).map((sp) => (sp.slot === 1 ? { ...sp, moves: Array(13).fill({ x: 1, y: 1 }) } : sp)) }];
-  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(thirteen)]), /check/, "움직임은 모두 12개까지 (상황마다 4개)");
+  const seventeen = [{ ...boards[0], spots: spots(null, null).map((sp) => (sp.slot === 1 ? { ...sp, moves: Array(17).fill({ x: 1, y: 1 }) } : sp)) }];
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(seventeen)]), /check/, "움직임은 모두 16개까지 (상황 4개마다 4개)");
   await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(withMoves)]);
   const [old] = await q(`select moves from tactic_board_spots s join tactic_boards b on b.id = s.board_id where b.match_id = $1 and s.slot = 0`, [m.id]);
   assert.deepEqual(old.moves, []);

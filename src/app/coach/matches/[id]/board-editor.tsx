@@ -25,6 +25,7 @@ import {
   withFormation,
   SPACINGS,
   SPACING_TEXT,
+  SITUATION_HINT,
   type Spacing,
   COACH_STYLES,
   coachStyle,
@@ -559,10 +560,11 @@ export function BoardEditor({
         </span>
       </div>
       {/* 간격: 좁게·보통·넓게 + 특징 한 줄. 전환은 몇 초짜리 순간이라 따로 고르지 않는다 (공격·수비 간격이 그대로 이어진다) */}
-      {sit === "transition" ? (
+      {!SPACING_TEXT[sit] ? (
         <p className="text-xs text-muted">
-          전환은 몇 초짜리 순간이라 간격을 따로 정하지 않아요. 뺏긴 순간엔 공격할 때 간격이, 뺏은 순간엔 수비할 때 간격이 그대로 이어져요.
-          그래서 공격을 좁게 서면 뺏겨도 바로 되찾기 쉬워요.
+          {sit === "transition"
+            ? "전환은 몇 초짜리 순간이라 간격을 따로 정하지 않아요. 뺏긴 순간엔 공격할 때 간격이 그대로 이어져요. 공격을 좁게 서면 뺏겨도 바로 되찾기 쉬워요."
+            : "전환은 몇 초짜리 순간이라 간격을 따로 정하지 않아요. 뺏은 순간엔 수비할 때 간격이 그대로 이어져요. 수비를 넓게 서면 뺏은 뒤 바로 넓게 나가기 쉬워요."}
         </p>
       ) : (
         <div>
@@ -575,8 +577,8 @@ export function BoardEditor({
             ))}
           </div>
           <p className="mt-1 text-xs">
-            <span className="text-pitch">좋은 점</span> {SPACING_TEXT[sit][spacing.key].good} · <span className="text-danger">약한 점</span>{" "}
-            {SPACING_TEXT[sit][spacing.key].risk}
+            <span className="text-pitch">좋은 점</span> {SPACING_TEXT[sit]![spacing.key].good} ·{" "}
+            <span className="text-danger">약한 점</span> {SPACING_TEXT[sit]![spacing.key].risk}
           </p>
         </div>
       )}
@@ -596,7 +598,7 @@ export function BoardEditor({
       </div>
 
       {/* 상황 칩: 한 판에서 상황마다 움직임만 따로 */}
-      <div className="flex items-center gap-1.5">
+      <div className="grid grid-cols-4 gap-1.5">
         {SITUATIONS.map((t) => {
           const n = board.spots.reduce((a, sp) => a + sp.moves.filter((m) => situationOf(m) === t.key).length, 0);
           return (
@@ -609,7 +611,7 @@ export function BoardEditor({
                 setCard(null);
               }}
               aria-pressed={sit === t.key}
-              className={`min-h-10 flex-1 rounded-lg border px-2 text-sm ${sit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line bg-card"}`}
+              className={`min-h-10 rounded-lg border px-1 text-[13px] leading-tight ${sit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line bg-card"}`}
             >
               <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-black/20" style={{ background: t.color }} />
               {t.label}
@@ -618,6 +620,7 @@ export function BoardEditor({
           );
         })}
       </div>
+      <p className="-mt-2 text-xs text-muted">{SITUATION_HINT[sit]}</p>
 
       {/* 그리기 도구: 우리 선수 움직임(점선) · 공 패스(실선) · 상대 선수 */}
       <div className="flex flex-wrap items-center gap-1.5">
