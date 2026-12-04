@@ -17,7 +17,18 @@ import {
   type Visibility,
 } from "@/lib/matches";
 
-import { FORMATION_KEYS, MAX_BOARDS, type Board } from "@/lib/tactics";
+import {
+  defaultFormation,
+  DEFAULT_PLAYERS,
+  formationFits,
+  MAX_BOARDS,
+  MAX_MOVES_TOTAL,
+  readExtras,
+  situationOf,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  type Board,
+} from "@/lib/tactics";
 
 export type ActionResult = { error: string | null };
 
@@ -99,10 +110,7 @@ export async function setScore(id: string, our: number, their: number): Promise<
 // ---------------------------------------------------------------------------
 // 출석
 // ---------------------------------------------------------------------------
-export async function saveAttendance(
-  matchId: string,
-  rows: { player_id: string; status: AttendanceStatus }[],
-): Promise<ActionResult> {
+export async function saveAttendance(matchId: string, rows: { player_id: string; status: AttendanceStatus }[]): Promise<ActionResult> {
   if (!rows.some((r) => r.status === "played")) return { error: "출전한 선수를 한 명 이상 골라주세요." };
 
   const supabase = await createClient();
@@ -120,11 +128,7 @@ export async function addGuest(name: string): Promise<{ error: string | null; id
   if (trimmed.length > 30) return { error: "이름은 30자 이내로 입력하세요." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("players")
-    .insert({ name: trimmed, membership: "guest" })
-    .select("id")
-    .single();
+  const { data, error } = await supabase.from("players").insert({ name: trimmed, membership: "guest" }).select("id").single();
   if (error) return { error: friendlyMatchError(error) };
   revalidatePath("/coach/players");
   return { error: null, id: data.id };
@@ -271,7 +275,7 @@ export async function saveMatchPlan(matchId: string, plan: PlanInput): Promise<A
   if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
   revalidatePath("/coach");
-  redirect(`/coach/matches/${matchId}`);
+  return { error: null };
 }
 
 /** 작전판 저장: 경기의 작전판(최대 3개)을 통째로 바꾼다 */
@@ -282,16 +286,30 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const pct = (v: number | null) => (v == null || !Number.isFinite(v) ? null : Math.round(Math.min(100, Math.max(0, v))));
   const clean = boards.map((b) => {
     const seen = new Set<string>();
+    const players = Number.isInteger(b.players) ? Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, b.players)) : DEFAULT_PLAYERS;
     return {
       title: b.title.trim().slice(0, 20) || "기본",
-      formation: FORMATION_KEYS.includes(b.formation) ? b.formation : "1-2-1",
+      players,
+      quarter: b.quarter && [1, 2, 3, 4].includes(b.quarter) ? b.quarter : null,
+      formation: formationFits(b.formation, players) ? b.formation : defaultFormation(players),
       note: b.note.trim().slice(0, 500),
       visibility: b.visibility === "coach" ? "coach" : "team",
-      spots: b.spots.slice(0, 5).map((s, slot) => {
+      // 공·상대·스타일: 모르는 값은 버리고 좌표는 코트 안으로
+      extras: (() => {
+        const e = readExtras(b.extras);
+        // 인원에 안 맞는 상황 포메이션은 버린다
+        const forms = Object.fromEntries(Object.entries(e.forms ?? {}).filter(([, f]) => f && formationFits(f, players)));
+        return { ...e, forms };
+      })(),
+      spots: b.spots.slice(0, players).map((s, slot) => {
         // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
         if (pid) seen.add(pid);
-        const arrow = pct(s.arrow_x) != null && pct(s.arrow_y) != null;
+        const moves = (s.moves ?? [])
+          .map((m) => ({ x: pct(m.x), y: pct(m.y), sit: situationOf(m), ...(m.chain ? { chain: true } : {}) }))
+          .filter((m): m is { x: number; y: number; sit: ReturnType<typeof situationOf>; chain?: boolean } => m.x != null && m.y != null)
+          .slice(0, MAX_MOVES_TOTAL);
+        const firstAttack = moves.find((m) => m.sit === "attack");
         return {
           slot,
           position: positions.includes(s.position) ? s.position : slot === 0 ? "GK" : "ALA",
@@ -299,8 +317,10 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
           role: s.role.trim().slice(0, 40),
           x: pct(s.x) ?? 50,
           y: pct(s.y) ?? 50,
-          arrow_x: arrow ? pct(s.arrow_x) : null,
-          arrow_y: arrow ? pct(s.arrow_y) : null,
+          // 첫 움직임은 예전 칸에도 (선수 다음 경기 카드가 이걸 본다)
+          arrow_x: firstAttack?.x ?? null,
+          arrow_y: firstAttack?.y ?? null,
+          moves,
         };
       }),
     };
@@ -310,7 +330,7 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const { error } = await supabase.rpc("save_tactic_boards", { p_match_id: matchId, p_boards: clean });
   if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
-  redirect(`/coach/matches/${matchId}`);
+  return { error: null };
 }
 
 /** 감독이 대신 참석 응답 (계정 없는 선수, 단톡방으로 답한 선수). answer=null이면 응답 지우기 */
