@@ -350,6 +350,8 @@ export type CoachStyle = {
   idea: string;
   /** 당시 팀 특징 하나 (분석 데이터가 있으면 숫자로) */
   teamNote: string;
+  /** 이런 팀에 맞아요 (한 줄) */
+  fits: string;
   /** 아마추어가 따라 할 것 하나 */
   amateur: string;
   tags: CardTag[];
@@ -362,6 +364,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "아틀레티코 15/16",
     idea: "적게 주고 먼저 넣기 (실리)",
     teamNote: "먼저 넣은 30경기 중 26경기 안 짐, 무실점 24/38 (StatsBomb 15/16 분석)",
+    fits: "체력·실력이 고르지 않고 실점이 많은 팀, 강한 상대를 자주 만나는 팀",
     amateur: "두 줄로 가운데를 닫고, 먼저 넣으면 지킨다",
     tags: ["block", "counter", "direct"],
   },
@@ -371,6 +374,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "레버쿠젠 23/24",
     idea: "공을 갖고, 뺏기면 5초 안에 되찾기",
     teamNote: "뺏긴 뒤 5초 안 되찾기 27% (상대 팀들 21%), 되찾고 15초 안 슈팅 18% (23/24 분석)",
+    fits: "기본 패스가 되고, 다 같이 5초는 뛸 체력이 있는 팀",
     amateur: "뺏긴 직후 5초만 가까운 2명이 바로 압박",
     tags: ["possession", "press", "wide"],
   },
@@ -380,6 +384,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "바르셀로나·맨시티",
     idea: "자리로 공을 지킨다 (점유·포지셔널)",
     teamNote: "짧은 패스와 자리 잡기로 공을 오래 갖는 축구의 대표",
+    fits: "패스·볼 터치가 좋은 선수가 많고, 고정 멤버가 자주 모이는 팀",
     amateur: "같은 칸에 둘이 겹치지 않고, 공 가진 사람 옆에 두 명이 각을 만든다",
     tags: ["possession", "press"],
   },
@@ -389,6 +394,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "도르트문트·리버풀",
     idea: "압박이 최고의 플레이메이커 (게겐프레싱)",
     teamNote: "뺏긴 직후 압박으로 상대 진영에서 공을 되찾아 바로 골문으로",
+    fits: "젊고 많이 뛸 수 있는 팀, 교체 인원이 넉넉한 팀",
     amateur: "뺏긴 쪽 가까운 2명이 먼저 뛰고, 되찾으면 3번 패스 안에 슈팅",
     tags: ["press", "counter", "direct"],
   },
@@ -398,6 +404,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "포르투·첼시·인테르",
     idea: "상대 장점을 지우고 전환으로 이긴다",
     teamNote: "인테르 2010: 바르셀로나 상대로 점유를 내주고 간격 좁힌 수비와 역습으로 결승행",
+    fits: "상대마다 실력 차가 크고, 이기는 게 중요한 경기가 많은 팀",
     amateur: "상대 에이스 한 명만 정해 막고, 뺏으면 바로 앞으로",
     tags: ["block", "counter"],
   },
@@ -407,6 +414,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "맨체스터 유나이티드",
     idea: "측면으로 빠르게, 끝까지 공격",
     teamNote: "윙어 1:1·크로스와 빠른 역습, 끝까지 밀어붙이는 막판 골",
+    fits: "발 빠른 측면 선수가 있고, 끝까지 포기 안 하는 팀",
     amateur: "측면에 한 명은 늘 넓게, 마지막 5분은 앞으로",
     tags: ["wide", "counter", "direct"],
   },
@@ -416,6 +424,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "밀란·레알 마드리드",
     idea: "선수에게 맞춘 단순한 틀",
     teamNote: "단순한 틀 위에 선수 장점을 살려 큰 경기에 강함",
+    fits: "선수마다 장점이 뚜렷하고, 매번 나오는 사람이 바뀌는 팀",
     amateur: "선수마다 잘하는 것 하나씩 역할로 적어 준다",
     tags: ["possession", "counter", "wide"],
   },

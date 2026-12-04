@@ -466,6 +466,10 @@ export function BoardEditor({
               {style.teamNote}
             </p>
             <p>
+              <span className="mr-1 text-xs font-semibold text-pitch">이런 팀에</span>
+              {style.fits}
+            </p>
+            <p>
               <span className="mr-1 text-xs font-semibold text-pitch">따라 하기</span>
               {style.amateur}
             </p>
