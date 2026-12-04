@@ -796,7 +796,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "셋이 짧게 주고받을 수 있을 때",
     note: "패스한 사람이 다음 꼭짓점으로 뛴다. 셋이 늘 삼각형을 유지.",
     paths: { 1: ["B4", "C5"], 3: ["D3"], 2: ["B2"] },
-    ball: ["A2", "D2", "C5"],
+    ball: ["A2", "D3", "C5"],
   },
   {
     id: "t4-long",
@@ -808,7 +808,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "앞 선수가 버텨 줄 수 있을 때",
     note: "뒤에서 앞 선수에게 바로 길게. 버티면 가까운 한 명만 따라 올라간다.",
     paths: { 1: ["B4"], 3: ["C6"] },
-    ball: ["C1", "C5", "B4"],
+    ball: ["C1", "C6", "B4"],
   },
   {
     id: "t4-wide",
@@ -820,7 +820,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "앞 둘 중 측면 1:1이 되는 선수가 있을 때",
     note: "앞 둘이 양쪽으로 넓게. 한쪽이 측면 끝까지 가서 올리면 반대쪽이 골문 앞으로.",
     paths: { 2: ["A6"], 3: ["C6"] },
-    ball: ["C2", "A5", "A6", "C6"],
+    ball: ["C2", "A6", "C6"],
   },
   {
     id: "t4-block",
@@ -865,7 +865,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "수비도 적다. 두 번 안에 슈팅, 한 명은 반드시 뒤에 남는다.",
     paths: { 3: ["C6"], 2: ["D4", "D5"] },
-    ball: ["A2", "D5", "C6"],
+    ball: ["C2", "D4", "D5", "C6"],
   },
 
   // ----- 5명 (GK + 4, 풋살) -----
@@ -891,7 +891,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "처음 맞추는 로테이션. 단순하지만 읽히기 쉽다",
     note: "공 준 쪽으로 돌아 8자를 그린다. 픽소가 알라 자리로, 알라가 픽소 자리로.",
     paths: { 1: ["B4", "A3"], 2: ["B2"], 3: ["C2"] },
-    ball: ["C2", "A3", "B2"],
+    ball: ["C2", "B2", "A3"],
   },
   {
     id: "pivot",
@@ -903,7 +903,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "피보가 등지고 버틸 수 있을 때",
     note: "피보에게 넣고, 내주면 뒤로 들어간 알라가 마무리. 반대 알라는 먼 골대 쪽.",
     paths: { 4: ["C4"], 2: ["B5", "B6"], 3: ["D5"] },
-    ball: ["C2", "C5", "C4", "B6"],
+    ball: ["C2", "C4", "B6"],
   },
   {
     id: "wide-cross",
@@ -960,7 +960,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "뺏으면 바로 앞으로. 양쪽 알라가 넓게 벌려 2:1을 만든다.",
     paths: { 2: ["A4", "A5"], 3: ["D4", "D5"], 4: ["C6"] },
-    ball: ["C2", "D5", "C6"],
+    ball: ["C2", "D4", "D5", "C6"],
   },
 
   // ----- 6명 (GK + 5) -----
@@ -974,7 +974,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "측면에서 2:1을 만들고 싶을 때",
     note: "측면 미드에게 주고, 같은 쪽 수비가 바깥으로 돌아 올라간다. 공격수는 먼 골대.",
     paths: { 1: ["A3", "A5"], 3: ["B5"], 5: ["C6"] },
-    ball: ["A2", "A4", "A5", "C6"],
+    ball: ["A2", "B5", "A5", "C6"],
   },
   {
     id: "t6-two",
@@ -986,7 +986,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "앞에 둘을 두고 빠르게 갈 때",
     note: "한 명은 받으러 내려오고 한 명은 뒷공간. 가운데 미드가 사이로 찔러 준다.",
     paths: { 4: ["B4"], 5: ["C6"], 3: ["C5"] },
-    ball: ["A2", "C4", "C6"],
+    ball: ["A2", "B4", "C6"],
   },
   {
     id: "t6-mid",
@@ -1031,7 +1031,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "미드 둘이 측면으로 넓게, 공격수는 가운데 앞으로.",
     paths: { 3: ["A5", "A6"], 4: ["D5", "D6"], 5: ["C6"] },
-    ball: ["B3", "A6", "C6"],
+    ball: ["C4", "A5", "A6", "C6"],
   },
 
   // ----- 7명 (GK + 6) -----
@@ -1102,7 +1102,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "양쪽 윙이 넓게 뛰고 공격수는 가운데로.",
     paths: { 3: ["A5", "A6"], 5: ["D5", "D6"], 6: ["C6"] },
-    ball: ["C4", "D6", "C6"],
+    ball: ["C4", "D5", "D6", "C6"],
   },
 
   // ----- 8명 (GK + 7) -----
@@ -1173,7 +1173,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
     paths: { 4: ["A5", "A6"], 6: ["D5", "D6"], 7: ["C6"] },
-    ball: ["C4", "D6", "C6"],
+    ball: ["C4", "D5", "D6", "C6"],
   },
 
   // ----- 9명 (GK + 8) -----
@@ -1244,7 +1244,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
     paths: { 4: ["A5", "A6"], 7: ["D5", "D6"], 8: ["C6"] },
-    ball: ["B4", "D6", "C6"],
+    ball: ["C4", "D5", "D6", "C6"],
   },
 
   // ----- 10명 (GK + 9) -----
@@ -1315,7 +1315,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
     paths: { 5: ["A5", "A6"], 8: ["D5", "D6"], 9: ["C6"] },
-    ball: ["B4", "D6", "C6"],
+    ball: ["B4", "D5", "D6", "C6"],
   },
 
   // ----- 11명 (GK + 10) -----
@@ -1386,7 +1386,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     when: "공을 뺏은 바로 그때",
     note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
     paths: { 5: ["A5", "A6"], 8: ["D5", "D6"], 9: ["B6"], 10: ["C6"] },
-    ball: ["B4", "A6", "B6"],
+    ball: ["B4", "A5", "A6", "B6"],
   },
 ];
 
