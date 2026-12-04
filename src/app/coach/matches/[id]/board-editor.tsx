@@ -616,7 +616,11 @@ export function BoardEditor({
   // 번호는 화살표 끝(선수 이름)이 아니라 화살표 중간쯤에. 같은 곳으로 가는 선택지는 거리를 달리하고, 번호끼리 겹치면 조금씩 민다
   const markers = (() => {
     const placed: { x: number; y: number }[] = [];
-    const tokens = [...view.map((v) => endPos(view, bb, sit, v.slot, built)), ...oppNow];
+    const tokens = [
+      ...view.map((v) => endPos(view, bb, sit, v.slot, built)),
+      ...oppNow,
+      ...(ballAt ? [{ x: ballAt.x + 8, y: ballAt.y + 4 }] : []),
+    ];
     const far = (x: number, y: number) =>
       !placed.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 8) && !tokens.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 10);
     return options.map((o, i) => {
@@ -964,7 +968,7 @@ export function BoardEditor({
             ))}
           </ol>
           <p className="mt-1.5 text-xs text-muted">
-            자리는 {sit === "transition" ? "공격" : "수비"} 포메이션 그대로 시작해요. 아래 카드나 화살표로 누가 어디로 뛸지 정해요.
+            {sit === "transition" ? "뺏긴" : "뺏은"} 그 순간 자리에서 이어져요. 옆 선택지로 다음 움직임을 골라요.
           </p>
         </div>
       ) : locked ? (
