@@ -50,6 +50,7 @@ import {
   isCoachMove,
   MOVE_WHY,
   COACH_WHY,
+  COACH_MOVE_WHY,
   MAX_BALL,
   type BuildOption,
   builtSteps,
@@ -469,13 +470,34 @@ export function BoardEditor({
         return { x: from.x, y: from.y, ax: m.x, ay: m.y };
       })
     : [];
-  // 같은 칸에 가는 선택지는 번호를 옆으로 나란히 (겹치지 않게)
-  const markers = options.map((o, i) => {
-    const group = options.filter((x) => cellName(x.ball) === cellName(o.ball));
-    const k = group.indexOf(o);
-    const x = o.ball.x + (k - (group.length - 1) / 2) * 8;
-    return { o, no: i + 1, x: Math.min(95, Math.max(5, x)), y: Math.min(95, Math.max(5, o.ball.y - 5)) };
-  });
+  // 번호는 화살표 끝(선수 이름)이 아니라 화살표 중간쯤에. 같은 곳으로 가는 선택지는 거리를 달리하고, 번호끼리 겹치면 조금씩 민다
+  const markers = (() => {
+    const placed: { x: number; y: number }[] = [];
+    const tokens = building ? view.map((v) => endPos(view, board, sit, v.slot, built)) : [];
+    const far = (x: number, y: number) =>
+      !placed.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 8) && !tokens.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 10);
+    return options.map((o, i) => {
+      const from = holderAt ?? o.ball;
+      const dx = o.ball.x - from.x;
+      const dy = (o.ball.y - from.y) * 1.5;
+      const len = Math.hypot(dx, dy) || 1;
+      // 화살표를 따라 몇 군데, 안 되면 화살표 옆으로 비켜 본다 (선수 이름·다른 번호를 가리지 않게)
+      const tries: [number, number][] = [];
+      for (const t of [0.6, 0.75, 0.45, 0.9, 0.3]) for (const side of [0, 7, -7, 12, -12]) tries.push([t, side]);
+      let best = { x: from.x + dx * 0.6, y: from.y + (dy * 0.6) / 1.5 };
+      for (const [t, side] of tries) {
+        const x = from.x + dx * t + (-dy / len) * side;
+        const y = from.y + (dy * t + (dx / len) * side) / 1.5;
+        if (x < 5 || x > 95 || y < 4 || y > 96) continue;
+        if (far(x, y)) {
+          best = { x, y };
+          break;
+        }
+      }
+      placed.push(best);
+      return { o, no: i + 1, x: best.x, y: best.y };
+    });
+  })();
   const buildPanel = (
     <section className="space-y-3 rounded-xl border-2 border-pitch p-3">
       {holder == null || shotDone ? (
@@ -543,7 +565,7 @@ export function BoardEditor({
                       </p>
                       {mine && style && (
                         <p>
-                          <b className="text-pitch">{style.coach}형인 이유</b> {COACH_WHY[style.id]}
+                          <b className="text-pitch">{style.coach}형인 이유</b> {COACH_MOVE_WHY[style.id]?.[o.key] ?? COACH_WHY[style.id]}
                         </p>
                       )}
                       <button
