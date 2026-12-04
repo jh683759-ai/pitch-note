@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
-import { readMoves, type DrawSpot } from "@/lib/tactics";
+import { readExtras, readMoves, type DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
 import { RsvpBoard } from "./rsvp-board";
@@ -26,7 +26,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     // 감독만 보인다 (RLS)
     supabase
       .from("tactic_boards")
-      .select("title, visibility, note, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)")
+      .select("title, visibility, note, extras, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)")
       .eq("match_id", match.id)
       .order("sort_order"),
     // 아래 둘은 감독이 계획을 고칠 때만 쓴다
@@ -111,7 +111,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
   // 작전판 미리보기 (판이 있을 때). 편집은 계획 화면 카드 안에서 연다.
   const boardPreview = firstBoard ? (
     <div className="flex gap-3">
-      <TacticPitch spots={boardSpots} small className="w-28 shrink-0" />
+      <TacticPitch spots={boardSpots} extras={readExtras(firstBoard.extras)} small className="w-28 shrink-0" />
       <div className="min-w-0 flex-1 space-y-2 text-sm">
         <p className="text-xs text-muted">{boards.map((b) => `${b.title}${b.visibility === "coach" ? "(감독만)" : ""}`).join(" · ")}</p>
         {firstBoard.note && <p className="line-clamp-3">{firstBoard.note}</p>}

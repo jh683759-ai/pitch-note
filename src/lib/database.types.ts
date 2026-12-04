@@ -396,6 +396,7 @@ export type Database = {
           match_id: string;
           note: string | null;
           players: number;
+          extras: Json;
           quarter: number | null;
           sort_order: number;
           title: string;
@@ -410,6 +411,7 @@ export type Database = {
           match_id: string;
           note?: string | null;
           players?: number;
+          extras?: Json;
           quarter?: number | null;
           sort_order?: number;
           title?: string;
@@ -423,6 +425,7 @@ export type Database = {
           match_id?: string;
           note?: string | null;
           players?: number;
+          extras?: Json;
           quarter?: number | null;
           sort_order?: number;
           title?: string;

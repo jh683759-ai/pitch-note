@@ -1,5 +1,5 @@
 import { positionLabel } from "@/lib/players";
-import { GRID_COLS, GRID_ROWS, moveSegments, type DrawSpot } from "@/lib/tactics";
+import { GRID_COLS, GRID_ROWS, moveSegments, passSegments, SITUATIONS, type DrawSpot, type Extras, type Move } from "@/lib/tactics";
 
 /**
  * 풋살 코트 (세로, 위로 공격). 좌표는 %, 코트 비율은 2:3으로 줄여 휴대폰 한 화면에 들어오게.
@@ -7,11 +7,14 @@ import { GRID_COLS, GRID_ROWS, moveSegments, type DrawSpot } from "@/lib/tactics
  */
 export function PitchLines({
   arrows = [],
+  passes = [],
   grid = false,
   labels = false,
   highlight,
 }: {
   arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean; color?: string }[];
+  /** 패스 경로 (실선, 노랑). 사람 움직임(점선)과 구분 */
+  passes?: { x: number; y: number; ax: number; ay: number }[];
   /** 칸 나누기 (4열 × 6줄) */
   grid?: boolean;
   /** 칸 이름 (A1…D6) */
@@ -96,6 +99,18 @@ export function PitchLines({
           />
         );
       })}
+      {passes.map((a, i) => (
+        <line
+          key={`p${i}`}
+          x1={a.x}
+          y1={a.y * 1.5}
+          x2={a.ax}
+          y2={a.ay * 1.5}
+          stroke="#facc15"
+          strokeWidth="1.3"
+          markerEnd="url(#tp-head-facc15)"
+        />
+      ))}
     </svg>
   );
 }
@@ -130,13 +145,58 @@ export function TokenFace({ s, selected = false, small = false }: { s: DrawSpot;
   );
 }
 
+/** 공 (좌표가 공 가운데) */
+export function BallMark({ at, small = false }: { at: Move; small?: boolean }) {
+  return (
+    <span
+      className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow ring-2 ring-black/70 ${small ? "h-2.5 w-2.5" : "h-4 w-4"}`}
+      style={{ left: `${at.x}%`, top: `${at.y}%` }}
+      aria-label="공"
+    />
+  );
+}
+
+/** 상대 선수 (빨간 세모 대신 빨간 동그라미 X) */
+export function OppFace({ small = false }: { small?: boolean }) {
+  return (
+    <span
+      className={`flex items-center justify-center rounded-full border-2 border-white/90 bg-red-600 font-bold text-white shadow-md ${small ? "h-4 w-4 text-[9px]" : "h-8 w-8 text-sm"}`}
+    >
+      ✕
+    </span>
+  );
+}
+
+/** 미리보기에서 보여 줄 상황: 공·상대가 있는 첫 상황 (공격 먼저) */
+export function previewSit(e?: Extras | null) {
+  return SITUATIONS.find((t) => e?.ball[t.key]?.length || e?.opp[t.key]?.length)?.key ?? null;
+}
+
 /** 읽기 전용 작전판: 감독 경기 화면 미리보기, 선수 다음 경기 카드 */
-export function TacticPitch({ spots, small = false, className = "" }: { spots: DrawSpot[]; small?: boolean; className?: string }) {
+export function TacticPitch({
+  spots,
+  extras,
+  small = false,
+  className = "",
+}: {
+  spots: DrawSpot[];
+  extras?: Extras | null;
+  small?: boolean;
+  className?: string;
+}) {
   const arrows = spots.flatMap((s) => moveSegments(s).map((a) => ({ ...a, me: s.me })));
+  const sit = previewSit(extras);
+  const ball = sit ? (extras?.ball[sit] ?? []) : [];
+  const opp = sit ? (extras?.opp[sit] ?? []) : [];
   return (
     <div className={className}>
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#1f7a4d]">
-        <PitchLines arrows={arrows} grid />
+        <PitchLines arrows={arrows} passes={passSegments(ball)} grid />
+        {opp.map((o, i) => (
+          <span key={`o${i}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${o.x}%`, top: `${o.y}%` }}>
+            <OppFace small={small} />
+          </span>
+        ))}
         {spots.map((s) => (
           <span
             key={s.slot}
@@ -146,6 +206,7 @@ export function TacticPitch({ spots, small = false, className = "" }: { spots: D
             <TokenFace s={s} small={small} />
           </span>
         ))}
+        {ball[0] && <BallMark at={ball[0]} small={small} />}
       </div>
     </div>
   );

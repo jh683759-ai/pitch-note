@@ -936,6 +936,16 @@ const tb = await as("authenticated", COACH, async () => {
   const [old] = await q(`select moves from tactic_board_spots s join tactic_boards b on b.id = s.board_id where b.match_id = $1 and s.slot = 0`, [m.id]);
   assert.deepEqual(old.moves, []);
   ok("자리마다 움직임을 여러 개 저장한다 (상황 공격·수비·전환 붙여서, 안 보내면 빈 목록)");
+
+  // 공·상대·팀 스타일 (판 단위 extras)
+  const extras = { ball: { attack: [{ x: 50, y: 80 }, { x: 12, y: 50 }] }, opp: { defend: [{ x: 50, y: 30 }] }, style: "simeone" };
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify([{ ...boards[0], extras }])]);
+  const [ex] = await q(`select extras from tactic_boards where match_id = $1`, [m.id]);
+  assert.deepEqual(ex.extras, extras);
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify([{ ...boards[0], extras: "bad" }])]);
+  const [ex2] = await q(`select extras from tactic_boards where match_id = $1`, [m.id]);
+  assert.deepEqual(ex2.extras, {});
+  ok("판마다 공·상대·팀 스타일을 저장한다 (모양이 틀리면 빈 값)");
   await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(boards)]);
   return { id: m.id };
 });

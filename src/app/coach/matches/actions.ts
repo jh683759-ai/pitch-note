@@ -23,6 +23,7 @@ import {
   formationFits,
   MAX_BOARDS,
   MAX_MOVES_TOTAL,
+  readExtras,
   situationOf,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -293,6 +294,8 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
       formation: formationFits(b.formation, players) ? b.formation : defaultFormation(players),
       note: b.note.trim().slice(0, 500),
       visibility: b.visibility === "coach" ? "coach" : "team",
+      // 공·상대·스타일: 모르는 값은 버리고 좌표는 코트 안으로
+      extras: readExtras(b.extras),
       spots: b.spots.slice(0, players).map((s, slot) => {
         // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;

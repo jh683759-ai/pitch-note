@@ -42,7 +42,22 @@ export type Board = {
   note: string;
   visibility: "team" | "coach";
   spots: Spot[];
+  /** 공·상대·팀 스타일 (판 단위로 통째 저장) */
+  extras: Extras;
 };
+
+/** 상황마다 칸 좌표 목록 */
+export type BySit = Partial<Record<Situation, Move[]>>;
+export type Extras = {
+  /** 공: 첫 칸 = 공 위치, 다음 칸들 = 패스 경로 (실선) */
+  ball: BySit;
+  /** 상대 선수 위치 */
+  opp: BySit;
+  /** 감독이 고른 팀 스타일 (COACH_STYLES id) */
+  style?: string | null;
+};
+export const MAX_BALL = 5;
+export const emptyExtras = (): Extras => ({ ball: {}, opp: {} });
 
 /** 화면에 그릴 때 쓰는 자리 (선수 이름까지 붙인 것) */
 export type DrawSpot = {
@@ -201,7 +216,7 @@ export function presetSpots(f: Formation, keep: Spot[] = []): Spot[] {
 
 export function emptyBoard(title = "기본", players = DEFAULT_PLAYERS): Board {
   const f = defaultFormation(players);
-  return { title, players, quarter: null, formation: f, note: "", visibility: "team", spots: presetSpots(f) };
+  return { title, players, quarter: null, formation: f, note: "", visibility: "team", spots: presetSpots(f), extras: emptyExtras() };
 }
 
 export const clampPct = (v: number) => Math.round(Math.min(96, Math.max(4, v)));
@@ -226,6 +241,36 @@ export function readMoves(moves: unknown, ax: number | null, ay: number | null):
     : [];
   if (list.length) return list.map((m) => ({ x: m.x, y: m.y, sit: situationOf(m) }));
   return ax != null && ay != null ? [{ x: ax, y: ay }] : [];
+}
+
+// ----- 공·상대 -----
+const readPts = (v: unknown, max: number): Move[] =>
+  Array.isArray(v)
+    ? v
+        .filter((m): m is Move => !!m && typeof m.x === "number" && typeof m.y === "number")
+        .slice(0, max)
+        .map((m) => ({ x: clampPct(m.x), y: clampPct(m.y) }))
+    : [];
+
+/** DB의 extras(jsonb) → 공·상대·스타일. 모르는 값은 버린다 */
+export function readExtras(v: unknown): Extras {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  const bySit = (x: unknown, max: number): BySit => {
+    const r = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+    const out: BySit = {};
+    for (const t of SITUATIONS) {
+      const pts = readPts(r[t.key], max);
+      if (pts.length) out[t.key] = pts;
+    }
+    return out;
+  };
+  const style = typeof o.style === "string" && COACH_STYLES.some((c) => c.id === o.style) ? o.style : null;
+  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style };
+}
+
+/** 패스 경로: 공 위치 → 다음 칸 → … (실선) */
+export function passSegments(ball: Move[] = []) {
+  return ball.slice(1).map((p, i) => ({ x: ball[i].x, y: ball[i].y, ax: p.x, ay: p.y }));
 }
 
 // ----- 공간 (칸) -----
@@ -282,56 +327,254 @@ export function zoneInfo(c: Cell): { title: string; attack: string; defend: stri
     : { title: t, attack: "피보 자리. 등지고 받아 버티기·돌아서기·내주기.", defend: "뺏기면 역습 위험. 가까운 2명이 바로 압박." };
 }
 
+// ----- 감독 스타일 -----
+// 팀 방향은 감독이 정한다. 유명 감독의 축구를 '아마추어가 따라 할 수 있는 것'만 남겨 고르게 한다.
+// 고른 스타일에 맞는 전술 카드만 먼저 보인다 (tags가 겹치는 카드).
+// 근거: 시메오네·알론소는 pitch-note 프로 분석 1·2편(StatsBomb 오픈 데이터). 나머지는 널리 알려진 특징 요약
+//       (Coaches' Voice, Premier League 4-4-2 해설, Irish Times 'Klopp·Guardiola 혼합' 등).
+export type CardTag = "possession" | "press" | "block" | "counter" | "wide" | "direct";
+export const TAG_LABEL: Record<CardTag, string> = {
+  possession: "점유",
+  press: "압박",
+  block: "블록",
+  counter: "역습",
+  wide: "측면",
+  direct: "직선",
+};
+
+export type CoachStyle = {
+  id: string;
+  coach: string;
+  team: string;
+  /** 한 줄 철학 */
+  idea: string;
+  /** 당시 팀 특징 하나 (분석 데이터가 있으면 숫자로) */
+  teamNote: string;
+  /** 아마추어가 따라 할 것 하나 */
+  amateur: string;
+  tags: CardTag[];
+};
+
+export const COACH_STYLES: CoachStyle[] = [
+  {
+    id: "simeone",
+    coach: "시메오네",
+    team: "아틀레티코 15/16",
+    idea: "적게 주고 먼저 넣기 (실리)",
+    teamNote: "먼저 넣은 30경기 중 26경기 안 짐, 무실점 24/38 (StatsBomb 15/16 분석)",
+    amateur: "두 줄로 가운데를 닫고, 먼저 넣으면 지킨다",
+    tags: ["block", "counter", "direct"],
+  },
+  {
+    id: "alonso",
+    coach: "알론소",
+    team: "레버쿠젠 23/24",
+    idea: "공을 갖고, 뺏기면 5초 안에 되찾기",
+    teamNote: "뺏긴 뒤 5초 안 되찾기 27% (상대 팀들 21%), 되찾고 15초 안 슈팅 18% (23/24 분석)",
+    amateur: "뺏긴 직후 5초만 가까운 2명이 바로 압박",
+    tags: ["possession", "press", "wide"],
+  },
+  {
+    id: "pep",
+    coach: "펩",
+    team: "바르셀로나·맨시티",
+    idea: "자리로 공을 지킨다 (점유·포지셔널)",
+    teamNote: "짧은 패스와 자리 잡기로 공을 오래 갖는 축구의 대표",
+    amateur: "같은 칸에 둘이 겹치지 않고, 공 가진 사람 옆에 두 명이 각을 만든다",
+    tags: ["possession", "press"],
+  },
+  {
+    id: "klopp",
+    coach: "클롭",
+    team: "도르트문트·리버풀",
+    idea: "압박이 최고의 플레이메이커 (게겐프레싱)",
+    teamNote: "뺏긴 직후 압박으로 상대 진영에서 공을 되찾아 바로 골문으로",
+    amateur: "뺏긴 쪽 가까운 2명이 먼저 뛰고, 되찾으면 3번 패스 안에 슈팅",
+    tags: ["press", "counter", "direct"],
+  },
+  {
+    id: "mourinho",
+    coach: "무리뉴",
+    team: "포르투·첼시·인테르",
+    idea: "상대 장점을 지우고 전환으로 이긴다",
+    teamNote: "인테르 2010: 바르셀로나 상대로 점유를 내주고 간격 좁힌 수비와 역습으로 결승행",
+    amateur: "상대 에이스 한 명만 정해 막고, 뺏으면 바로 앞으로",
+    tags: ["block", "counter"],
+  },
+  {
+    id: "ferguson",
+    coach: "퍼거슨",
+    team: "맨체스터 유나이티드",
+    idea: "측면으로 빠르게, 끝까지 공격",
+    teamNote: "윙어 1:1·크로스와 빠른 역습, 끝까지 밀어붙이는 막판 골",
+    amateur: "측면에 한 명은 늘 넓게, 마지막 5분은 앞으로",
+    tags: ["wide", "counter", "direct"],
+  },
+  {
+    id: "ancelotti",
+    coach: "안첼로티",
+    team: "밀란·레알 마드리드",
+    idea: "선수에게 맞춘 단순한 틀",
+    teamNote: "단순한 틀 위에 선수 장점을 살려 큰 경기에 강함",
+    amateur: "선수마다 잘하는 것 하나씩 역할로 적어 준다",
+    tags: ["possession", "counter", "wide"],
+  },
+];
+
+export const coachStyle = (id: string | null | undefined) => COACH_STYLES.find((c) => c.id === id) ?? null;
+
 // ----- 전술 카드 -----
-// 보편적인 풋살 전술을 판에 한 번에 그린다 (5명 판). 포메이션 + 지금 상황 화살표 + 설명.
+// 보편적인 전술을 판에 한 번에 그린다. 인원(4~11명)마다 따로. 8명 이상은 축구 기본형(측면·직선·블록·압박·전환)을 같은 틀로. 포메이션 + 지금 상황 화살표 + 공 경로 + 설명.
+// 아마추어가 바로 할 수 있게 카드마다 움직이는 사람은 2~3명만.
 // 근거: futsal.tech (3-1 공격·8자 로테이션, 하프코트 블록, Y 프레스), FIFA Training Centre (하이블록·프레스, 피보 활용),
-//       The FA (2인 플레이). 화살표는 칸 이름으로 적는다 (A~D 열, 1~6 줄).
+//       The FA (2인 플레이), US Soccer·Soccer Coach Weekly (7인제 2-3-1), 6인제 2-2-1·2-1-2 (teamstats·renderfoot).
+//       화살표는 칸 이름으로 적는다 (A~D 열, 1~6 줄). 자리 번호(slot)는 포메이션 배치 순서 (0 = GK, 뒤에서 앞, 왼쪽에서 오른쪽).
 export type TacticCard = {
   id: string;
   name: string;
+  /** GK 포함 인원 */
+  players: number;
   sit: Situation;
   formation: Formation;
+  tags: CardTag[];
   /** 언제 쓰나 (한 줄) */
   when: string;
   /** 작전 설명에 넣을 문장 */
   note: string;
   /** 자리 번호(slot) → 지나갈 칸 */
   paths: Record<number, string[]>;
+  /** 공: 시작 칸 → 패스 받는 칸들 */
+  ball?: string[];
 };
 
 export const TACTIC_CARDS: TacticCard[] = [
+  // ----- 4명 (GK + 3) -----
+  {
+    id: "t4-rotate",
+    name: "삼각형 돌기",
+    players: 4,
+    sit: "attack",
+    formation: "2-1",
+    tags: ["possession"],
+    when: "셋이 짧게 주고받을 수 있을 때",
+    note: "패스한 사람이 다음 꼭짓점으로 뛴다. 셋이 늘 삼각형을 유지.",
+    paths: { 1: ["B4", "C5"], 3: ["D3"], 2: ["B2"] },
+    ball: ["A2", "D2", "C5"],
+  },
+  {
+    id: "t4-long",
+    name: "앞으로 길게",
+    players: 4,
+    sit: "attack",
+    formation: "2-1",
+    tags: ["direct", "counter"],
+    when: "앞 선수가 버텨 줄 수 있을 때",
+    note: "뒤에서 앞 선수에게 바로 길게. 버티면 가까운 한 명만 따라 올라간다.",
+    paths: { 1: ["B4"], 3: ["C6"] },
+    ball: ["C1", "C5", "B4"],
+  },
+  {
+    id: "t4-block",
+    name: "골문 앞 지키기",
+    players: 4,
+    sit: "defend",
+    formation: "2-1",
+    tags: ["block"],
+    when: "셋이면 공간이 넓다. 실점을 줄일 때",
+    note: "앞 하나는 방향만 막고, 뒤 둘은 골문 앞 가운데를 지킨다.",
+    paths: { 3: ["C4"], 1: ["B2"], 2: ["C2"] },
+  },
+  {
+    id: "t4-man",
+    name: "1:1 맨투맨 압박",
+    players: 4,
+    sit: "defend",
+    formation: "1-2",
+    tags: ["press"],
+    when: "상대 진영에서 시작할 때, 체력이 남았을 때",
+    note: "앞 둘이 각자 한 명씩, 뒤 하나가 남은 한 명과 뒷공간.",
+    paths: { 2: ["B6"], 3: ["D6"], 1: ["C4"] },
+  },
+  {
+    id: "t4-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 4,
+    sit: "transition",
+    formation: "2-1",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가장 가까운 한 명이 바로 압박, 나머지 둘은 가운데로 좁힌다.",
+    paths: { 3: ["C6"], 2: ["C3"], 1: ["B2"] },
+  },
+  {
+    id: "t4-counter",
+    name: "뺏으면 바로 슈팅",
+    players: 4,
+    sit: "transition",
+    formation: "2-1",
+    tags: ["counter", "direct"],
+    when: "공을 뺏은 바로 그때",
+    note: "수비도 적다. 두 번 안에 슈팅, 한 명은 반드시 뒤에 남는다.",
+    paths: { 3: ["C6"], 2: ["D4", "D5"] },
+    ball: ["A2", "D5", "C6"],
+  },
+
+  // ----- 5명 (GK + 4, 풋살) -----
   {
     id: "parallel",
     name: "3-1 평행 침투",
+    players: 5,
     sit: "attack",
     formation: "3-1",
+    tags: ["possession", "wide"],
     when: "상대가 공 가진 선수를 세게 누르지 않을 때",
     note: "알라에게 주고 측면 따라 앞으로. 나머지는 한 칸씩 돌아 3-1을 지킨다.",
     paths: { 2: ["A4", "A5"], 1: ["A3"], 3: ["C3"] },
+    ball: ["C2", "A3", "A5"],
   },
   {
     id: "eight",
     name: "3-1 8자 로테이션",
+    players: 5,
     sit: "attack",
     formation: "3-1",
+    tags: ["possession"],
     when: "처음 맞추는 로테이션. 단순하지만 읽히기 쉽다",
     note: "공 준 쪽으로 돌아 8자를 그린다. 픽소가 알라 자리로, 알라가 픽소 자리로.",
     paths: { 1: ["B4", "A3"], 2: ["B2"], 3: ["C2"] },
+    ball: ["C2", "A3", "B2"],
   },
   {
     id: "pivot",
     name: "피보 내주기 + 침투",
+    players: 5,
     sit: "attack",
     formation: "3-1",
+    tags: ["direct", "counter"],
     when: "피보가 등지고 버틸 수 있을 때",
     note: "피보에게 넣고, 내주면 뒤로 들어간 알라가 마무리. 반대 알라는 먼 골대 쪽.",
     paths: { 4: ["C4"], 2: ["B5", "B6"], 3: ["D5"] },
+    ball: ["C2", "C5", "C4", "B6"],
+  },
+  {
+    id: "wide-cross",
+    name: "측면 돌파 + 먼 골대",
+    players: 5,
+    sit: "attack",
+    formation: "1-2-1",
+    tags: ["wide", "direct"],
+    when: "측면 1:1에 자신 있는 선수가 있을 때",
+    note: "알라가 측면으로 끝까지, 피보는 가까운 골대, 반대 알라는 먼 골대로.",
+    paths: { 2: ["A5", "A6"], 4: ["B6"], 3: ["D6"] },
+    ball: ["C2", "A5", "A6", "D6"],
   },
   {
     id: "half-block",
     name: "하프코트 다이아몬드",
+    players: 5,
     sit: "defend",
     formation: "1-2-1",
+    tags: ["block"],
     when: "가장 흔한 수비. 실점을 줄이고 버틸 때",
     note: "하프라인 넘어오기 전엔 누르지 않는다. 앞·가운데 줄이 피보로 가는 길을 끊는다.",
     paths: { 4: ["B3"], 2: ["A2"], 3: ["D2"] },
@@ -339,8 +582,10 @@ export const TACTIC_CARDS: TacticCard[] = [
   {
     id: "y-press",
     name: "Y 하이프레스",
+    players: 5,
     sit: "defend",
     formation: "1-2-1",
+    tags: ["press"],
     when: "상대 GK 재시작·킥인처럼 상대 진영에서 시작할 때",
     note: "1번은 공 가진 선수, 2번은 알라→알라 패스길, 3번은 뒤에서 덮으며 '버텨' 콜.",
     paths: { 4: ["C6"], 2: ["B5"], 1: ["C4"] },
@@ -348,43 +593,494 @@ export const TACTIC_CARDS: TacticCard[] = [
   {
     id: "counterpress",
     name: "뺏긴 직후 5초 압박",
+    players: 5,
     sit: "transition",
     formation: "1-2-1",
+    tags: ["press"],
     when: "공을 뺏긴 바로 그때",
     note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫아 역습 길을 막는다.",
-    paths: { 4: ["C5"], 2: ["B5"], 1: ["B3"] },
+    paths: { 4: ["C6"], 2: ["B5"], 1: ["B3"] },
   },
   {
     id: "counter",
     name: "뺏으면 넓게 역습",
+    players: 5,
     sit: "transition",
     formation: "1-2-1",
+    tags: ["counter"],
     when: "공을 뺏은 바로 그때",
     note: "뺏으면 바로 앞으로. 양쪽 알라가 넓게 벌려 2:1을 만든다.",
     paths: { 2: ["A4", "A5"], 3: ["D4", "D5"], 4: ["C6"] },
+    ball: ["C2", "D5", "C6"],
+  },
+
+  // ----- 6명 (GK + 5) -----
+  {
+    id: "t6-overlap",
+    name: "측면 오버래핑",
+    players: 6,
+    sit: "attack",
+    formation: "2-2-1",
+    tags: ["wide", "possession"],
+    when: "측면에서 2:1을 만들고 싶을 때",
+    note: "측면 미드에게 주고, 같은 쪽 수비가 바깥으로 돌아 올라간다. 공격수는 먼 골대.",
+    paths: { 1: ["A3", "A5"], 3: ["B5"], 5: ["C6"] },
+    ball: ["A2", "A4", "A5", "C6"],
+  },
+  {
+    id: "t6-two",
+    name: "투톱 엇갈려 뛰기",
+    players: 6,
+    sit: "attack",
+    formation: "2-1-2",
+    tags: ["direct", "counter"],
+    when: "앞에 둘을 두고 빠르게 갈 때",
+    note: "한 명은 받으러 내려오고 한 명은 뒷공간. 가운데 미드가 사이로 찔러 준다.",
+    paths: { 4: ["B4"], 5: ["C6"], 3: ["C5"] },
+    ball: ["A2", "C4", "C6"],
+  },
+  {
+    id: "t6-mid",
+    name: "2-2-1 미드블록",
+    players: 6,
+    sit: "defend",
+    formation: "2-2-1",
+    tags: ["block"],
+    when: "하프라인 근처에서 기다릴 때",
+    note: "두 줄 간격을 좁게, 가운데부터 닫는다. 공격수는 상대 수비 사이 패스만 막는다.",
+    paths: { 3: ["B3"], 4: ["C3"], 5: ["C4"] },
+  },
+  {
+    id: "t6-high",
+    name: "1-2-2 하이프레스",
+    players: 6,
+    sit: "defend",
+    formation: "1-2-2",
+    tags: ["press"],
+    when: "상대 골킥·킥인처럼 상대 진영에서 시작할 때",
+    note: "앞 둘이 상대 수비 둘에, 미드 둘이 다음 패스길, 뒤 하나가 뒷공간 정리.",
+    paths: { 4: ["B6"], 5: ["C6"], 2: ["A5"], 3: ["D5"], 1: ["C3"] },
+  },
+  {
+    id: "t6-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 6,
+    sit: "transition",
+    formation: "2-2-1",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데로 모여 역습 길을 막는다.",
+    paths: { 5: ["C6"], 4: ["D5"], 1: ["B3"], 2: ["C2"] },
+  },
+  {
+    id: "t6-counter",
+    name: "뺏으면 넓게 역습",
+    players: 6,
+    sit: "transition",
+    formation: "2-2-1",
+    tags: ["counter"],
+    when: "공을 뺏은 바로 그때",
+    note: "미드 둘이 측면으로 넓게, 공격수는 가운데 앞으로.",
+    paths: { 3: ["A5", "A6"], 4: ["D5", "D6"], 5: ["C6"] },
+    ball: ["B3", "A6", "C6"],
+  },
+
+  // ----- 7명 (GK + 6) -----
+  {
+    id: "t7-wide",
+    name: "2-3-1 측면 넓게",
+    players: 7,
+    sit: "attack",
+    formation: "2-3-1",
+    tags: ["wide", "possession"],
+    when: "상대 가운데가 촘촘할 때",
+    note: "윙이 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수+반대 윙이 박스로.",
+    paths: { 3: ["A5", "A6"], 6: ["C6"], 5: ["D5"] },
+    ball: ["C4", "A5", "A6", "C6"],
+  },
+  {
+    id: "t7-direct",
+    name: "3-1-2 투톱에게 바로",
+    players: 7,
+    sit: "attack",
+    formation: "3-1-2",
+    tags: ["direct", "counter"],
+    when: "수비를 안전하게 두고 빠르게 갈 때",
+    note: "수비 셋이 안전하게, 투톱에게 바로 넣고 미드가 세컨볼을 줍는다.",
+    paths: { 5: ["B6"], 6: ["C5"], 4: ["B5"] },
+    ball: ["C2", "C5", "B6"],
+  },
+  {
+    id: "t7-low",
+    name: "3-2-1 낮은 블록",
+    players: 7,
+    sit: "defend",
+    formation: "3-2-1",
+    tags: ["block"],
+    when: "앞서 있을 때, 강한 상대일 때",
+    note: "수비 셋이 골문 앞 폭을 지키고, 미드 둘이 그 앞을 막는다. 공격수는 가운데 패스만 막는다.",
+    paths: { 4: ["B3"], 5: ["C3"], 6: ["C4"] },
+  },
+  {
+    id: "t7-press",
+    name: "2-3-1 하이프레스",
+    players: 7,
+    sit: "defend",
+    formation: "2-3-1",
+    tags: ["press"],
+    when: "상대가 뒤에서 짧게 시작할 때",
+    note: "공격수가 한쪽으로 몰고, 그쪽 윙이 측면을 덮는다. 가운데 미드는 다음 패스길.",
+    paths: { 6: ["B6"], 3: ["A6"], 4: ["B5"], 5: ["C5"], 2: ["C3"] },
+  },
+  {
+    id: "t7-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 7,
+    sit: "transition",
+    formation: "2-3-1",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫는다.",
+    paths: { 6: ["C6"], 4: ["C5"], 5: ["D5"], 1: ["B3"] },
+  },
+  {
+    id: "t7-counter",
+    name: "뺏으면 넓게 역습",
+    players: 7,
+    sit: "transition",
+    formation: "2-3-1",
+    tags: ["counter"],
+    when: "공을 뺏은 바로 그때",
+    note: "양쪽 윙이 넓게 뛰고 공격수는 가운데로.",
+    paths: { 3: ["A5", "A6"], 5: ["D5", "D6"], 6: ["C6"] },
+    ball: ["C4", "D6", "C6"],
+  },
+
+  // ----- 8명 (GK + 7) -----
+  {
+    id: "t8-wide",
+    name: "3-3-1 측면 넓게",
+    players: 8,
+    sit: "attack",
+    formation: "3-3-1",
+    tags: ["wide", "possession"],
+    when: "상대 가운데가 촘촘할 때",
+    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    paths: { 4: ["A5", "A6"], 7: ["C6"], 6: ["D5"] },
+    ball: ["C2", "A5", "A6", "C6"],
+  },
+  {
+    id: "t8-direct",
+    name: "2-3-2 앞으로 바로",
+    players: 8,
+    sit: "attack",
+    formation: "2-3-2",
+    tags: ["direct", "counter"],
+    when: "수비를 안전하게 두고 빠르게 갈 때",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    paths: { 6: ["B6"], 7: ["C5"], 4: ["B5"] },
+    ball: ["A2", "C5", "B6"],
+  },
+  {
+    id: "t8-block",
+    name: "3-3-1 두 줄 블록",
+    players: 8,
+    sit: "defend",
+    formation: "3-3-1",
+    tags: ["block"],
+    when: "앞서 있을 때, 강한 상대일 때",
+    note: "두 줄 간격을 좁게, 가운데부터 닫는다. 공격수는 가운데 패스만 막는다.",
+    paths: { 4: ["B3"], 6: ["C3"], 7: ["C4"] },
+  },
+  {
+    id: "t8-press",
+    name: "3-3-1 하이프레스",
+    players: 8,
+    sit: "defend",
+    formation: "3-3-1",
+    tags: ["press"],
+    when: "상대가 뒤에서 짧게 시작할 때",
+    note: "공격수가 한쪽으로 몰고 그쪽 측면이 덮는다. 가운데는 다음 패스길을 막는다.",
+    paths: { 7: ["C6"], 4: ["A6"], 6: ["D6"], 5: ["C5"] },
+  },
+  {
+    id: "t8-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 8,
+    sit: "transition",
+    formation: "3-3-1",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫는다.",
+    paths: { 7: ["C6"], 5: ["C5"], 6: ["D5"] },
+  },
+  {
+    id: "t8-counter",
+    name: "뺏으면 넓게 역습",
+    players: 8,
+    sit: "transition",
+    formation: "3-3-1",
+    tags: ["counter"],
+    when: "공을 뺏은 바로 그때",
+    note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
+    paths: { 4: ["A5", "A6"], 6: ["D5", "D6"], 7: ["C6"] },
+    ball: ["C4", "D6", "C6"],
+  },
+
+  // ----- 9명 (GK + 8) -----
+  {
+    id: "t9-wide",
+    name: "3-4-1 측면 넓게",
+    players: 9,
+    sit: "attack",
+    formation: "3-4-1",
+    tags: ["wide", "possession"],
+    when: "상대 가운데가 촘촘할 때",
+    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    paths: { 4: ["A5", "A6"], 8: ["C6"], 7: ["D5"] },
+    ball: ["C2", "A5", "A6", "C6"],
+  },
+  {
+    id: "t9-direct",
+    name: "3-3-2 앞으로 바로",
+    players: 9,
+    sit: "attack",
+    formation: "3-3-2",
+    tags: ["direct", "counter"],
+    when: "수비를 안전하게 두고 빠르게 갈 때",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    paths: { 7: ["B6"], 8: ["C5"], 5: ["B5"] },
+    ball: ["C2", "C5", "B6"],
+  },
+  {
+    id: "t9-block",
+    name: "4-3-1 두 줄 블록",
+    players: 9,
+    sit: "defend",
+    formation: "4-3-1",
+    tags: ["block"],
+    when: "앞서 있을 때, 강한 상대일 때",
+    note: "두 줄 간격을 좁게, 가운데부터 닫는다. 공격수는 가운데 패스만 막는다.",
+    paths: { 5: ["B3"], 7: ["C3"], 8: ["C4"] },
+  },
+  {
+    id: "t9-press",
+    name: "3-4-1 하이프레스",
+    players: 9,
+    sit: "defend",
+    formation: "3-4-1",
+    tags: ["press"],
+    when: "상대가 뒤에서 짧게 시작할 때",
+    note: "공격수가 한쪽으로 몰고 그쪽 측면이 덮는다. 가운데는 다음 패스길을 막는다.",
+    paths: { 8: ["C6"], 4: ["A6"], 7: ["D6"], 6: ["C5"] },
+  },
+  {
+    id: "t9-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 9,
+    sit: "transition",
+    formation: "3-4-1",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫는다.",
+    paths: { 8: ["C6"], 6: ["C5"], 5: ["B5"] },
+  },
+  {
+    id: "t9-counter",
+    name: "뺏으면 넓게 역습",
+    players: 9,
+    sit: "transition",
+    formation: "3-4-1",
+    tags: ["counter"],
+    when: "공을 뺏은 바로 그때",
+    note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
+    paths: { 4: ["A5", "A6"], 7: ["D5", "D6"], 8: ["C6"] },
+    ball: ["B4", "D6", "C6"],
+  },
+
+  // ----- 10명 (GK + 9) -----
+  {
+    id: "t10-wide",
+    name: "3-4-2 측면 넓게",
+    players: 10,
+    sit: "attack",
+    formation: "3-4-2",
+    tags: ["wide", "possession"],
+    when: "상대 가운데가 촘촘할 때",
+    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    paths: { 4: ["A5", "A6"], 8: ["B6"], 9: ["C6"] },
+    ball: ["C2", "A5", "A6", "B6"],
+  },
+  {
+    id: "t10-direct",
+    name: "4-3-2 앞으로 바로",
+    players: 10,
+    sit: "attack",
+    formation: "4-3-2",
+    tags: ["direct", "counter"],
+    when: "수비를 안전하게 두고 빠르게 갈 때",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    paths: { 8: ["B6"], 9: ["C5"], 6: ["B5"] },
+    ball: ["B2", "C5", "B6"],
+  },
+  {
+    id: "t10-block",
+    name: "4-4-1 두 줄 블록",
+    players: 10,
+    sit: "defend",
+    formation: "4-4-1",
+    tags: ["block"],
+    when: "앞서 있을 때, 강한 상대일 때",
+    note: "두 줄 간격을 좁게, 가운데부터 닫는다. 공격수는 가운데 패스만 막는다.",
+    paths: { 6: ["B3"], 7: ["C3"], 9: ["C4"] },
+  },
+  {
+    id: "t10-press",
+    name: "3-3-3 하이프레스",
+    players: 10,
+    sit: "defend",
+    formation: "3-3-3",
+    tags: ["press"],
+    when: "상대가 뒤에서 짧게 시작할 때",
+    note: "공격수가 한쪽으로 몰고 그쪽 측면이 덮는다. 가운데는 다음 패스길을 막는다.",
+    paths: { 8: ["C6"], 7: ["A6"], 9: ["D6"], 5: ["C5"] },
+  },
+  {
+    id: "t10-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 10,
+    sit: "transition",
+    formation: "3-4-2",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫는다.",
+    paths: { 8: ["B6"], 9: ["C6"], 6: ["B5"] },
+  },
+  {
+    id: "t10-counter",
+    name: "뺏으면 넓게 역습",
+    players: 10,
+    sit: "transition",
+    formation: "4-4-1",
+    tags: ["counter"],
+    when: "공을 뺏은 바로 그때",
+    note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
+    paths: { 5: ["A5", "A6"], 8: ["D5", "D6"], 9: ["C6"] },
+    ball: ["B4", "D6", "C6"],
+  },
+
+  // ----- 11명 (GK + 10) -----
+  {
+    id: "t11-wide",
+    name: "4-3-3 측면 넓게",
+    players: 11,
+    sit: "attack",
+    formation: "4-3-3",
+    tags: ["wide", "possession"],
+    when: "상대 가운데가 촘촘할 때",
+    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    paths: { 1: ["A3", "A4"], 8: ["A6"], 9: ["C6"], 10: ["D6"] },
+    ball: ["B2", "A4", "A6", "C6"],
+  },
+  {
+    id: "t11-direct",
+    name: "4-4-2 앞으로 바로",
+    players: 11,
+    sit: "attack",
+    formation: "4-4-2",
+    tags: ["direct", "counter"],
+    when: "수비를 안전하게 두고 빠르게 갈 때",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    paths: { 9: ["B6"], 10: ["C5"], 6: ["B5"] },
+    ball: ["B2", "C5", "B6"],
+  },
+  {
+    id: "t11-block",
+    name: "4-4-2 두 줄 블록",
+    players: 11,
+    sit: "defend",
+    formation: "4-4-2",
+    tags: ["block"],
+    when: "앞서 있을 때, 강한 상대일 때",
+    note: "두 줄 간격을 좁게, 가운데부터 닫는다. 공격수는 가운데 패스만 막는다.",
+    paths: { 6: ["B3"], 7: ["C3"], 9: ["B4"], 10: ["C4"] },
+  },
+  {
+    id: "t11-press",
+    name: "4-3-3 하이프레스",
+    players: 11,
+    sit: "defend",
+    formation: "4-3-3",
+    tags: ["press"],
+    when: "상대가 뒤에서 짧게 시작할 때",
+    note: "공격수가 한쪽으로 몰고 그쪽 측면이 덮는다. 가운데는 다음 패스길을 막는다.",
+    paths: { 9: ["C6"], 8: ["A6"], 10: ["D6"], 6: ["C5"] },
+  },
+  {
+    id: "t11-5s",
+    name: "뺏긴 직후 5초 압박",
+    players: 11,
+    sit: "transition",
+    formation: "4-3-3",
+    tags: ["press"],
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫는다.",
+    paths: { 9: ["C6"], 6: ["C5"], 5: ["B4"] },
+  },
+  {
+    id: "t11-counter",
+    name: "뺏으면 넓게 역습",
+    players: 11,
+    sit: "transition",
+    formation: "4-4-2",
+    tags: ["counter"],
+    when: "공을 뺏은 바로 그때",
+    note: "양쪽 측면이 넓게 뛰고 공격수는 가운데로.",
+    paths: { 5: ["A5", "A6"], 8: ["D5", "D6"], 9: ["B6"], 10: ["C6"] },
+    ball: ["B4", "A6", "B6"],
   },
 ];
+
+/** 이 판(인원·상황)에 맞는 카드. 스타일을 골랐으면 태그가 겹치는 것 먼저 (없으면 전부) */
+export function cardsFor(players: number, sit: Situation, styleId?: string | null) {
+  const all = TACTIC_CARDS.filter((c) => c.players === players && c.sit === sit);
+  const st = coachStyle(styleId);
+  if (!st) return { cards: all, fitted: false };
+  const fit = all.filter((c) => c.tags.some((t) => st.tags.includes(t)));
+  return fit.length ? { cards: fit, fitted: true } : { cards: all, fitted: false };
+}
 
 const cellFromName = (n: string): Cell => {
   const col = "ABCD".indexOf(n[0]);
   const row = Number(n.slice(1));
   return { col, row, name: n };
 };
+const at = (n: string) => cellCenter(cellFromName(n));
 
-/** 전술 카드를 판에 그린다: 포메이션 바꾸고(선수는 그대로, 다른 상황 화살표가 있으면 안 바꿈), 그 상황 화살표만 카드 것으로 */
+/** 칸에 우리 선수가 있으면 그 선수 자리로 (공이 사람 발밑에 가게), 없으면 칸 가운데 */
+export function snapToSpot(spots: { x: number; y: number }[], c: Cell): Move {
+  const s = spots.find((p) => cellAt(p.x, p.y).name === c.name);
+  return s ? { x: s.x, y: s.y } : cellCenter(c);
+}
+
+/** 전술 카드를 판에 그린다: 포메이션 바꾸고(선수는 그대로, 다른 상황 화살표가 있으면 안 바꿈), 그 상황 화살표·공만 카드 것으로 */
 export function applyTacticCard(b: Board, card: TacticCard): Board {
   // 다른 상황 화살표가 이미 있으면 포메이션은 그대로 (자리가 바뀌면 그 화살표 출발점이 어긋난다)
   const others = b.spots.some((s) => s.moves.some((m) => situationOf(m) !== card.sit));
-  const formation = others ? b.formation : card.formation;
+  const formation = others || !formationFits(card.formation, b.players) ? b.formation : card.formation;
   const spots = b.formation === formation ? b.spots : presetSpots(formation, b.spots);
+  const ball = { ...b.extras.ball };
+  if (card.ball?.length) ball[card.sit] = card.ball.map((n) => snapToSpot(spots, cellFromName(n)));
+  else delete ball[card.sit];
   return {
     ...b,
     formation,
     note: b.note.trim() ? b.note : card.note,
+    extras: { ...b.extras, ball },
     spots: spots.map((s) => {
       // 다른 상황 화살표는 그대로 둔다 (포메이션이 바뀌어도)
       const keep = (b.spots.find((o) => o.slot === s.slot)?.moves ?? []).filter((m) => situationOf(m) !== card.sit);
-      const path = (card.paths[s.slot] ?? []).map((n) => ({ ...cellCenter(cellFromName(n)), sit: card.sit }));
+      const path = (card.paths[s.slot] ?? []).map((n) => ({ ...at(n), sit: card.sit }));
       return { ...s, moves: [...keep, ...path] };
     }),
   };

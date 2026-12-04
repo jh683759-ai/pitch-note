@@ -1,12 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { formatMatchDate } from "@/lib/matches";
-import { defaultFormation, formationFits, readMoves, type Board, type Spot } from "@/lib/tactics";
+import { defaultFormation, formationFits, readExtras, readMoves, type Board, type Spot } from "@/lib/tactics";
 import type { Position } from "@/lib/players";
 import type { loadActivePlayers } from "../load";
 import type { BoardPrevious, RosterPlayer } from "./board-editor";
 
 const BOARD_COLS =
-  "match_id, title, players, quarter, formation, note, visibility, sort_order, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)";
+  "match_id, title, players, quarter, formation, note, visibility, sort_order, extras, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)";
 
 type Row = {
   title: string;
@@ -16,6 +16,7 @@ type Row = {
   note: string | null;
   visibility: string;
   sort_order: number;
+  extras: unknown;
   tactic_board_spots: {
     slot: number;
     position: string;
@@ -37,6 +38,7 @@ function toBoard(r: Row, keep?: Set<string>): Board {
     formation: formationFits(r.formation, r.players) ? r.formation : defaultFormation(r.players),
     note: r.note ?? "",
     visibility: r.visibility === "coach" ? "coach" : "team",
+    extras: readExtras(r.extras),
     spots: [...r.tactic_board_spots]
       .sort((a, b) => a.slot - b.slot)
       .map(
