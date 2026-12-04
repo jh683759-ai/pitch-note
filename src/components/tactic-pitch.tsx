@@ -1,5 +1,5 @@
 import { positionLabel } from "@/lib/players";
-import type { DrawSpot } from "@/lib/tactics";
+import { moveSegments, type DrawSpot } from "@/lib/tactics";
 
 /**
  * 풋살 코트 (세로, 위로 공격). 좌표는 %, 코트 비율은 2:3으로 줄여 휴대폰 한 화면에 들어오게.
@@ -82,9 +82,7 @@ export function TokenFace({ s, selected = false, small = false }: { s: DrawSpot;
 
 /** 읽기 전용 작전판: 감독 경기 화면 미리보기, 선수 다음 경기 카드 */
 export function TacticPitch({ spots, small = false, className = "" }: { spots: DrawSpot[]; small?: boolean; className?: string }) {
-  const arrows = spots
-    .filter((s) => s.arrow_x != null && s.arrow_y != null)
-    .map((s) => ({ x: s.x, y: s.y, ax: s.arrow_x!, ay: s.arrow_y!, me: s.me }));
+  const arrows = spots.flatMap((s) => moveSegments(s).map((a) => ({ ...a, me: s.me })));
   return (
     <div className={className}>
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#1f7a4d]">

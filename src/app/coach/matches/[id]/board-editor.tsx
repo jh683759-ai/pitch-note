@@ -13,6 +13,8 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   presetSpots,
+  MAX_MOVES,
+  moveSegments,
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
@@ -45,7 +47,7 @@ const RSVP_ORDER = { yes: 0, null: 1, no: 2 } as const;
 
 /**
  * 작전판 편집. 지금 상황(누가 오는지) → 판 위에 선수 놓기 → 역할 → 작전 설명.
- * 선수 칩을 끌어 자리에 놓거나, 자리를 누르고 선수를 누른다. 동그라미를 끌면 위치를 옮긴다.
+ * 선수 칩을 끌어 자리에 놓거나, 자리를 누르고 선수를 누른다. 자리는 고정 (포메이션으로만 바꾼다).
  * 경기 전 화면의 작전판 카드 안에 열린다. 저장은 화면 아래 '저장' 하나로 계획과 함께 한다.
  */
 export function BoardEditor({
@@ -65,6 +67,8 @@ export function BoardEditor({
   const [sel, setSel] = useState<number | null>(null);
   const [arrowMode, setArrowMode] = useState(false);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
+  // 되돌리기: 판을 바꾸기 직전 상태를 쌓아 둔다 (글자 입력은 빼고)
+  const [history, setHistory] = useState<{ boards: Board[]; active: number }[]>([]);
   const [showPrev, setShowPrev] = useState(initialBoards.length === 0 && !!previous);
   const touched = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -89,12 +93,28 @@ export function BoardEditor({
     if (touched.current) onChange(boards);
   }, [boards, onChange]);
 
-  const update = (fn: (b: Board) => Board) => {
+  const remember = () => setHistory((h) => [...h.slice(-29), { boards, active }]);
+  const undo = () => {
+    const last = history.at(-1);
+    if (!last) return;
+    setHistory((h) => h.slice(0, -1));
+    setBoards(last.boards);
+    const nextActive = Math.min(last.active, last.boards.length - 1);
+    setActive(nextActive);
+    // 같은 판이면 고르던 자리는 그대로 (화살표를 하나 지우고 바로 이어 그리기)
+    if (nextActive !== active) setSel(null);
+    setArrowMode(false);
+    touch();
+  };
+
+  /** record=false: 글자 입력처럼 한 글자마다 되돌리기에 쌓을 필요 없는 것 */
+  const update = (fn: (b: Board) => Board, record = true) => {
+    if (record) remember();
     setBoards((bs) => bs.map((b, i) => (i === active ? fn(b) : b)));
     touch();
   };
-  const setSpot = (slot: number, patch: Partial<Spot>) =>
-    update((b) => ({ ...b, spots: b.spots.map((s) => (s.slot === slot ? { ...s, ...patch } : s)) }));
+  const setSpot = (slot: number, patch: Partial<Spot>, record = true) =>
+    update((b) => ({ ...b, spots: b.spots.map((s) => (s.slot === slot ? { ...s, ...patch } : s)) }), record);
 
   /** 선수를 자리에 놓는다. 이미 다른 자리에 있으면 그 자리와 바꾼다. */
   const assign = (playerId: string, slot: number) =>
@@ -140,10 +160,8 @@ export function BoardEditor({
     if (!d) return;
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < MOVE_PX) return;
     d.moved = true;
-    if (d.kind === "token") {
-      const p = pct(e.clientX, e.clientY);
-      setSpot(d.slot, { x: clampPct(p.x), y: clampPct(p.y) });
-    } else {
+    // 자리는 고정 (포메이션 버튼으로만 바꾼다). 끄는 건 선수 칩만
+    if (d.kind === "player") {
       const p = byId.get(d.id);
       setGhost({ label: p ? `${p.jersey ?? ""} ${p.name}`.trim() : "", x: e.clientX, y: e.clientY });
     }
@@ -154,10 +172,8 @@ export function BoardEditor({
     setGhost(null);
     if (!d) return;
     if (d.kind === "token") {
-      if (!d.moved) {
-        setArrowMode(false);
-        setSel((cur) => (cur === d.slot ? null : d.slot));
-      }
+      setArrowMode(false);
+      setSel((cur) => (cur === d.slot ? null : d.slot));
       return;
     }
     const p = byId.get(d.id);
@@ -189,9 +205,11 @@ export function BoardEditor({
   const onPitchClick = (e: React.MouseEvent) => {
     if (e.target !== e.currentTarget) return;
     if (arrowMode && sel != null) {
+      // 누를 때마다 이어서 한 칸씩. 마지막 칸이면 끝낸다
       const p = pct(e.clientX, e.clientY);
-      setSpot(sel, { arrow_x: clampPct(p.x), arrow_y: clampPct(p.y) });
-      setArrowMode(false);
+      const cur = board.spots[sel].moves;
+      if (cur.length < MAX_MOVES) setSpot(sel, { moves: [...cur, { x: clampPct(p.x), y: clampPct(p.y) }] });
+      if (cur.length + 1 >= MAX_MOVES) setArrowMode(false);
       return;
     }
     setSel(null);
@@ -205,14 +223,6 @@ export function BoardEditor({
     setSel(null);
     setArrowMode(false);
   };
-
-  const setQuarter = (q: number | null) =>
-    update((b) => ({
-      ...b,
-      quarter: q,
-      // 이름이 비었거나 쿼터 이름이면 쿼터를 따라간다
-      title: q ? quarterTitle(q) : /^\d쿼터$/.test(b.title) ? "기본" : b.title,
-    }));
 
   const setFormation = (f: Formation) => {
     update((b) => ({ ...b, formation: f, spots: presetSpots(f, b.spots) }));
@@ -247,6 +257,7 @@ export function BoardEditor({
   const addBoard = () => {
     if (boards.length >= MAX_BOARDS) return;
     const copy = { ...board, title: nextTitle, quarter: nextQ, note: "", spots: board.spots.map((s) => ({ ...s })) };
+    remember();
     setBoards((bs) => [
       ...bs.map((b) => (!anyQuarter && b === board && b.title === "기본" ? { ...b, quarter: 1, title: quarterTitle(1) } : b)),
       copy,
@@ -257,19 +268,18 @@ export function BoardEditor({
   };
   const removeBoard = () => {
     if (boards.length <= 1) return;
+    remember();
     setBoards((bs) => bs.filter((_, i) => i !== active));
-    setActive(0);
+    setActive(Math.max(0, active - 1));
     setSel(null);
     touch();
   };
 
   const draw = (s: Spot): DrawSpot => {
     const p = s.player_id ? byId.get(s.player_id) : undefined;
-    return { ...s, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
+    return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
   };
-  const arrows = board.spots
-    .filter((s) => s.arrow_x != null && s.arrow_y != null)
-    .map((s) => ({ x: s.x, y: s.y, ax: s.arrow_x!, ay: s.arrow_y! }));
+  const arrows = board.spots.flatMap((s) => moveSegments(s));
   const hasPlanned = roster.some((p) => p.planned);
 
   return (
@@ -282,6 +292,7 @@ export function BoardEditor({
           <button
             type="button"
             onClick={() => {
+              remember();
               setBoards(previous.boards);
               setActive(0);
               setShowPrev(false);
@@ -325,6 +336,23 @@ export function BoardEditor({
         {boards.length < MAX_BOARDS && (
           <button type="button" onClick={addBoard} className="min-h-10 rounded-lg border border-dashed border-line px-3 text-sm text-muted">
             + {nextTitle}
+          </button>
+        )}
+      </div>
+
+      {/* 되돌리기: 방금 한 것(화살표·판 추가·포메이션·선수 놓기)을 바로 취소 */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={undo}
+          disabled={history.length === 0}
+          className="min-h-10 rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-30"
+        >
+          ↶ 되돌리기
+        </button>
+        {boards.length > 1 && (
+          <button type="button" onClick={removeBoard} className="min-h-10 px-1 text-sm text-danger">
+            &lsquo;{board.title || "기본"}&rsquo; 판 빼기
           </button>
         )}
       </div>
@@ -397,7 +425,7 @@ export function BoardEditor({
             </button>
           ))}
         </div>
-        {arrowMode && <p className="mt-1 text-center text-xs font-semibold text-pitch">코트에서 움직일 곳을 누르세요</p>}
+        {arrowMode && <p className="mt-1 text-center text-xs font-semibold text-pitch">코트를 누를 때마다 움직임이 이어져요 (최대 4번)</p>}
       </div>
 
       {/* 고른 자리: 선수·역할·움직임 */}
@@ -433,7 +461,7 @@ export function BoardEditor({
             <input
               value={selSpot.role}
               maxLength={40}
-              onChange={(e) => setSpot(selSpot.slot, { role: e.target.value })}
+              onChange={(e) => setSpot(selSpot.slot, { role: e.target.value }, false)}
               placeholder="역할 (예: 킥인 전담, 상대 7번 마크)"
               className="input"
             />
@@ -448,18 +476,26 @@ export function BoardEditor({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setArrowMode((v) => !v)}
-              className={`min-h-10 rounded-lg border px-3 text-sm ${arrowMode ? "border-yellow-500 bg-yellow-400 font-semibold text-black" : "border-line"}`}
+              onClick={() => {
+                // 휴대폰에선 코트가 위로 밀려 있으니 그릴 수 있게 코트를 보여 준다
+                if (!arrowMode) pitchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                setArrowMode((v) => !v);
+              }}
+              disabled={!arrowMode && selSpot.moves.length >= MAX_MOVES}
+              className={`min-h-10 rounded-lg border px-3 text-sm disabled:opacity-40 ${arrowMode ? "border-yellow-500 bg-yellow-400 font-semibold text-black" : "border-line"}`}
             >
-              ↗ 움직임 화살표
+              {arrowMode ? "움직임 다 그렸어요" : `↗ 움직임 추가 (${selSpot.moves.length}/${MAX_MOVES})`}
             </button>
-            {selSpot.arrow_x != null && (
+            {selSpot.moves.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSpot(selSpot.slot, { arrow_x: null, arrow_y: null })}
+                onClick={() => {
+                  setSpot(selSpot.slot, { moves: [] });
+                  setArrowMode(false);
+                }}
                 className="min-h-10 rounded-lg border border-line px-3 text-sm text-muted"
               >
-                화살표 지우기
+                움직임 지우기
               </button>
             )}
             {selSpot.player_id && (
@@ -475,7 +511,7 @@ export function BoardEditor({
         </section>
       ) : (
         <p className="text-center text-xs text-muted">
-          선수를 끌어 자리에 놓거나, 자리를 누른 뒤 선수를 누르세요. 동그라미를 끌면 위치가 바뀌어요.
+          선수를 끌어 자리에 놓거나, 자리를 누른 뒤 선수를 누르세요. 자리 모양은 위 포메이션으로 바꿔요.
         </p>
       )}
 
@@ -542,26 +578,15 @@ export function BoardEditor({
           value={board.note}
           maxLength={500}
           rows={3}
-          onChange={(e) => update((b) => ({ ...b, note: e.target.value }))}
+          onChange={(e) => update((b) => ({ ...b, note: e.target.value }), false)}
           placeholder="예) 공 뺏기면 가까운 2명이 5초 압박, 나머지는 가운데 막기"
           className="input"
         />
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-sm">쿼터</span>
-          <SmallChip on={board.quarter == null} onClick={() => setQuarter(null)}>
-            상관없음
-          </SmallChip>
-          {QUARTERS.map((q) => (
-            <SmallChip key={q} on={board.quarter === q} onClick={() => setQuarter(q)}>
-              {q}Q
-            </SmallChip>
-          ))}
-        </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
             value={board.title}
             maxLength={20}
-            onChange={(e) => update((b) => ({ ...b, title: e.target.value }))}
+            onChange={(e) => update((b) => ({ ...b, title: e.target.value }), false)}
             aria-label="판 이름"
             className="input w-28 flex-none py-2"
           />
@@ -582,11 +607,6 @@ export function BoardEditor({
           >
             {board.visibility === "team" ? "팀 공개 (선수 다음 경기 카드에 보여요)" : "감독만 (구상 중)"}
           </button>
-          {boards.length > 1 && (
-            <button type="button" onClick={removeBoard} className="min-h-10 px-1 text-sm text-danger">
-              이 판 삭제
-            </button>
-          )}
         </div>
       </section>
 

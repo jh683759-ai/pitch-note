@@ -17,7 +17,16 @@ import {
   type Visibility,
 } from "@/lib/matches";
 
-import { defaultFormation, DEFAULT_PLAYERS, formationFits, MAX_BOARDS, MAX_PLAYERS, MIN_PLAYERS, type Board } from "@/lib/tactics";
+import {
+  defaultFormation,
+  DEFAULT_PLAYERS,
+  formationFits,
+  MAX_BOARDS,
+  MAX_MOVES,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  type Board,
+} from "@/lib/tactics";
 
 export type ActionResult = { error: string | null };
 
@@ -287,7 +296,10 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
         // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
         if (pid) seen.add(pid);
-        const arrow = pct(s.arrow_x) != null && pct(s.arrow_y) != null;
+        const moves = (s.moves ?? [])
+          .map((m) => ({ x: pct(m.x), y: pct(m.y) }))
+          .filter((m): m is { x: number; y: number } => m.x != null && m.y != null)
+          .slice(0, MAX_MOVES);
         return {
           slot,
           position: positions.includes(s.position) ? s.position : slot === 0 ? "GK" : "ALA",
@@ -295,8 +307,10 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
           role: s.role.trim().slice(0, 40),
           x: pct(s.x) ?? 50,
           y: pct(s.y) ?? 50,
-          arrow_x: arrow ? pct(s.arrow_x) : null,
-          arrow_y: arrow ? pct(s.arrow_y) : null,
+          // 첫 움직임은 예전 칸에도 (선수 다음 경기 카드가 이걸 본다)
+          arrow_x: moves[0]?.x ?? null,
+          arrow_y: moves[0]?.y ?? null,
+          moves,
         };
       }),
     };

@@ -444,6 +444,7 @@ export type Database = {
           arrow_x: number | null;
           arrow_y: number | null;
           board_id: string;
+          moves: Json;
           player_id: string | null;
           position: string;
           role: string | null;
@@ -456,6 +457,7 @@ export type Database = {
           arrow_x?: number | null;
           arrow_y?: number | null;
           board_id: string;
+          moves?: Json;
           player_id?: string | null;
           position: string;
           role?: string | null;
@@ -467,6 +469,7 @@ export type Database = {
           arrow_x?: number | null;
           arrow_y?: number | null;
           board_id?: string;
+          moves?: Json;
           player_id?: string | null;
           position?: string;
           role?: string | null;

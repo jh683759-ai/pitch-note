@@ -7,6 +7,10 @@ import type { Position } from "@/lib/players";
  */
 export type Formation = string;
 
+/** 움직임 한 칸 (코트 %). 자리에서 시작해 순서대로 이어진다 */
+export type Move = { x: number; y: number };
+export const MAX_MOVES = 4;
+
 export type Spot = {
   slot: number; // 0 = GK
   position: Position;
@@ -14,8 +18,7 @@ export type Spot = {
   role: string;
   x: number;
   y: number;
-  arrow_x: number | null;
-  arrow_y: number | null;
+  moves: Move[];
 };
 
 export type Board = {
@@ -39,6 +42,8 @@ export type DrawSpot = {
   y: number;
   arrow_x: number | null;
   arrow_y: number | null;
+  /** 움직임 여러 개 (없으면 arrow_x/arrow_y 하나) */
+  moves?: Move[];
   name: string | null;
   jersey: number | null;
   me?: boolean;
@@ -179,7 +184,7 @@ export const BOARD_TITLES = ["기본", "킥인", "코너", "수비", "2조", "5:
 export function presetSpots(f: Formation, keep: Spot[] = []): Spot[] {
   return layout(f).map(([position, x, y], slot) => {
     const prev = keep.find((s) => s.slot === slot);
-    return { slot, position, x, y, player_id: prev?.player_id ?? null, role: prev?.role ?? "", arrow_x: null, arrow_y: null };
+    return { slot, position, x, y, player_id: prev?.player_id ?? null, role: prev?.role ?? "", moves: [] };
   });
 }
 
@@ -189,3 +194,18 @@ export function emptyBoard(title = "기본", players = DEFAULT_PLAYERS): Board {
 }
 
 export const clampPct = (v: number) => Math.round(Math.min(96, Math.max(4, v)));
+
+/** 그릴 화살표: 자리 → 1번 → 2번 … 이어서 */
+export function moveSegments(s: { x: number; y: number; moves?: Move[] | null; arrow_x?: number | null; arrow_y?: number | null }) {
+  const pts = s.moves?.length ? s.moves : s.arrow_x != null && s.arrow_y != null ? [{ x: s.arrow_x, y: s.arrow_y }] : [];
+  return pts.map((p, i) => ({ x: i ? pts[i - 1].x : s.x, y: i ? pts[i - 1].y : s.y, ax: p.x, ay: p.y }));
+}
+
+/** DB의 moves(jsonb) + 예전 arrow_x/arrow_y → 움직임 목록 */
+export function readMoves(moves: unknown, ax: number | null, ay: number | null): Move[] {
+  const list = Array.isArray(moves)
+    ? moves.filter((m): m is Move => !!m && typeof m.x === "number" && typeof m.y === "number").slice(0, MAX_MOVES)
+    : [];
+  if (list.length) return list.map((m) => ({ x: m.x, y: m.y }));
+  return ax != null && ay != null ? [{ x: ax, y: ay }] : [];
+}

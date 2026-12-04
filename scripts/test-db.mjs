@@ -918,6 +918,19 @@ const tb = await as("authenticated", COACH, async () => {
     ["1쿼터:7:1:2-3-1:7", "2쿼터:7:2:2-3-1:7", "3쿼터:7:3:2-3-1:7", "4쿼터:7:4:2-3-1:7", "킥인 비밀:5:null:2-2:5"],
   );
   ok("인원 수(7인)와 쿼터별 판을 저장한다. 인원을 안 보내면 5명");
+
+  // 움직임 여러 개 (이어진 경로, 최대 4개). 첫 움직임은 arrow_x/arrow_y에도
+  const path = [{ x: 30, y: 40 }, { x: 50, y: 20 }];
+  const withMoves = [{ ...boards[0], spots: spots(PP.D, null).map((sp) => (sp.slot === 4 ? { ...sp, arrow_x: 30, arrow_y: 40, moves: path } : sp)) }];
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(withMoves)]);
+  const [mv] = await q(`select moves, arrow_x, arrow_y from tactic_board_spots where player_id = $1`, [PP.D]);
+  assert.deepEqual(mv.moves, path);
+  assert.equal(mv.arrow_x, 30);
+  const five = [{ ...boards[0], spots: spots(null, null).map((sp) => (sp.slot === 1 ? { ...sp, moves: Array(5).fill({ x: 1, y: 1 }) } : sp)) }];
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(five)]), /check/, "움직임은 4개까지");
+  const [old] = await q(`select moves from tactic_board_spots s join tactic_boards b on b.id = s.board_id where b.match_id = $1 and s.slot = 0`, [m.id]);
+  assert.deepEqual(old.moves, []);
+  ok("자리마다 움직임을 여러 개 저장한다 (4개까지, 안 보내면 빈 목록)");
   await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(boards)]);
   return { id: m.id };
 });

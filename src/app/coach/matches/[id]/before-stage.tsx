@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
-import type { DrawSpot } from "@/lib/tactics";
+import { readMoves, type DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
 import { RsvpBoard } from "./rsvp-board";
@@ -26,7 +26,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     // 감독만 보인다 (RLS)
     supabase
       .from("tactic_boards")
-      .select("title, visibility, note, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y)")
+      .select("title, visibility, note, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)")
       .eq("match_id", match.id)
       .order("sort_order"),
     // 아래 둘은 감독이 계획을 고칠 때만 쓴다
@@ -83,8 +83,9 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
   const nogo = new Set((rsvpRes.data ?? []).filter((r) => r.answer === "no").map((r) => r.player_id));
   const boardSpots: DrawSpot[] = (firstBoard?.tactic_board_spots ?? [])
     .sort((a, b) => a.slot - b.slot)
-    .map((s) => ({
+    .map(({ moves, ...s }) => ({
       ...s,
+      moves: readMoves(moves, s.arrow_x, s.arrow_y),
       name: s.player_id ? (name.get(s.player_id) ?? null) : null,
       jersey: s.player_id ? (jersey.get(s.player_id) ?? null) : null,
       warn: !!s.player_id && nogo.has(s.player_id),
