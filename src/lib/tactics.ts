@@ -64,23 +64,30 @@ export type Extras = {
 
 /** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
 export type Spacing = "narrow" | "normal" | "wide";
-export const SPACINGS: { key: Spacing; label: string; scale: number; good: string; risk: string }[] = [
-  {
-    key: "narrow",
-    label: "좁게",
-    scale: 0.65,
-    good: "가운데·골문 앞이 단단하다. 서로 도와주기 쉽다",
-    risk: "측면과 먼 쪽이 빈다. 측면 크로스, 반대편 전환에 약하다",
-  },
-  { key: "normal", label: "보통", scale: 1, good: "기본 간격. 어느 쪽으로든 바로 움직일 수 있다", risk: "특별히 단단하지도 넓지도 않다" },
-  {
-    key: "wide",
-    label: "넓게",
-    scale: 1.2,
-    good: "코트를 넓게 써서 상대 수비를 벌린다. 패스길이 많아진다",
-    risk: "뺏기면 사이가 멀어 역습에 약하다. 많이 뛰어야 한다",
-  },
+export const SPACINGS: { key: Spacing; label: string; scale: number }[] = [
+  { key: "narrow", label: "좁게", scale: 0.65 },
+  { key: "normal", label: "보통", scale: 1 },
+  { key: "wide", label: "넓게", scale: 1.2 },
 ];
+
+/** 간격마다 좋은 점·약한 점. 상황(공격·수비·전환)마다 뜻이 다르다 */
+export const SPACING_TEXT: Record<Situation, Record<Spacing, { good: string; risk: string }>> = {
+  attack: {
+    narrow: { good: "가까워서 짧은 패스·원투가 쉽다", risk: "상대도 가운데로 모여 막기 쉽고, 측면 공간을 못 쓴다" },
+    normal: { good: "기본 간격. 짧게도 길게도 줄 수 있다", risk: "특별히 상대를 흔들지는 못한다" },
+    wide: { good: "상대 수비를 양쪽으로 벌려 사이 공간이 생긴다", risk: "뺏기면 우리 선수 사이가 멀어 역습에 약하다" },
+  },
+  defend: {
+    narrow: { good: "가운데·골문 앞이 단단하고 서로 도와주기 쉽다", risk: "측면과 반대편이 빈다. 크로스·방향 전환에 약하다" },
+    normal: { good: "기본 간격. 가운데와 측면을 고르게 막는다", risk: "강하게 막는 곳이 따로 없다" },
+    wide: { good: "측면까지 붙어서 막는다. 1:1로 맞서기 좋다", risk: "선수 사이가 벌어져 가운데로 뚫리기 쉽고 많이 뛰어야 한다" },
+  },
+  transition: {
+    narrow: { good: "뺏긴 곳 가까이 모여 있어 바로 되찾기 쉽다", risk: "뺏은 뒤 넓게 나갈 사람이 없어 역습 길이 적다" },
+    normal: { good: "기본 간격. 되찾기와 역습 둘 다 무난하다", risk: "어느 쪽도 특별히 빠르지 않다" },
+    wide: { good: "뺏으면 바로 넓게 퍼져 역습 길이 많다", risk: "뺏긴 순간 압박할 사람이 멀다" },
+  },
+};
 export const MAX_BALL = 5;
 export const emptyExtras = (): Extras => ({ ball: {}, opp: {} });
 

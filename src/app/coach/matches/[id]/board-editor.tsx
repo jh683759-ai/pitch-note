@@ -24,6 +24,7 @@ import {
   placeFor,
   withFormation,
   SPACINGS,
+  SPACING_TEXT,
   type Spacing,
   COACH_STYLES,
   coachStyle,
@@ -568,7 +569,8 @@ export function BoardEditor({
           ))}
         </div>
         <p className="mt-1 text-xs">
-          <span className="text-pitch">좋은 점</span> {spacing.good} · <span className="text-danger">약한 점</span> {spacing.risk}
+          <span className="text-pitch">좋은 점</span> {SPACING_TEXT[sit][spacing.key].good} · <span className="text-danger">약한 점</span>{" "}
+          {SPACING_TEXT[sit][spacing.key].risk}
         </p>
       </div>
       <div className="grid grid-cols-4 gap-1.5">
