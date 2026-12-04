@@ -223,8 +223,31 @@ export function playBall(
  * 재생 중 상대 움직임: 공 쪽으로 미끄러진다. 우리 공이면 가장 가까운 상대가 공에 붙고(압박) 나머지는 공 쪽으로 좁힌다.
  * 상대 공이면 공 가진 상대만 공을 따라가고 나머지는 조금 앞으로.
  */
-export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation): Move[] {
+export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation, ours: Move[] = []): Move[] {
   if (!ballAt) return opp;
+  return keepApart(oppMove(opp, ballAt, sit), [...ours, ballAt]);
+}
+
+/** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
+function keepApart(opp: Move[], ours: Move[], min = 8): Move[] {
+  return opp.map((o, i) => {
+    if (i === 0) return o;
+    let { x, y } = o;
+    for (const p of ours) {
+      const dx = x - p.x;
+      const dy = (y - p.y) * 1.5;
+      const d = Math.hypot(dx, dy);
+      if (d >= min) continue;
+      // 같은 자리면 상대 골문 쪽(위)으로 비킨다
+      const [ux, uy] = d < 0.5 ? [0, -1] : [dx / d, dy / d];
+      x = clampPct(p.x + ux * min);
+      y = clampPct(p.y + (uy * min) / 1.5);
+    }
+    return { x, y };
+  });
+}
+
+function oppMove(opp: Move[], ballAt: Move, sit: Situation): Move[] {
   let near = -1;
   let best = Infinity;
   opp.forEach((o, i) => {

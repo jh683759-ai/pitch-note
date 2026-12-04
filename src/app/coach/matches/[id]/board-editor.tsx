@@ -332,7 +332,7 @@ export function BoardEditor({
   };
   const ballAt = focus != null ? ball[Math.min(focus - 1, ball.length - 1)] : ball[0];
   // 공이 움직이면 상대도 공 쪽으로 움직인다
-  const oppNow = (focus ?? 1) > 1 ? oppShift(opp, ballAt, sit) : opp;
+  const oppNow = (focus ?? 1) > 1 ? oppShift(opp, ballAt, sit, view.map(posAt)) : opp;
   const describe = (n: number) => {
     const parts: string[] = [];
     if (n < ball.length) parts.push(shot && n === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[n])}`);
