@@ -11,7 +11,7 @@ export function PitchLines({
   labels = false,
   highlight,
 }: {
-  arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean }[];
+  arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean; color?: string }[];
   /** 칸 나누기 (4열 × 6줄) */
   grid?: boolean;
   /** 칸 이름 (A1…D6) */
@@ -25,12 +25,20 @@ export function PitchLines({
   return (
     <svg viewBox="0 0 100 150" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
       <defs>
-        <marker id="tp-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="#fff" />
-        </marker>
-        <marker id="tp-head-me" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="#facc15" />
-        </marker>
+        {[...new Set(["#ffffff", "#facc15", ...arrows.map((x) => x.color ?? "#ffffff")])].map((c) => (
+          <marker
+            key={c}
+            id={`tp-head-${c.slice(1)}`}
+            viewBox="0 0 10 10"
+            refX="7"
+            refY="5"
+            markerWidth="4"
+            markerHeight="4"
+            orient="auto-start-reverse"
+          >
+            <path d="M0 0L10 5L0 10z" fill={c} />
+          </marker>
+        ))}
       </defs>
       <g fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.7">
         <rect x="2" y="2" width="96" height="146" rx="1" />
@@ -72,19 +80,22 @@ export function PitchLines({
         <circle cx="50" cy="31" r="0.7" />
         <circle cx="50" cy="119" r="0.7" />
       </g>
-      {arrows.map((a, i) => (
-        <line
-          key={i}
-          x1={a.x}
-          y1={a.y * 1.5}
-          x2={a.ax}
-          y2={a.ay * 1.5}
-          stroke={a.me ? "#facc15" : "#fff"}
-          strokeWidth="1.1"
-          strokeDasharray="2.4 1.6"
-          markerEnd={`url(#${a.me ? "tp-head-me" : "tp-head"})`}
-        />
-      ))}
+      {arrows.map((a, i) => {
+        const c = a.me ? "#facc15" : (a.color ?? "#ffffff");
+        return (
+          <line
+            key={i}
+            x1={a.x}
+            y1={a.y * 1.5}
+            x2={a.ax}
+            y2={a.ay * 1.5}
+            stroke={c}
+            strokeWidth="1.1"
+            strokeDasharray="2.4 1.6"
+            markerEnd={`url(#tp-head-${c.slice(1)})`}
+          />
+        );
+      })}
     </svg>
   );
 }

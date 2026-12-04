@@ -22,7 +22,8 @@ import {
   DEFAULT_PLAYERS,
   formationFits,
   MAX_BOARDS,
-  MAX_MOVES,
+  MAX_MOVES_TOTAL,
+  situationOf,
   MAX_PLAYERS,
   MIN_PLAYERS,
   type Board,
@@ -297,9 +298,10 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
         if (pid) seen.add(pid);
         const moves = (s.moves ?? [])
-          .map((m) => ({ x: pct(m.x), y: pct(m.y) }))
-          .filter((m): m is { x: number; y: number } => m.x != null && m.y != null)
-          .slice(0, MAX_MOVES);
+          .map((m) => ({ x: pct(m.x), y: pct(m.y), sit: situationOf(m) }))
+          .filter((m): m is { x: number; y: number; sit: ReturnType<typeof situationOf> } => m.x != null && m.y != null)
+          .slice(0, MAX_MOVES_TOTAL);
+        const firstAttack = moves.find((m) => m.sit === "attack");
         return {
           slot,
           position: positions.includes(s.position) ? s.position : slot === 0 ? "GK" : "ALA",
@@ -308,8 +310,8 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
           x: pct(s.x) ?? 50,
           y: pct(s.y) ?? 50,
           // 첫 움직임은 예전 칸에도 (선수 다음 경기 카드가 이걸 본다)
-          arrow_x: moves[0]?.x ?? null,
-          arrow_y: moves[0]?.y ?? null,
+          arrow_x: firstAttack?.x ?? null,
+          arrow_y: firstAttack?.y ?? null,
           moves,
         };
       }),

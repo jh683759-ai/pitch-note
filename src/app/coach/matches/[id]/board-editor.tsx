@@ -16,6 +16,10 @@ import {
   cellCenter,
   cellName,
   MAX_MOVES,
+  situationOf,
+  SITUATIONS,
+  type Move,
+  type Situation,
   moveSegments,
   QUARTERS,
   quarterTitle,
@@ -70,6 +74,8 @@ export function BoardEditor({
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
   const [arrowMode, setArrowMode] = useState(false);
+  // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
+  const [sit, setSit] = useState<Situation>("attack");
   // 누른 칸 (공간 설명을 보여 준다)
   const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
@@ -88,6 +94,8 @@ export function BoardEditor({
   const going = roster.filter((p) => p.rsvp === "yes").length;
   const noGo = board.spots.filter((s) => s.player_id && byId.get(s.player_id)?.rsvp === "no");
   const selSpot = sel != null ? board.spots[sel] : null;
+  const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
+  const selMoves = selSpot ? ofSit(selSpot.moves) : [];
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
   const touch = () => {
@@ -217,9 +225,10 @@ export function BoardEditor({
     setZone(cell);
     if (arrowMode && sel != null) {
       // 누를 때마다 그 칸 가운데로 한 칸씩 이어서. 마지막 칸이면 끝낸다
-      const cur = board.spots[sel].moves;
-      if (cur.length < MAX_MOVES) setSpot(sel, { moves: [...cur, cellCenter(cell)] });
-      if (cur.length + 1 >= MAX_MOVES) setArrowMode(false);
+      const all = board.spots[sel].moves;
+      const n = ofSit(all).length;
+      if (n < MAX_MOVES) setSpot(sel, { moves: [...all, { ...cellCenter(cell), sit }] });
+      if (n + 1 >= MAX_MOVES) setArrowMode(false);
       return;
     }
     setSel(null);
@@ -289,7 +298,7 @@ export function BoardEditor({
     const p = s.player_id ? byId.get(s.player_id) : undefined;
     return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
   };
-  const arrows = board.spots.flatMap((s) => moveSegments(s));
+  const arrows = board.spots.flatMap((s) => moveSegments(s, sit));
   const hasPlanned = roster.some((p) => p.planned);
 
   return (
@@ -410,6 +419,29 @@ export function BoardEditor({
         ))}
       </div>
 
+      {/* 상황 칩: 한 판에서 상황마다 움직임만 따로 */}
+      <div className="flex items-center gap-1.5">
+        {SITUATIONS.map((t) => {
+          const n = board.spots.reduce((a, sp) => a + sp.moves.filter((m) => situationOf(m) === t.key).length, 0);
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => {
+                setSit(t.key);
+                setArrowMode(false);
+              }}
+              aria-pressed={sit === t.key}
+              className={`min-h-10 flex-1 rounded-lg border px-2 text-sm ${sit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line bg-card"}`}
+            >
+              <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-black/20" style={{ background: t.color }} />
+              {t.label}
+              {n > 0 && <span className="ml-1 text-xs opacity-75 tabular-nums">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 코트 */}
       <div className="mx-auto max-w-sm">
         <div
@@ -484,11 +516,11 @@ export function BoardEditor({
               ))}
             </div>
           </div>
-          {selSpot.moves.length > 0 && (
+          {selMoves.length > 0 && (
             <p className="text-sm">
-              <span className="text-muted">움직임 </span>
+              <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label} </span>
               <span className="font-semibold tabular-nums">
-                {[cellAt(selSpot.x, selSpot.y).name, ...selSpot.moves.map(cellName)].join(" → ")}
+                {[cellAt(selSpot.x, selSpot.y).name, ...selMoves.map(cellName)].join(" → ")}
               </span>
             </p>
           )}
@@ -500,16 +532,18 @@ export function BoardEditor({
                 if (!arrowMode) pitchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
                 setArrowMode((v) => !v);
               }}
-              disabled={!arrowMode && selSpot.moves.length >= MAX_MOVES}
+              disabled={!arrowMode && selMoves.length >= MAX_MOVES}
               className={`min-h-10 rounded-lg border px-3 text-sm disabled:opacity-40 ${arrowMode ? "border-yellow-500 bg-yellow-400 font-semibold text-black" : "border-line"}`}
             >
-              {arrowMode ? "움직임 다 그렸어요" : `↗ 움직임 추가 (${selSpot.moves.length}/${MAX_MOVES})`}
+              {arrowMode
+                ? "움직임 다 그렸어요"
+                : `↗ ${SITUATIONS.find((t) => t.key === sit)!.label} 움직임 추가 (${selMoves.length}/${MAX_MOVES})`}
             </button>
-            {selSpot.moves.length > 0 && (
+            {selMoves.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
-                  setSpot(selSpot.slot, { moves: [] });
+                  setSpot(selSpot.slot, { moves: selSpot.moves.filter((m) => situationOf(m) !== sit) });
                   setArrowMode(false);
                 }}
                 className="min-h-10 rounded-lg border border-line px-3 text-sm text-muted"

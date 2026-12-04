@@ -8,8 +8,19 @@ import type { Position } from "@/lib/players";
 export type Formation = string;
 
 /** 움직임 한 칸 (코트 %). 자리에서 시작해 순서대로 이어진다 */
-export type Move = { x: number; y: number };
+/** 상황: 화살표마다 붙인다. 칩을 누르면 그 상황 화살표만 보인다 */
+export type Situation = "attack" | "defend" | "transition";
+export const SITUATIONS: { key: Situation; label: string; color: string }[] = [
+  { key: "attack", label: "공격", color: "#ffffff" },
+  { key: "defend", label: "수비", color: "#7dd3fc" },
+  { key: "transition", label: "전환", color: "#fdba74" },
+];
+export const situationOf = (m: { sit?: string | null }): Situation => (m.sit === "defend" || m.sit === "transition" ? m.sit : "attack");
+
+export type Move = { x: number; y: number; sit?: Situation };
+/** 상황마다 이어진 움직임 최대 개수 */
 export const MAX_MOVES = 4;
+export const MAX_MOVES_TOTAL = MAX_MOVES * SITUATIONS.length;
 
 export type Spot = {
   slot: number; // 0 = GK
@@ -196,17 +207,24 @@ export function emptyBoard(title = "기본", players = DEFAULT_PLAYERS): Board {
 export const clampPct = (v: number) => Math.round(Math.min(96, Math.max(4, v)));
 
 /** 그릴 화살표: 자리 → 1번 → 2번 … 이어서 */
-export function moveSegments(s: { x: number; y: number; moves?: Move[] | null; arrow_x?: number | null; arrow_y?: number | null }) {
-  const pts = s.moves?.length ? s.moves : s.arrow_x != null && s.arrow_y != null ? [{ x: s.arrow_x, y: s.arrow_y }] : [];
-  return pts.map((p, i) => ({ x: i ? pts[i - 1].x : s.x, y: i ? pts[i - 1].y : s.y, ax: p.x, ay: p.y }));
+export function moveSegments(
+  s: { x: number; y: number; moves?: Move[] | null; arrow_x?: number | null; arrow_y?: number | null },
+  only?: Situation,
+) {
+  const all: Move[] = s.moves?.length ? s.moves : s.arrow_x != null && s.arrow_y != null ? [{ x: s.arrow_x, y: s.arrow_y }] : [];
+  // 상황마다 자리에서 따로 시작하는 경로
+  return SITUATIONS.filter((t) => !only || t.key === only).flatMap((t) => {
+    const pts = all.filter((m) => situationOf(m) === t.key);
+    return pts.map((p, i) => ({ x: i ? pts[i - 1].x : s.x, y: i ? pts[i - 1].y : s.y, ax: p.x, ay: p.y, color: t.color }));
+  });
 }
 
 /** DB의 moves(jsonb) + 예전 arrow_x/arrow_y → 움직임 목록 */
 export function readMoves(moves: unknown, ax: number | null, ay: number | null): Move[] {
   const list = Array.isArray(moves)
-    ? moves.filter((m): m is Move => !!m && typeof m.x === "number" && typeof m.y === "number").slice(0, MAX_MOVES)
+    ? moves.filter((m): m is Move => !!m && typeof m.x === "number" && typeof m.y === "number").slice(0, MAX_MOVES_TOTAL)
     : [];
-  if (list.length) return list.map((m) => ({ x: m.x, y: m.y }));
+  if (list.length) return list.map((m) => ({ x: m.x, y: m.y, sit: situationOf(m) }));
   return ax != null && ay != null ? [{ x: ax, y: ay }] : [];
 }
 
