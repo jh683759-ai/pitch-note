@@ -209,3 +209,57 @@ export function readMoves(moves: unknown, ax: number | null, ay: number | null):
   if (list.length) return list.map((m) => ({ x: m.x, y: m.y }));
   return ax != null && ay != null ? [{ x: ax, y: ay }] : [];
 }
+
+// ----- 공간 (칸) -----
+// 체스판처럼 코트를 칸으로 나눈다. 화살표는 칸 가운데로 붙어서 "B3에서 C5로"처럼 말할 수 있다.
+// 가로 4열: 코트 폭 20m를 5m씩 (A·D = 측면, B·C = 가운데 10m). 세로 6줄: 1/3 구역을 둘씩 (1 = 우리 골문 쪽, 6 = 상대 골문 앞).
+// 근거: FIFA Training Centre 풋살 자료 (1/3 구역으로 나눠 전진, 측면 5m·가운데 10m 레인, 미드블록) · The FA (높은·중간·깊은 수비).
+export const GRID_COLS = 4;
+export const GRID_ROWS = 6;
+const COL_NAMES = ["A", "B", "C", "D"];
+
+export type Cell = { col: number; row: number; name: string };
+
+/** 코트 % 좌표 → 칸 (row 1 = 우리 골문 쪽) */
+export function cellAt(x: number, y: number): Cell {
+  const col = Math.min(GRID_COLS - 1, Math.max(0, Math.floor((x / 100) * GRID_COLS)));
+  const row = Math.min(GRID_ROWS, Math.max(1, GRID_ROWS - Math.floor((y / 100) * GRID_ROWS)));
+  return { col, row, name: `${COL_NAMES[col]}${row}` };
+}
+
+export function cellCenter(c: Cell): Move {
+  return { x: Math.round(((c.col + 0.5) * 100) / GRID_COLS), y: Math.round(100 - ((c.row - 0.5) * 100) / GRID_ROWS) };
+}
+
+export const cellName = (m: Move) => cellAt(m.x, m.y).name;
+
+/** 칸이 어떤 공간인지: 구역(1/3) × 레인(측면/가운데). 지금 할 것 위주로 짧게 */
+export function zoneInfo(c: Cell): { title: string; attack: string; defend: string } {
+  const third = c.row <= 2 ? "수비 1/3" : c.row <= 4 ? "가운데 1/3" : "공격 1/3";
+  const wide = c.col === 0 || c.col === GRID_COLS - 1;
+  const lane = wide ? "측면" : "가운데";
+  const t = `${third} · ${lane}`;
+  if (c.row <= 2)
+    return wide
+      ? {
+          title: t,
+          attack: "빌드업 출구. 넓게 서서 GK·픽소의 짧은 패스를 받는다.",
+          defend: "여기서 뺏기면 바로 위기. 무리한 드리블 말고 안전하게.",
+        }
+      : { title: t, attack: "GK가 짧게 시작하고 픽소가 뒤를 받친다.", defend: "골문 앞. 피보를 놓치지 말고 슈팅 각을 막는다." };
+  if (c.row <= 4)
+    return wide
+      ? { title: t, attack: "2:2가 자주 생기는 곳. 오버래핑, 안으로 파고들기.", defend: "미드블록: 측면에서 공 가진 선수에게 바로 붙는다." }
+      : {
+          title: t,
+          attack: "숫자 우위(4:3)를 만드는 곳. 페인트와 빈 곳 움직임으로 패스길을 연다.",
+          defend: "둘이 가운데를 닫는다. 상대가 우리 진영에 오기 전엔 물러서지 않는다.",
+        };
+  return wide
+    ? {
+        title: t,
+        attack: "피보에게 넣고 따라 들어간다. 반대편은 먼 골대 쪽으로 침투.",
+        defend: "공 쪽 측면 압박, 반대편 알라가 안쪽을 덮는다.",
+      }
+    : { title: t, attack: "피보 자리. 등지고 받아 버티기·돌아서기·내주기.", defend: "뺏기면 역습 위험. 가까운 2명이 바로 압박." };
+}

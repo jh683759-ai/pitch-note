@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { POSITIONS, positionLabel, type Position } from "@/lib/players";
 import {
   BOARD_TITLES,
-  clampPct,
   COMMON_ROLES,
   defaultFormation,
   emptyBoard,
@@ -13,11 +12,16 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   presetSpots,
+  cellAt,
+  cellCenter,
+  cellName,
   MAX_MOVES,
   moveSegments,
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
+  zoneInfo,
+  type Cell,
   type Board,
   type DrawSpot,
   type Formation,
@@ -66,6 +70,8 @@ export function BoardEditor({
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
   const [arrowMode, setArrowMode] = useState(false);
+  // 누른 칸 (공간 설명을 보여 준다)
+  const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   // 되돌리기: 판을 바꾸기 직전 상태를 쌓아 둔다 (글자 입력은 빼고)
   const [history, setHistory] = useState<{ boards: Board[]; active: number }[]>([]);
@@ -174,6 +180,8 @@ export function BoardEditor({
     if (d.kind === "token") {
       setArrowMode(false);
       setSel((cur) => (cur === d.slot ? null : d.slot));
+      const t = board.spots[d.slot];
+      if (t) setZone(cellAt(t.x, t.y));
       return;
     }
     const p = byId.get(d.id);
@@ -204,11 +212,13 @@ export function BoardEditor({
 
   const onPitchClick = (e: React.MouseEvent) => {
     if (e.target !== e.currentTarget) return;
+    const p = pct(e.clientX, e.clientY);
+    const cell = cellAt(p.x, p.y);
+    setZone(cell);
     if (arrowMode && sel != null) {
-      // 누를 때마다 이어서 한 칸씩. 마지막 칸이면 끝낸다
-      const p = pct(e.clientX, e.clientY);
+      // 누를 때마다 그 칸 가운데로 한 칸씩 이어서. 마지막 칸이면 끝낸다
       const cur = board.spots[sel].moves;
-      if (cur.length < MAX_MOVES) setSpot(sel, { moves: [...cur, { x: clampPct(p.x), y: clampPct(p.y) }] });
+      if (cur.length < MAX_MOVES) setSpot(sel, { moves: [...cur, cellCenter(cell)] });
       if (cur.length + 1 >= MAX_MOVES) setArrowMode(false);
       return;
     }
@@ -407,7 +417,7 @@ export function BoardEditor({
           onClick={onPitchClick}
           className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
         >
-          <PitchLines arrows={arrows} />
+          <PitchLines arrows={arrows} grid labels highlight={zone} />
           <span className="pointer-events-none absolute top-1 left-2 text-[10px] font-semibold text-white/70">↑ 공격</span>
           {board.spots.map((s) => (
             <button
@@ -425,7 +435,8 @@ export function BoardEditor({
             </button>
           ))}
         </div>
-        {arrowMode && <p className="mt-1 text-center text-xs font-semibold text-pitch">코트를 누를 때마다 움직임이 이어져요 (최대 4번)</p>}
+        {arrowMode && <p className="mt-1 text-center text-xs font-semibold text-pitch">갈 칸을 누를 때마다 움직임이 이어져요 (최대 4번)</p>}
+        {zone && <ZoneCard cell={zone} />}
       </div>
 
       {/* 고른 자리: 선수·역할·움직임 */}
@@ -473,6 +484,14 @@ export function BoardEditor({
               ))}
             </div>
           </div>
+          {selSpot.moves.length > 0 && (
+            <p className="text-sm">
+              <span className="text-muted">움직임 </span>
+              <span className="font-semibold tabular-nums">
+                {[cellAt(selSpot.x, selSpot.y).name, ...selSpot.moves.map(cellName)].join(" → ")}
+              </span>
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -637,4 +656,25 @@ function SmallChip({ on, onClick, children }: { on: boolean; onClick: () => void
 
 function Dot({ c }: { c: string }) {
   return <span className={`mr-1 inline-block h-2 w-2 rounded-full align-middle ${c}`} />;
+}
+
+/** 누른 칸이 어떤 공간인지: 구역·레인 + 공격·수비에서 할 것 한 줄씩 */
+function ZoneCard({ cell }: { cell: Cell }) {
+  const z = zoneInfo(cell);
+  return (
+    <div className="mt-2 rounded-xl border border-line p-3 text-sm">
+      <p>
+        <span className="mr-1.5 font-bold tabular-nums text-pitch">{cell.name}</span>
+        <span className="font-semibold">{z.title}</span>
+      </p>
+      <p className="mt-1">
+        <span className="mr-1 text-xs text-muted">공격</span>
+        {z.attack}
+      </p>
+      <p className="mt-0.5">
+        <span className="mr-1 text-xs text-muted">수비</span>
+        {z.defend}
+      </p>
+    </div>
+  );
 }

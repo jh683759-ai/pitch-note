@@ -1,11 +1,26 @@
 import { positionLabel } from "@/lib/players";
-import { moveSegments, type DrawSpot } from "@/lib/tactics";
+import { GRID_COLS, GRID_ROWS, moveSegments, type DrawSpot } from "@/lib/tactics";
 
 /**
  * 풋살 코트 (세로, 위로 공격). 좌표는 %, 코트 비율은 2:3으로 줄여 휴대폰 한 화면에 들어오게.
  * 서버·클라이언트 어디서든 쓰는 그림 전용. 끌어서 놓기는 작전판 편집 화면이 이 위에 얹는다.
  */
-export function PitchLines({ arrows = [] }: { arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean }[] }) {
+export function PitchLines({
+  arrows = [],
+  grid = false,
+  labels = false,
+  highlight,
+}: {
+  arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean }[];
+  /** 칸 나누기 (4열 × 6줄) */
+  grid?: boolean;
+  /** 칸 이름 (A1…D6) */
+  labels?: boolean;
+  /** 강조할 칸 */
+  highlight?: { col: number; row: number } | null;
+}) {
+  const cw = 100 / GRID_COLS;
+  const rh = 150 / GRID_ROWS;
   // viewBox 100 x 150 = 화면 비율 2:3 그대로라서 화살표가 찌그러지지 않는다
   return (
     <svg viewBox="0 0 100 150" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
@@ -28,6 +43,30 @@ export function PitchLines({ arrows = [] }: { arrows?: { x: number; y: number; a
         <rect x="42" y="0.5" width="16" height="1.5" />
         <rect x="42" y="148" width="16" height="1.5" />
       </g>
+      {grid && (
+        <g stroke="#fff" strokeOpacity="0.22" strokeWidth="0.4" strokeDasharray="1.2 1.2">
+          {Array.from({ length: GRID_COLS - 1 }, (_, i) => (
+            <line key={`c${i}`} x1={cw * (i + 1)} y1="2" x2={cw * (i + 1)} y2="148" />
+          ))}
+          {Array.from({ length: GRID_ROWS - 1 }, (_, i) => (
+            <line key={`r${i}`} x1="2" y1={rh * (i + 1)} x2="98" y2={rh * (i + 1)} />
+          ))}
+        </g>
+      )}
+      {highlight && (
+        <rect x={highlight.col * cw} y={(GRID_ROWS - highlight.row) * rh} width={cw} height={rh} fill="#facc15" fillOpacity="0.22" />
+      )}
+      {labels &&
+        Array.from({ length: GRID_COLS * GRID_ROWS }, (_, i) => {
+          const col = i % GRID_COLS;
+          const row = GRID_ROWS - Math.floor(i / GRID_COLS);
+          return (
+            <text key={i} x={col * cw + 1.6} y={(GRID_ROWS - row) * rh + 4.2} fontSize="3" fill="#fff" fillOpacity="0.45">
+              {"ABCD"[col]}
+              {row}
+            </text>
+          );
+        })}
       <g fill="#fff" fillOpacity="0.55">
         <circle cx="50" cy="75" r="0.9" />
         <circle cx="50" cy="31" r="0.7" />
@@ -86,7 +125,7 @@ export function TacticPitch({ spots, small = false, className = "" }: { spots: D
   return (
     <div className={className}>
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-[#1f7a4d]">
-        <PitchLines arrows={arrows} />
+        <PitchLines arrows={arrows} grid />
         {spots.map((s) => (
           <span
             key={s.slot}
