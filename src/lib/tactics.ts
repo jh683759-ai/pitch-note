@@ -573,6 +573,10 @@ export type CoachStyle = {
   concept: Record<Situation, string>;
   /** 상황마다 추천 카드 종류 (앞에 있을수록 먼저) */
   recipe: Record<Situation, CardKind[]>;
+  /** 추천 간격 (공격·수비) */
+  spacing: { attack: Spacing; defend: Spacing };
+  /** 전환에서 어떻게 하나 (감독별 3줄) */
+  guide: { transition: string[]; counter: string[] };
 };
 
 /** 카드 종류. 인원마다 같은 종류가 있어서 감독 추천을 인원과 상관없이 고를 수 있다 */
@@ -595,6 +599,15 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "뺏으면 바로 앞으로 길게",
     },
     recipe: { attack: ["direct", "wide"], defend: ["block"], transition: ["recover"], counter: ["counter"] },
+    spacing: { attack: "normal", defend: "narrow" },
+    guide: {
+      transition: [
+        "가장 가까운 한 명만 늦추고 나머지는 전력으로 복귀",
+        "가운데부터 두 줄을 다시 세운다",
+        "파울로 끊어야 하면 상대 진영에서",
+      ],
+      counter: ["뺏으면 첫 패스는 앞으로 길게", "공격수 둘이 바로 뒷공간으로", "나머지는 무리하게 올라가지 않는다"],
+    },
   },
   {
     id: "alonso",
@@ -612,6 +625,11 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "뺏으면 빠르고 넓게 달린다",
     },
     recipe: { attack: ["build", "wide"], defend: ["press"], transition: ["5s"], counter: ["counter"] },
+    spacing: { attack: "wide", defend: "normal" },
+    guide: {
+      transition: ["가까운 2명이 5초 안에 공 가진 선수를 덮친다", "나머지는 패스길을 막을 자리로 좁힌다", "5초가 지나면 물러서 자리 잡기"],
+      counter: ["뺏으면 측면이 먼저 넓게 달린다", "가운데로 한 번, 측면으로 한 번", "빠르게 안 되면 다시 짧게 돌리기"],
+    },
   },
   {
     id: "pep",
@@ -629,6 +647,15 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "뺏으면 서두르지 말고 먼저 공을 지킨다",
     },
     recipe: { attack: ["build"], defend: ["press"], transition: ["5s"], counter: ["keep"] },
+    spacing: { attack: "wide", defend: "normal" },
+    guide: {
+      transition: [
+        "뺏긴 자리 가까이 있던 선수들이 바로 되찾는다",
+        "공 근처에 늘 2~3명이 가까이 서 있게",
+        "못 뺏으면 파울로라도 역습을 끊는다",
+      ],
+      counter: ["서두르지 말고 옆 사람에게 먼저", "넓게 벌려 다시 공을 돌릴 자리 잡기", "빈 사람이 생기면 그때 앞으로"],
+    },
   },
   {
     id: "klopp",
@@ -646,6 +673,11 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "되찾으면 3번 패스 안에 슛",
     },
     recipe: { attack: ["direct"], defend: ["press"], transition: ["5s"], counter: ["counter"] },
+    spacing: { attack: "normal", defend: "normal" },
+    guide: {
+      transition: ["물러서지 않고 그 자리에서 바로 압박", "공 쪽으로 다 같이 몰아 가둔다", "되찾으면 바로 골문으로"],
+      counter: ["되찾으면 세 번 안에 슛", "가장 빠른 길로 곧게", "앞에 둘 이상이 같이 뛴다"],
+    },
   },
   {
     id: "mourinho",
@@ -663,6 +695,11 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "뺏는 순간이 가장 좋은 공격 기회",
     },
     recipe: { attack: ["direct"], defend: ["block"], transition: ["recover"], counter: ["counter"] },
+    spacing: { attack: "normal", defend: "narrow" },
+    guide: {
+      transition: ["뺏기면 먼저 자리부터: 가운데·골문 앞", "공 가진 선수는 한 명만 늦추기", "상대 에이스는 정해 둔 사람이 붙는다"],
+      counter: ["뺏는 순간 상대가 가장 약하다. 바로 앞으로", "미리 정해 둔 한 명에게 길게", "두세 명만 공격하고 나머지는 지킨다"],
+    },
   },
   {
     id: "ferguson",
@@ -681,6 +718,11 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "뺏으면 측면이 빠르게 치고 나간다",
     },
     recipe: { attack: ["wide"], defend: ["block"], transition: ["recover"], counter: ["counter"] },
+    spacing: { attack: "wide", defend: "normal" },
+    guide: {
+      transition: ["빠르게 돌아와 측면을 먼저 막는다", "가운데는 둘이 버틴다", "다시 뺏으면 바로 측면으로"],
+      counter: ["뺏으면 측면 선수가 곧장 치고 나간다", "반대편은 골문 앞으로 같이 뛴다", "끝까지 크로스와 슛"],
+    },
   },
   {
     id: "ancelotti",
@@ -698,6 +740,11 @@ export const COACH_STYLES: CoachStyle[] = [
       counter: "빠르게 갈 수 있으면 가고, 아니면 지킨다",
     },
     recipe: { attack: ["build", "wide"], defend: ["block"], transition: ["recover"], counter: ["counter", "keep"] },
+    spacing: { attack: "normal", defend: "narrow" },
+    guide: {
+      transition: ["급하게 쫓지 말고 자리부터", "가장 가까운 한 명만 압박", "버티면 기회는 다시 온다"],
+      counter: ["갈 수 있으면 빠르게, 아니면 지킨다", "잘하는 선수에게 먼저 공을 준다", "무리한 패스보다 공 지키기"],
+    },
   },
 ];
 
@@ -1486,4 +1533,22 @@ export function applyTacticCard(b: Board, card: TacticCard): Board {
       return { ...s, moves: [...keep, ...path] };
     }),
   };
+}
+
+/**
+ * 감독 스타일대로 판을 한 번에 채운다 (정현님 12/4): 상황마다 추천 카드(포메이션·움직임·공·상대) + 공격·수비 간격.
+ * 선수 배치와 역할은 그대로. 되돌리기로 취소할 수 있다.
+ */
+export function applyCoachStyle(b: Board, styleId: string): Board {
+  const st = coachStyle(styleId);
+  if (!st) return { ...b, extras: { ...b.extras, style: null } };
+  let next: Board = { ...b, extras: { ...b.extras, style: st.id, spacing: { attack: st.spacing.attack, defend: st.spacing.defend } } };
+  for (const t of SITUATIONS) {
+    const pick = cardsFor(b.players, t.key, st.id).picks[0];
+    if (pick) next = applyTacticCard({ ...next, extras: { ...next.extras, opp: { ...next.extras.opp, [t.key]: [] } } }, pick);
+  }
+  // 간격 '보통'은 저장하지 않는다
+  const spacing = { ...next.extras.spacing };
+  for (const k of ["attack", "defend"] as const) if (spacing[k] === "normal") delete spacing[k];
+  return { ...next, extras: { ...next.extras, spacing } };
 }

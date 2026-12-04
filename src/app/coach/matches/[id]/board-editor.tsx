@@ -19,6 +19,7 @@ import {
   situationOf,
   SITUATIONS,
   cardsFor,
+  applyCoachStyle,
   oppShift,
   autoOpp,
   playBall,
@@ -131,12 +132,20 @@ export function BoardEditor({
   const style = coachStyle(board.extras.style);
   const { picks, others } = cardsFor(board.players, sit, board.extras.style);
   const [showOthers, setShowOthers] = useState(false);
-  /** 팀 스타일은 이 경기 모든 판에 같이 */
+  /** 팀 스타일은 이 경기 모든 판에 같이. 고르면 지금 판을 그 감독 추천(포메이션·간격·상황별 전술)으로 채운다 */
   const setStyle = (id: string | null) => {
     remember();
-    setBoards((bs) => bs.map((b) => ({ ...b, extras: { ...b.extras, style: id } })));
+    setBoards((bs) => bs.map((b, i) => (id && i === active ? applyCoachStyle(b, id) : { ...b, extras: { ...b.extras, style: id } })));
     setCard(null);
+    setSel(null);
+    setArrowMode(false);
+    setShowStyle(false);
     touch();
+  };
+  const refill = () => {
+    if (!board.extras.style) return;
+    update((b) => applyCoachStyle(b, b.extras.style!));
+    setCard(null);
   };
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
@@ -493,6 +502,14 @@ export function BoardEditor({
               <span className="mr-1 text-xs font-semibold text-pitch">따라 하기</span>
               {style.amateur}
             </p>
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <p className="text-xs text-muted">
+                이 판의 포메이션·간격·상황별 전술을 {style.coach}형 추천으로 채웠어요. 마음에 안 들면 되돌리기.
+              </p>
+              <button type="button" onClick={refill} className="min-h-10 shrink-0 px-1 text-xs text-pitch underline">
+                이 판 다시 채우기
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -565,7 +582,7 @@ export function BoardEditor({
         <div className="rounded-xl bg-pitch-soft p-3 text-sm">
           <p className="font-semibold text-pitch">{TRANSITION_GUIDE[sit as "transition" | "counter"].title}</p>
           <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-            {TRANSITION_GUIDE[sit as "transition" | "counter"].points.map((t) => (
+            {(style ? style.guide[sit as "transition" | "counter"] : TRANSITION_GUIDE[sit as "transition" | "counter"].points).map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ol>
