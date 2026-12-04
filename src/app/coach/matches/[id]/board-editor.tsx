@@ -558,21 +558,28 @@ export function BoardEditor({
           <span className="text-xs text-muted"> · 아래 상황을 바꾸면 따로 정해요</span>
         </span>
       </div>
-      {/* 간격: 좁게·보통·넓게 + 특징 한 줄 */}
-      <div>
-        <div className="flex items-center gap-1.5">
-          <span className="mr-0.5 text-xs text-muted">간격</span>
-          {SPACINGS.map((t) => (
-            <SmallChip key={t.key} on={spacing.key === t.key} onClick={() => setSpacing(t.key)}>
-              {t.label}
-            </SmallChip>
-          ))}
-        </div>
-        <p className="mt-1 text-xs">
-          <span className="text-pitch">좋은 점</span> {SPACING_TEXT[sit][spacing.key].good} · <span className="text-danger">약한 점</span>{" "}
-          {SPACING_TEXT[sit][spacing.key].risk}
+      {/* 간격: 좁게·보통·넓게 + 특징 한 줄. 전환은 몇 초짜리 순간이라 따로 고르지 않는다 (공격·수비 간격이 그대로 이어진다) */}
+      {sit === "transition" ? (
+        <p className="text-xs text-muted">
+          전환은 몇 초짜리 순간이라 간격을 따로 정하지 않아요. 뺏긴 순간엔 공격할 때 간격이, 뺏은 순간엔 수비할 때 간격이 그대로 이어져요.
+          그래서 공격을 좁게 서면 뺏겨도 바로 되찾기 쉬워요.
         </p>
-      </div>
+      ) : (
+        <div>
+          <div className="flex items-center gap-1.5">
+            <span className="mr-0.5 text-xs text-muted">간격</span>
+            {SPACINGS.map((t) => (
+              <SmallChip key={t.key} on={spacing.key === t.key} onClick={() => setSpacing(t.key)}>
+                {t.label}
+              </SmallChip>
+            ))}
+          </div>
+          <p className="mt-1 text-xs">
+            <span className="text-pitch">좋은 점</span> {SPACING_TEXT[sit][spacing.key].good} · <span className="text-danger">약한 점</span>{" "}
+            {SPACING_TEXT[sit][spacing.key].risk}
+          </p>
+        </div>
+      )}
       <div className="grid grid-cols-4 gap-1.5">
         {formationsFor(board.players).map((f) => (
           <button

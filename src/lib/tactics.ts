@@ -371,6 +371,7 @@ export function readExtras(v: unknown): Extras {
   for (const t of SITUATIONS) {
     const v = f[t.key];
     if (t.key !== "attack" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
+    if (t.key === "transition") continue; // 전환은 간격을 따로 두지 않는다
     const v2 = sp[t.key] ?? (n[t.key] === true ? "narrow" : null);
     if (v2 === "narrow" || v2 === "wide") spacing[t.key] = v2;
   }
