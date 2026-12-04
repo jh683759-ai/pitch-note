@@ -45,15 +45,17 @@ import {
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
-  offBallOptions,
-  dribbleOptions,
-  canShoot,
+  buildOptions,
+  applyBuildOption,
+  isCoachMove,
+  MOVE_WHY,
+  COACH_WHY,
+  MAX_BALL,
+  type BuildOption,
   builtSteps,
   endPos,
   ballHolder,
   startBuild,
-  addBuildStep,
-  changeOffBall,
   POSITION_GUIDE,
   POSITION_LABELS,
   zoneInfo,
@@ -113,7 +115,9 @@ export function BoardEditor({
   const [showAll, setShowAll] = useState(false);
   // 선택해서 만들기 (공 가진 선수가 패스·드리블·슛을 고르면 한 단계씩 생긴다)
   const [build, setBuild] = useState(false);
-  const [showOff, setShowOff] = useState(false);
+  // 미리 보는 선택지
+  const [pick, setPick] = useState<string | null>(null);
+  const [moreOpts, setMoreOpts] = useState(false);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
   const [showStyle, setShowStyle] = useState(false);
@@ -440,15 +444,38 @@ export function BoardEditor({
   const storedBall = board.extras.ball[sit] ?? [];
   const shotDone = (storedBall.at(-1)?.y ?? 100) <= 4;
   const holderAt = holder != null ? endPos(view, board, sit, holder, built) : null;
-  // 이번 단계 다른 선수가 갈 곳 (추천 오프더볼 첫 번째) → 패스 받을 곳 미리 보기
-  const runTo = (slot: number) => {
-    const p = endPos(view, board, sit, slot, built);
-    return slot === holder ? p : offBallOptions(board.spots[slot].position, p, holderAt ?? undefined)[0].to;
+  const atLimit = built >= MAX_MOVES || storedBall.length > MAX_BALL - 2;
+  // 공 가진 선수 기준 선택지 = 실제 2~3인 움직임. 감독다운 것이 앞에
+  const allOptions =
+    building && holder != null && !shotDone
+      ? buildOptions(board, sit, view, board.extras.style).filter((o) => !atLimit || o.key === "shot")
+      : [];
+  // 아마추어에겐 많으면 헷갈린다: 슛 + 감독다운 것 위주 4개만 먼저, 나머지는 '다른 선택지'
+  const MAIN = 4 + (allOptions[0]?.key === "shot" ? 1 : 0);
+  const options = moreOpts ? allOptions : allOptions.slice(0, MAIN);
+  const preview = options.find((o) => o.key === pick) ?? null;
+  const choose = (o: BuildOption) => {
+    update((b) => applyBuildOption(b, sit, view, o));
+    setPick(null);
+    setMoreOpts(false);
   };
-  const choose = (c: Parameters<typeof addBuildStep>[3]) => {
-    update((b) => addBuildStep(b, sit, view, c));
-    setShowOff(false);
-  };
+  // 판 위 선택지 화살표 (번호를 눌러 미리 보기 → '이걸로')
+  const ghostPasses = holderAt
+    ? options.map((o) => ({ x: holderAt.x, y: holderAt.y, ax: o.ball.x, ay: o.ball.y, faded: preview ? preview.key !== o.key : true }))
+    : [];
+  const ghostRuns = preview
+    ? Object.entries(preview.moves).map(([slot, m]) => {
+        const from = endPos(view, board, sit, Number(slot), built);
+        return { x: from.x, y: from.y, ax: m.x, ay: m.y };
+      })
+    : [];
+  // 같은 칸에 가는 선택지는 번호를 옆으로 나란히 (겹치지 않게)
+  const markers = options.map((o, i) => {
+    const group = options.filter((x) => cellName(x.ball) === cellName(o.ball));
+    const k = group.indexOf(o);
+    const x = o.ball.x + (k - (group.length - 1) / 2) * 8;
+    return { o, no: i + 1, x: Math.min(95, Math.max(5, x)), y: Math.min(95, Math.max(5, o.ball.y - 5)) };
+  });
   const buildPanel = (
     <section className="space-y-3 rounded-xl border-2 border-pitch p-3">
       {holder == null || shotDone ? (
@@ -471,82 +498,74 @@ export function BoardEditor({
             <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-white align-middle ring-2 ring-black/40" />
             <b>{nameOf(holder)}</b> 공 · {cellName(holderAt!)} <span className="text-xs text-muted">({built}단계까지 만듦)</span>
           </p>
-          {built >= MAX_MOVES ? (
-            <p className="text-xs text-muted">단계는 {MAX_MOVES}개까지예요. 슛하거나 여기서 끝내요.</p>
-          ) : (
-            <>
-              <div>
-                <p className="text-xs font-semibold text-pitch">패스</p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {view
-                    .filter((s) => s.slot !== holder)
-                    .map((s) => {
-                      const to = runTo(s.slot);
-                      return (
-                        <SmallChip key={s.slot} on={false} onClick={() => choose({ kind: "pass", slot: s.slot, to })}>
-                          → {nameOf(s.slot)} {cellName(to)}
-                        </SmallChip>
-                      );
-                    })}
-                </div>
-              </div>
-              <div>
-                <p className="text-xs font-semibold text-pitch">드리블</p>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {dribbleOptions(holderAt!).map((d) => (
-                    <SmallChip key={d.label} on={false} onClick={() => choose({ kind: "dribble", label: d.label, to: d.to })}>
-                      {d.label} {cellName(d.to)}
-                    </SmallChip>
-                  ))}
-                </div>
-              </div>
-            </>
+          {style && (
+            <p className="rounded-lg bg-pitch-soft/60 px-3 py-2 text-xs">
+              <b className="text-pitch">{style.coach}형 컨셉</b> {COACH_WHY[style.id]}
+            </p>
           )}
-          {canShoot(holderAt!) && (
-            <button
-              type="button"
-              onClick={() => choose({ kind: "shot" })}
-              className="min-h-10 rounded-lg bg-pitch px-4 text-sm font-semibold text-white dark:text-black"
-            >
-              슛!
+          <p className="text-xs text-muted">
+            판 위 번호를 누르거나 아래에서 골라 보세요. 먼저 미리 보여 주고, &apos;이걸로&apos;를 누르면 한 단계가 생겨요.
+          </p>
+          <ol className="space-y-1.5">
+            {options.map((o, i) => {
+              const on = preview?.key === o.key;
+              const mine = isCoachMove(board.extras.style, o.key);
+              return (
+                <li key={o.key}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setPick(on ? null : o.key)}
+                    className={`flex min-h-10 w-full items-center gap-2 rounded-lg border px-2.5 text-left text-sm ${on ? "border-pitch bg-pitch-soft" : "border-line"}`}
+                  >
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-yellow-400 text-xs font-bold text-black">
+                      {i + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 font-semibold">
+                      {o.name}
+                      {o.receiver != null && o.receiver !== holder && (
+                        <span className="ml-1 font-normal text-muted">→ {nameOf(o.receiver)}</span>
+                      )}
+                    </span>
+                    {mine && style && (
+                      <span className="shrink-0 rounded bg-pitch px-1.5 py-0.5 text-[10px] font-semibold text-white dark:text-black">
+                        {style.coach}형
+                      </span>
+                    )}
+                  </button>
+                  {on && (
+                    <div className="mt-1 space-y-1 rounded-lg bg-card px-3 py-2 text-xs">
+                      <p>
+                        <b className="text-pitch">어떻게</b> {o.how}
+                      </p>
+                      <p>
+                        <b className="text-pitch">왜</b> {MOVE_WHY[o.key]}
+                      </p>
+                      {mine && style && (
+                        <p>
+                          <b className="text-pitch">{style.coach}형인 이유</b> {COACH_WHY[style.id]}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => choose(o)}
+                        className="mt-1 min-h-10 w-full rounded-lg bg-pitch text-sm font-semibold text-white dark:text-black"
+                      >
+                        이걸로
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {allOptions.length > MAIN && (
+            <button type="button" onClick={() => setMoreOpts((v) => !v)} className="min-h-10 text-xs text-muted underline">
+              {moreOpts ? "다른 선택지 접기" : `다른 선택지 ${allOptions.length - MAIN}`}
             </button>
           )}
-          <p className="text-xs text-muted">다른 선수는 포지션마다 추천 움직임으로 같이 움직여요. 잘못 골랐으면 되돌리기.</p>
+          {atLimit && <p className="text-xs text-muted">단계는 {MAX_MOVES}개까지예요. 슛하거나 여기서 끝내요.</p>}
         </>
-      )}
-      {built > 0 && !shotDone && (
-        <div>
-          <button type="button" onClick={() => setShowOff((v) => !v)} className="min-h-10 text-xs text-muted underline">
-            {showOff ? "다른 선수 움직임 접기" : `${built}단계 다른 선수 움직임 바꾸기`}
-          </button>
-          {showOff && (
-            <ul className="mt-1 space-y-2">
-              {view
-                .filter((s) => s.slot !== 0)
-                .map((s) => {
-                  const from = endPos(view, board, sit, s.slot, built - 1);
-                  const now = endPos(view, board, sit, s.slot, built);
-                  const prevBall = storedBall[built - 1];
-                  return (
-                    <li key={s.slot}>
-                      <p className="text-xs font-semibold">{nameOf(s.slot)}</p>
-                      <div className="mt-1 flex flex-wrap gap-1.5">
-                        {offBallOptions(s.position, from, prevBall).map((o) => (
-                          <SmallChip
-                            key={o.key}
-                            on={cellName(o.to) === cellName(now)}
-                            onClick={() => update((b) => changeOffBall(b, sit, view, s.slot, o.to))}
-                          >
-                            {o.label} {cellName(o.to)}
-                          </SmallChip>
-                        ))}
-                      </div>
-                    </li>
-                  );
-                })}
-            </ul>
-          )}
-        </div>
       )}
     </section>
   );
@@ -849,7 +868,7 @@ export function BoardEditor({
           onClick={onPitchClick}
           className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
         >
-          <PitchLines arrows={arrows} passes={passes} grid labels highlight={zone} />
+          <PitchLines arrows={[...arrows, ...ghostRuns]} passes={[...passes, ...ghostPasses]} grid labels highlight={zone} />
           {oppNow.map((o, i) => (
             <span
               key={`o${i}`}
@@ -877,6 +896,19 @@ export function BoardEditor({
             </button>
           ))}
           {ballAt && <BallMark at={ballAt} className="transition-[left,top] duration-700 ease-in-out" />}
+          {/* 선택지 번호: 눌러서 미리 보기 */}
+          {markers.map((m) => (
+            <button
+              key={m.o.key}
+              type="button"
+              aria-label={`선택지 ${m.no} ${m.o.name}`}
+              onClick={() => setPick(pick === m.o.key ? null : m.o.key)}
+              className={`absolute z-10 grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 text-xs font-bold shadow ${pick === m.o.key ? "border-white bg-yellow-300 text-black" : "border-black/30 bg-yellow-400/90 text-black"}`}
+              style={{ left: `${m.x}%`, top: `${m.y}%` }}
+            >
+              {m.no}
+            </button>
+          ))}
         </div>
         {/* 단계별 보기: ◀ ▶로 한 단계씩 */}
         <div className="mt-2 flex items-center gap-1.5">

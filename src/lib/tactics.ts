@@ -1831,3 +1831,369 @@ export function changeOffBall(b: Board, sit: Situation, view: { slot: number; x:
     }),
   };
 }
+
+// ----- 선택지 = 실제 풋살 2~3인 움직임 (정현님 12/4: 감독 개성이 보이게, 더 자연스럽게) -----
+// 근거: The FA 풋살 2인 움직임(대각 패스+직선 침투, 직선 패스+대각 침투, 벽패스, 오버랩, 패스하고 따라가기)·3인 움직임(3번째 선수 침투),
+// FIFA Training Centre (평행·대각 패스와 삼각형, 같은 공간에 두 명이 들어가지 않기, 피보로 넣고 내주기).
+
+export type MoveKey =
+  | "short"
+  | "diag"
+  | "straight"
+  | "wall"
+  | "follow"
+  | "overlap"
+  | "pivot3"
+  | "long"
+  | "switch"
+  | "reset"
+  | "carry"
+  | "cut"
+  | "farpost"
+  | "shot";
+
+export type BuildOption = {
+  key: MoveKey;
+  name: string;
+  /** 어떻게: 한 줄 */
+  how: string;
+  /** 공이 가는 곳 (슛이면 골문) */
+  ball: Move;
+  /** 이번 단계에 움직이는 선수 → 도착 칸 (안 적힌 선수는 제자리, 픽소는 공을 받쳐 준다) */
+  moves: Record<number, Move>;
+  receiver: number | null;
+};
+
+/**
+ * 감독마다 즐겨 쓰는 움직임 (앞일수록 그 감독다운 것). 조사한 팀 특징에서:
+ * 시메오네 = 적게 주고 빨리 (피보에게 길게, 측면 크로스, 직선 침투) · 알론소 = 윙백 오버랩·3번째 선수 · 펩 = 짧게 주고 따라가 삼각형, 막히면 뒤로·반대로 ·
+ * 클롭 = 빠른 수직 (직선 패스+대각 침투, 피보에 넣고 3번째) · 무리뉴 = 안전하게, 기회면 운반·반대 전환 역습 · 퍼거슨 = 측면 돌파와 먼 포스트 · 안첼로티 = 개인 기술(1:1)과 벽패스
+ */
+export const COACH_MOVES: Record<string, MoveKey[]> = {
+  simeone: ["long", "farpost", "diag", "carry"],
+  alonso: ["overlap", "pivot3", "diag", "switch"],
+  pep: ["short", "wall", "follow", "reset", "switch"],
+  klopp: ["straight", "pivot3", "diag", "carry"],
+  mourinho: ["short", "reset", "carry", "switch", "long"],
+  ferguson: ["overlap", "farpost", "cut", "switch"],
+  ancelotti: ["cut", "wall", "diag", "carry"],
+};
+
+/** 이 감독다운 움직임인가 */
+export const isCoachMove = (styleId: string | null | undefined, k: MoveKey) => !!styleId && (COACH_MOVES[styleId] ?? []).includes(k);
+
+const cellOf = (m: Move) => cellAt(m.x, m.y);
+const at2 = (c: Cell | null) => (c ? cellCenter(c) : null);
+const cellAtCR = (col: number, row: number): Cell | null =>
+  col < 0 || col >= GRID_COLS || row < 1 || row > GRID_ROWS ? null : { col, row, name: `${"ABCD"[col]}${row}` };
+
+/** 공 가진 선수 기준 선택지. 감독 스타일이 있으면 그 감독다운 것을 앞으로 */
+export function buildOptions(
+  b: Board,
+  sit: Situation,
+  view: { slot: number; x: number; y: number }[],
+  styleId?: string | null,
+): BuildOption[] {
+  const holder = ballHolder(view, b, sit);
+  if (holder == null) return [];
+  const n = builtSteps(b, sit);
+  const pos = new Map(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)]));
+  const hp = pos.get(holder)!;
+  const H = cellOf(hp);
+  const hIsGK = holder === 0;
+  const field = b.spots.filter((s) => s.slot !== 0 && s.slot !== holder);
+  const c = (slot: number) => cellOf(pos.get(slot)!);
+  const dist = (a: Cell, z: Cell) => Math.abs(a.col - z.col) + Math.abs(a.row - z.row);
+  const used = new Set([...pos.values()].map((p) => cellOf(p).name));
+  const free = (cl: Cell | null) => !!cl && !used.has(cl.name);
+  const out: BuildOption[] = [];
+  const add = (o: Omit<BuildOption, "ball"> & { ball: Move | null }) => {
+    if (!o.ball) return;
+    if (out.some((x) => x.key === o.key)) return;
+    // 받는 사람이 이번 단계에 움직이면 공은 그 사람이 도착하는 곳으로 (공이 혼자 남지 않게)
+    const ball = o.receiver != null && o.moves[o.receiver] ? o.moves[o.receiver] : o.ball;
+    out.push({ ...o, ball } as BuildOption);
+  };
+  const ahead = field.filter((s) => c(s.slot).row >= H.row);
+  const byNear = (a: Spot, z: Spot) => dist(c(a.slot), H) - dist(c(z.slot), H);
+  const side = H.col < GRID_COLS / 2 ? 0 : GRID_COLS - 1;
+  const pivot = field.find((s) => s.position === "PIVO" && c(s.slot).row > H.row);
+
+  // GK·뒤에서 짧게: 가장 가까운 동료에게 굴려 준다
+  if (H.row <= 2) {
+    const t = [...field].sort(byNear)[0];
+    if (t)
+      add({
+        key: "short",
+        name: "짧게 굴려 주기",
+        how: "가까운 동료(보통 픽소)에게 짧게. 받는 사람은 앞을 보고 선다",
+        ball: pos.get(t.slot)!,
+        moves: {},
+        receiver: t.slot,
+      });
+  }
+  // 대각 패스 + 직선 침투: 다른 레인 동료가 앞으로 곧게 뛰고, 그 앞에 대각으로 넣는다
+  for (const t of [...ahead].filter((s) => c(s.slot).col !== H.col).sort(byNear)) {
+    const run = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS, c(t.slot).row + 2));
+    if (run && run.row > c(t.slot).row && free(run)) {
+      const to = cellCenter(run);
+      add({
+        key: "diag",
+        name: "대각 패스 + 직선 침투",
+        how: "동료가 라인 따라 곧게 뛰고, 그 앞으로 대각 패스",
+        ball: to,
+        moves: { [t.slot]: to },
+        receiver: t.slot,
+      });
+      break;
+    }
+  }
+  // 직선 패스 + 대각 침투: 동료가 내 레인 앞으로 대각으로 파고들고, 나는 곧게 찔러 준다
+  if (!hIsGK)
+    for (const t of field.filter((s) => c(s.slot).col !== H.col).sort(byNear)) {
+      const run = cellAtCR(H.col, Math.min(GRID_ROWS, Math.max(H.row + 2, c(t.slot).row + 1)));
+      if (run && free(run)) {
+        const to = cellCenter(run);
+        add({
+          key: "straight",
+          name: "직선 패스 + 대각 침투",
+          how: "동료가 내 앞 레인으로 대각으로 파고들고, 곧게 찔러 준다",
+          ball: to,
+          moves: { [t.slot]: to },
+          receiver: t.slot,
+        });
+        break;
+      }
+    }
+  // 벽패스 (2:1): 옆·앞 가까운 동료에게 주고 수비 뒤로 달려 돌려받는다
+  if (!hIsGK) {
+    const t = [...ahead].sort(byNear)[0];
+    const run = cellAtCR(H.col, Math.min(GRID_ROWS, H.row + 2));
+    if (t && run && run.row > H.row && free(run) && dist(c(t.slot), H) <= 2)
+      add({
+        key: "wall",
+        name: "벽패스 (주고 뛰기)",
+        how: "가까운 동료에게 주고 바로 수비 뒤로 뛴다. 다음 단계에 돌려받기",
+        ball: pos.get(t.slot)!,
+        moves: { [holder]: cellCenter(run) },
+        receiver: t.slot,
+      });
+  }
+  // 패스하고 따라가기: 주고 받은 사람 뒤 대각으로 가서 다시 받을 각도를 만든다 (삼각형)
+  if (!hIsGK) {
+    const t = [...ahead].sort(byNear)[0];
+    if (t) {
+      const tc = c(t.slot);
+      const sup = cellAtCR(tc.col + (H.col < tc.col ? -1 : H.col > tc.col ? 1 : inward(tc)), Math.max(1, tc.row - 1));
+      if (sup && free(sup) && sup.name !== H.name)
+        add({
+          key: "follow",
+          name: "패스하고 따라가기",
+          how: "주고 받은 동료 뒤 대각으로 따라가 다시 받을 삼각형을 만든다",
+          ball: pos.get(t.slot)!,
+          moves: { [holder]: cellCenter(sup) },
+          receiver: t.slot,
+        });
+    }
+  }
+  // 오버랩: 같은 쪽 측면 동료에게 주고 그 바깥으로 돌아 뛴다 (동료는 안쪽으로)
+  if (!hIsGK) {
+    const t = field.find((s) => c(s.slot).col === side && c(s.slot).row >= H.row);
+    if (t) {
+      const tc = c(t.slot);
+      const outRun = cellAtCR(side, Math.min(GRID_ROWS, tc.row + 1));
+      const tIn = cellAtCR(tc.col + inward(tc), tc.row);
+      if (outRun && tIn && free(outRun) && outRun.name !== tc.name)
+        add({
+          key: "overlap",
+          name: "오버랩",
+          how: "측면 동료에게 주고 그 바깥으로 돌아 뛴다. 동료는 안쪽으로 몰고 들어간다",
+          ball: pos.get(t.slot)!,
+          moves: { [holder]: cellCenter(outRun), [t.slot]: cellCenter(tIn) },
+          receiver: t.slot,
+        });
+    }
+  }
+  // 피보에게 넣고 3번째 침투: 피보가 등지고 받고, 아라가 피보 옆으로 파고든다 (다음 단계에 내주기)
+  if (pivot) {
+    const pc = c(pivot.slot);
+    const third = field
+      .filter((s) => s.slot !== pivot.slot && s.position === "ALA")
+      .sort((a, z) => dist(c(a.slot), pc) - dist(c(z.slot), pc))[0];
+    if (third) {
+      const tc = c(third.slot);
+      const run = cellAtCR(pc.col + (tc.col <= pc.col ? -1 : 1), Math.min(GRID_ROWS, pc.row + 1));
+      if (run && free(run))
+        add({
+          key: "pivot3",
+          name: "피보에게 넣고 3번째 침투",
+          how: "피보가 등지고 받는 사이 아라가 피보 옆으로 파고든다. 다음 단계에 내주기",
+          ball: pos.get(pivot.slot)!,
+          moves: { [third.slot]: cellCenter(run) },
+          receiver: pivot.slot,
+        });
+    }
+  }
+  // 피보에게 길게: 뒤(1·2줄)에서 한 번에. 아라들은 세컨볼 자리로 한 줄 올라간다
+  if (pivot && H.row <= 2) {
+    const moves: Record<number, Move> = {};
+    for (const s of field)
+      if (s.position === "ALA") {
+        const up = cellAtCR(c(s.slot).col, c(s.slot).row + 1);
+        if (up && free(up)) moves[s.slot] = cellCenter(up);
+      }
+    add({
+      key: "long",
+      name: "피보에게 길게",
+      how: "뒤에서 한 번에 피보에게. 아라는 한 줄 올라가 떨어지는 공(세컨볼)을 노린다",
+      ball: pos.get(pivot.slot)!,
+      moves,
+      receiver: pivot.slot,
+    });
+  }
+  // 반대 전환: 반대편 측면 동료에게 길게 (그쪽은 비어 있다), 받는 사람은 한 줄 올라가며 받는다
+  if (!hIsGK) {
+    const t = field.filter((s) => Math.abs(c(s.slot).col - H.col) >= 2).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
+    if (t) {
+      const up = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS, c(t.slot).row + 1));
+      const to = up && free(up) ? cellCenter(up) : pos.get(t.slot)!;
+      add({
+        key: "switch",
+        name: "반대 전환",
+        how: "공 쪽에 몰린 수비를 두고 반대편으로 길게. 받는 사람은 올라가며 받는다",
+        ball: to,
+        moves: up && free(up) ? { [t.slot]: to } : {},
+        receiver: t.slot,
+      });
+    }
+  }
+  // 뒤로 돌리기: 막히면 픽소·GK에게 돌려 다시 시작 (점유)
+  if (!hIsGK) {
+    const t = b.spots.filter((s) => s.slot !== holder && c(s.slot).row < H.row).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
+    if (t)
+      add({
+        key: "reset",
+        name: "뒤로 돌리기",
+        how: "앞이 막히면 뒤로 돌려 빈 쪽을 다시 찾는다",
+        ball: pos.get(t.slot)!,
+        moves: {},
+        receiver: t.slot,
+      });
+  }
+  // 드리블 운반: 앞이 비면 몰고 올라간다 (GK는 하지 않는다)
+  if (!hIsGK) {
+    const run = cellAtCR(H.col, Math.min(GRID_ROWS, H.row + (H.row <= 3 ? 2 : 1)));
+    if (run && run.row > H.row && free(run))
+      add({
+        key: "carry",
+        name: "몰고 올라가기",
+        how: "앞이 비면 공을 몰고 올라가 수비 한 명을 끌어낸다",
+        ball: cellCenter(run),
+        moves: { [holder]: cellCenter(run) },
+        receiver: holder,
+      });
+  }
+  // 1:1 안쪽으로: 측면에서 안쪽으로 치고 들어가 슛 각도. 반대편은 먼 포스트로
+  if ((H.col === 0 || H.col === GRID_COLS - 1) && H.row >= 3) {
+    const inC = cellAtCR(H.col + inward(H), Math.min(GRID_ROWS, H.row + 1));
+    if (inC && free(inC)) {
+      const moves: Record<number, Move> = { [holder]: cellCenter(inC) };
+      const far = field.find((s) => Math.abs(c(s.slot).col - H.col) >= 2 && c(s.slot).row >= 3);
+      const fp = at2(cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS));
+      if (far && fp && free(cellOf(fp))) moves[far.slot] = fp;
+      add({
+        key: "cut",
+        name: "1:1 안쪽으로",
+        how: "측면에서 안쪽으로 치고 들어가 슛 각도를 만든다. 반대편은 먼 포스트로",
+        ball: cellCenter(inC),
+        moves,
+        receiver: holder,
+      });
+    }
+  }
+  // 먼 포스트: 측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 선수가 먼 포스트로 뛴다
+  if ((H.col === 0 || H.col === GRID_COLS - 1) && H.row >= 4) {
+    const fp = cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS);
+    const t = field.filter((s) => s.slot !== holder).sort((a, z) => Math.abs(c(z.slot).col - H.col) - Math.abs(c(a.slot).col - H.col))[0];
+    if (fp && t && free(fp))
+      add({
+        key: "farpost",
+        name: "먼 포스트 크로스",
+        how: "측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 선수가 먼 포스트로 뛴다",
+        ball: cellCenter(fp),
+        moves: { [t.slot]: cellCenter(fp) },
+        receiver: t.slot,
+      });
+  }
+  if (canShoot(hp)) out.push({ key: "shot", name: "슛", how: "상대 진영이면 망설이지 말고 슛", ball: GOAL, moves: {}, receiver: null });
+
+  const pref = (styleId && COACH_MOVES[styleId]) || [];
+  const rank = (k: MoveKey) => (k === "shot" ? -1 : pref.includes(k) ? pref.indexOf(k) : 10);
+  return out
+    .map((o, i) => ({ o, i }))
+    .sort((a, z) => rank(a.o.key) - rank(z.o.key) || a.i - z.i)
+    .map((x) => x.o);
+}
+
+/** 선택지로 한 단계 더하기. 안 움직이는 선수는 제자리, 픽소는 공이 세 줄 넘게 앞서면 한 줄 따라 올라간다 */
+export function applyBuildOption(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[], o: BuildOption): Board {
+  if (o.key === "shot") return addBuildStep(b, sit, view, { kind: "shot" });
+  const n = builtSteps(b, sit);
+  const ball = [...(b.extras.ball[sit] ?? [])];
+  if (!ball.length || n >= MAX_MOVES || ball.length > MAX_BALL - 2) return b;
+  while (ball.length < n + 1) ball.push(ball.at(-1)!);
+  const ends = new Map(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)]));
+  const taken = new Set(Object.values(o.moves).map((m) => cellName(m)));
+  const next = (s: Spot): Move => {
+    if (o.moves[s.slot]) return o.moves[s.slot];
+    const p = ends.get(s.slot)!;
+    if (s.position === "FIXO" && cellOf(o.ball).row - cellOf(p).row >= 3) {
+      const up = cellAtCR(cellOf(p).col, cellOf(p).row + 1);
+      if (up && !taken.has(up.name)) return cellCenter(up);
+    }
+    return p;
+  };
+  return {
+    ...b,
+    extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [...ball, o.ball] }, cards: { ...b.extras.cards, [sit]: undefined } },
+    spots: b.spots.map((s) => {
+      const keep = s.moves.filter((m) => situationOf(m) !== sit);
+      const mine = s.moves.filter((m) => situationOf(m) === sit);
+      while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
+      const t = next(s);
+      return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
+    }),
+  };
+}
+
+/**
+ * 왜 이 선택인가 (정현님 12/4: 선수가 핵심 컨셉을 이해해야 한다). 무엇을 노리는지 한 줄.
+ * 근거: The FA 2인 움직임 설명, FIFA Training Centre (수비를 끌어내 공간 만들기, 대각·평행 패스와 삼각형, 피보로 수비 등지기).
+ */
+export const MOVE_WHY: Record<MoveKey, string> = {
+  short: "뒤에서 길게 차면 반은 뺏긴다. 가까운 사람에게 짧게 주면 우리 공을 지키면서 시작할 수 있다",
+  diag: "대각 패스는 수비가 몸을 돌려야 막을 수 있어서 받는 사람이 앞을 보고 받는다",
+  straight: "대각으로 파고들면 수비 둘 사이가 벌어지고, 그 틈으로 곧게 넣으면 바로 골문을 본다",
+  wall: "수비는 공을 보느라 내 뒤 움직임을 놓친다. 주고 뛰면 2:1이 되어 한 명이 자동으로 빠진다",
+  follow: "받은 동료 옆에 바로 받을 사람이 있어야 뺏기지 않는다. 늘 삼각형을 만들면 패스 길이 둘이 된다",
+  overlap: "측면 수비 한 명이 공 가진 사람과 바깥으로 뛰는 사람 둘을 막아야 해서 하나는 빈다",
+  pivot3: "피보가 등지고 받으면 수비가 피보 쪽으로 몰린다. 그때 옆으로 파고드는 3번째 사람은 아무도 안 본다",
+  long: "짧게 돌리다 뺏기면 바로 실점이다. 한 번에 피보로 보내고, 떨어지는 공을 여럿이 노리는 게 아마추어에겐 안전하다",
+  switch: "수비는 공 쪽으로 몰린다. 반대편은 비어 있어서 한 번에 넘기면 1:1이 생긴다",
+  reset: "막혔는데 억지로 앞으로 주면 뺏긴다. 뒤로 돌리면 수비가 다시 움직이고 빈 곳이 보인다",
+  carry: "앞이 비어 있으면 패스보다 몰고 가는 게 빠르다. 수비 한 명이 나오면 그 뒤가 빈다",
+  cut: "측면에서는 슛 각도가 없다. 안쪽으로 한 칸만 들어가도 골문이 보이고, 수비가 붙으면 반대편이 빈다",
+  farpost: "골키퍼와 수비는 공 쪽(가까운 골대)으로 쏠린다. 반대편 먼 골대는 비어 있다",
+  shot: "슛을 해야 골이 난다. 막혀도 코너·리바운드가 생긴다",
+};
+
+/** 이 감독이 왜 이 움직임을 좋아하나 (컨셉과 연결). 감독다운 선택지에만 붙인다 */
+export const COACH_WHY: Record<string, string> = {
+  simeone: "적게 주고 빨리 끝낸다. 뺏길 위험이 큰 짧은 패스보다 한 번에 앞으로",
+  alonso: "윙백(아라)이 높이 올라가 측면에서 수를 늘리고, 3번째 사람이 빈 곳으로",
+  pep: "짧게 주고 바로 다음 각도를 만든다. 막히면 서두르지 않고 뒤로·반대로",
+  klopp: "뺏자마자, 받자마자 앞으로. 수비가 자리 잡기 전에 끝낸다",
+  mourinho: "먼저 안전하게. 상대가 앞으로 나오면 그 뒤를 빠르게 친다",
+  ferguson: "측면을 넓게 쓰고 크로스. 먼 골대에 사람이 들어간다",
+  ancelotti: "선수의 장점을 믿는다. 잘하는 선수에게 1:1과 짧은 콤비를 맡긴다",
+};
