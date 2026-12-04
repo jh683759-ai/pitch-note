@@ -20,6 +20,7 @@ import {
   SITUATIONS,
   cardsFor,
   oppShift,
+  keepApart,
   ourBall,
   autoOpp,
   playBall,
@@ -347,7 +348,9 @@ export function BoardEditor({
   };
   const ballAt = focus != null ? ball[Math.min(focus - 1, ball.length - 1)] : ball[0];
   // 공이 움직이면 상대도 공 쪽으로 움직인다
-  const oppNow = (focus ?? 1) > 1 ? oppShift(opp, ballAt, sit, view.map(posAt)) : opp;
+  // 처음에도 상대가 우리 선수(GK 포함) 위에 겹치지 않게
+  const oppNow =
+    (focus ?? 1) > 1 ? oppShift(opp, ballAt, sit, view.map(posAt)) : keepApart(opp, [...view.map(posAt), ...(ballAt ? [ballAt] : [])]);
   const describe = (n: number) => {
     const parts: string[] = [];
     if (n < ball.length) parts.push(shot && n === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[n])}`);
@@ -892,7 +895,10 @@ export function BoardEditor({
                 <TokenFace s={draw(s)} selected={sel === s.slot} />
               </button>
             ))}
-            {ballAt && <BallMark at={ballAt} className="transition-[left,top] duration-700 ease-in-out" />}
+            {/* 공은 발밑 오른쪽 아래로 살짝 (이름을 가리지 않게) */}
+            {ballAt && (
+              <BallMark at={{ x: Math.min(97, ballAt.x + 7), y: ballAt.y }} className="transition-[left,top] duration-700 ease-in-out" />
+            )}
             {/* 선택지 번호: 눌러서 미리 보기 */}
             {markers.map((m) => (
               <button

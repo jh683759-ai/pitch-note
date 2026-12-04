@@ -231,7 +231,7 @@ export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation, 
 }
 
 /** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
-function keepApart(opp: Move[], ours: Move[], min = 11): Move[] {
+export function keepApart(opp: Move[], ours: Move[], min = 16): Move[] {
   const placed: Move[] = [];
   return opp.map((o, i) => {
     if (i === 0) {
