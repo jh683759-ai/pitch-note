@@ -23,9 +23,10 @@ export function PitchLines({
   labels = false,
   highlight,
 }: {
-  arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean; color?: string }[];
+  /** faded = 지난 단계 (흐리게) */
+  arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean; color?: string; faded?: boolean }[];
   /** 패스 경로 (실선, 노랑). 사람 움직임(점선)과 구분 */
-  passes?: { x: number; y: number; ax: number; ay: number }[];
+  passes?: { x: number; y: number; ax: number; ay: number; faded?: boolean }[];
   /** 칸 나누기 (4열 × 6줄) */
   grid?: boolean;
   /** 칸 이름 (A1…D6) */
@@ -104,6 +105,7 @@ export function PitchLines({
             x2={a.ax}
             y2={a.ay * 1.5}
             stroke={c}
+            strokeOpacity={a.faded ? 0.3 : 1}
             strokeWidth="1.1"
             strokeDasharray="2.4 1.6"
             markerEnd={`url(#tp-head-${c.slice(1)})`}
@@ -118,6 +120,7 @@ export function PitchLines({
           x2={a.ax}
           y2={a.ay * 1.5}
           stroke="#facc15"
+          strokeOpacity={a.faded ? 0.3 : 1}
           strokeWidth="1.3"
           markerEnd="url(#tp-head-facc15)"
         />

@@ -98,6 +98,9 @@ export function BoardEditor({
   const [chainMode, setChainMode] = useState(false);
   // 재생: 지금 몇 번째 움직임인지 (null = 멈춤)
   const [step, setStep] = useState<number | null>(null);
+  // 넘겨 보는 단계 (1부터). '전체'를 켜면 화살표를 한 번에
+  const [shownAt, setShownAt] = useState({ key: "", n: 1 });
+  const [showAll, setShowAll] = useState(false);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
   const [showStyle, setShowStyle] = useState(false);
@@ -314,26 +317,46 @@ export function BoardEditor({
     const t = setTimeout(() => setStep(step < steps ? step + 1 : null), step === 0 ? 500 : step >= steps ? 1600 : 1300);
     return () => clearTimeout(t);
   }, [step, steps]);
+  // 단계별 보기 (정현님 12/4): 화살표를 한 번에 다 보여 주지 않고 한 단계씩. 지난 단계는 흐리게, 다음 단계는 숨김
+  // 판이나 상황을 바꾸면 1단계부터
+  const shownKey = `${active}-${sit}`;
+  const cur = Math.min(Math.max(shownAt.key === shownKey ? shownAt.n : 1, 1), Math.max(steps, 1));
+  const goStep = (n: number) => {
+    setShownAt({ key: shownKey, n: Math.min(Math.max(n, 1), steps) });
+    setShowAll(false);
+    setSel(null);
+    setArrowMode(false);
+  };
+  // 재생 중이면 재생 단계, 아니면 넘겨 보는 단계. 선수를 고르거나 그릴 때·'전체'일 때는 다 보여 준다
+  const focus = step != null ? (step === 0 ? null : step) : showAll || sel != null || arrowMode || steps === 0 ? null : cur;
   const posAt = (s: Spot) => {
     const ms = ofSit(s.moves);
-    if (step == null || step === 0 || ms.length === 0) return s;
-    return ms[Math.min(step, ms.length) - 1];
+    if (step != null) {
+      if (step === 0 || ms.length === 0) return s;
+      return ms[Math.min(step, ms.length) - 1];
+    }
+    if (focus == null || ms.length === 0) return s;
+    // 이 단계 화살표가 시작하는 곳에 서 있다 (끝난 선수는 마지막 칸에)
+    const i = focus - 1;
+    if (ms[i]) return ms[i].chain && i > 0 ? ms[i - 1] : s;
+    return ms[ms.length - 1];
   };
-  const ballAt = step == null ? ball[0] : ball[Math.min(step, ball.length - 1)];
-  // 재생 중엔 상대도 공 쪽으로 움직인다
-  const oppNow = step == null || step === 0 ? opp : oppShift(opp, ballAt, sit);
-  const caption = (() => {
-    if (step == null || step === 0) return null;
+  const ballAt =
+    step != null ? ball[Math.min(step, ball.length - 1)] : focus != null ? ball[Math.min(focus - 1, ball.length - 1)] : ball[0];
+  // 공이 움직이면 상대도 공 쪽으로 움직인다
+  const oppNow = (step != null ? step > 0 : (focus ?? 1) > 1) ? oppShift(opp, ballAt, sit) : opp;
+  const describe = (n: number) => {
     const parts: string[] = [];
-    if (step < ball.length) parts.push(shot && step === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[step])}`);
+    if (n < ball.length) parts.push(shot && n === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[n])}`);
     for (const s of view) {
-      const m = ofSit(s.moves)[step - 1];
+      const m = ofSit(s.moves)[n - 1];
       if (!m) continue;
       const nm = s.player_id ? (byId.get(s.player_id)?.name ?? positionLabel(s.position)) : positionLabel(s.position);
       parts.push(`${nm} ${cellName(m)}`);
     }
-    return `${step}/${steps} · ${parts.join(" · ")}`;
-  })();
+    return `${n}/${steps} · ${parts.join(" · ")}`;
+  };
+  const caption = step != null ? (step === 0 ? null : describe(step)) : focus != null ? describe(focus) : null;
 
   const fillFromPlan = () =>
     update((b) => {
@@ -385,7 +408,14 @@ export function BoardEditor({
     const p = s.player_id ? byId.get(s.player_id) : undefined;
     return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
   };
-  const arrows = view.flatMap((s) => moveSegments(s, sit));
+  const arrows = view
+    .flatMap((s) => moveSegments(s, sit))
+    .filter((a) => focus == null || a.step <= focus)
+    .map((a) => (focus != null && a.step < focus ? { ...a, faded: true } : a));
+  const passes = passSegments(ball)
+    .map((p, i) => ({ ...p, step: i + 1 }))
+    .filter((p) => focus == null || p.step <= focus)
+    .map((p) => (focus != null && p.step < focus ? { ...p, faded: true } : p));
   const hasPlanned = roster.some((p) => p.planned);
 
   return (
@@ -686,7 +716,7 @@ export function BoardEditor({
           onClick={onPitchClick}
           className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
         >
-          <PitchLines arrows={arrows} passes={passSegments(ball)} grid labels highlight={zone} />
+          <PitchLines arrows={arrows} passes={passes} grid labels highlight={zone} />
           {oppNow.map((o, i) => (
             <span
               key={`o${i}`}
@@ -715,8 +745,8 @@ export function BoardEditor({
           ))}
           {ballAt && <BallMark at={ballAt} className="transition-[left,top] duration-700 ease-in-out" />}
         </div>
-        {/* 재생: 상대·공을 놓고 움직임을 순서대로 */}
-        <div className="mt-2 flex items-center gap-2">
+        {/* 단계별 보기 + 재생: 한 단계씩 넘기거나 자동으로 차례로 */}
+        <div className="mt-2 flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -729,13 +759,47 @@ export function BoardEditor({
           >
             {step != null ? "■ 멈춤" : "▶ 재생"}
           </button>
-          <p className="min-w-0 flex-1 text-xs text-muted">
-            {caption ??
-              (steps
-                ? `${SITUATIONS.find((t) => t.key === sit)!.label} 움직임 ${steps}단계를 차례로 보여 줘요`
-                : "선수 움직임을 그리거나 전술 카드를 부르면 재생할 수 있어요. 공·상대는 자동으로 나와요")}
-          </p>
+          {steps > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="이전 단계"
+                onClick={() => goStep(focus == null ? 1 : cur - 1)}
+                disabled={step != null || (focus != null && cur <= 1)}
+                className="min-h-10 min-w-10 rounded-lg border border-line text-sm disabled:opacity-30"
+              >
+                ◀
+              </button>
+              <span className="min-w-10 text-center text-sm font-semibold tabular-nums">
+                {step != null ? `${step}/${steps}` : focus != null ? `${cur}/${steps}` : "전체"}
+              </span>
+              <button
+                type="button"
+                aria-label="다음 단계"
+                onClick={() => goStep(focus == null ? 1 : cur + 1)}
+                disabled={step != null || (focus != null && cur >= steps)}
+                className="min-h-10 min-w-10 rounded-lg border border-line text-sm disabled:opacity-30"
+              >
+                ▶
+              </button>
+              <button
+                type="button"
+                aria-pressed={showAll}
+                onClick={() => setShowAll((v) => !v)}
+                disabled={step != null}
+                className={`ml-auto min-h-10 rounded-lg border px-2.5 text-xs disabled:opacity-30 ${showAll ? "border-pitch bg-pitch-soft text-pitch" : "border-line text-muted"}`}
+              >
+                전체 보기
+              </button>
+            </>
+          )}
         </div>
+        <p className="mt-1 min-h-4 text-xs text-muted">
+          {caption ??
+            (steps
+              ? `${SITUATIONS.find((t) => t.key === sit)!.label} 움직임 ${steps}단계. ◀ ▶로 한 단계씩, 재생으로 차례로 봐요`
+              : "선수 움직임을 그리거나 전술 카드를 부르면 재생할 수 있어요. 공·상대는 자동으로 나와요")}
+        </p>
         {ball.length > 1 && (
           <p className="mt-1 text-center text-xs text-muted tabular-nums">
             공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}

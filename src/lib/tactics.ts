@@ -432,7 +432,7 @@ export function moveSegments(
     const pts = all.filter((m) => situationOf(m) === t.key);
     return pts.map((p, i) => {
       const from = p.chain && i > 0 ? pts[i - 1] : s;
-      return { x: from.x, y: from.y, ax: p.x, ay: p.y, color: t.color };
+      return { x: from.x, y: from.y, ax: p.x, ay: p.y, color: t.color, step: i + 1 };
     });
   });
 }
