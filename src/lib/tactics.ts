@@ -364,7 +364,7 @@ export const COACH_STYLES: CoachStyle[] = [
     team: "아틀레티코 15/16",
     idea: "적게 주고 먼저 넣기 (실리)",
     teamNote: "먼저 넣은 30경기 중 26경기 안 짐, 무실점 24/38 (StatsBomb 15/16 분석)",
-    fits: "체력·실력이 고르지 않고 실점이 많은 팀, 강한 상대를 자주 만나는 팀",
+    fits: "선수끼리 실력 차가 크고 실점이 많은 팀, 강한 상대를 자주 만나는 팀",
     amateur: "두 줄로 가운데를 닫고, 먼저 넣으면 지킨다",
     tags: ["block", "counter", "direct"],
   },
