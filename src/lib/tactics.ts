@@ -74,6 +74,8 @@ export type Extras = {
   cards?: Partial<Record<Situation, string>>;
   /** 수비·전환 시뮬레이션: 단계마다 상대 자리 (상대가 우리 선택에 반응한 것) */
   oppPath?: Partial<Record<Situation, Move[][]>>;
+  /** 흐름에서 넘어온 상황의 시작 자리 (슬롯 순서). 뺏고 뺏긴 그 자리에서 이어 간다 */
+  from?: Partial<Record<Situation, Move[]>>;
 };
 
 /** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
@@ -607,7 +609,16 @@ export function readExtras(v: unknown): Extras {
     const list = steps.slice(0, MAX_MOVES).map((st) => readPts(st, MAX_PLAYERS));
     if (list.length && list.every((l) => l.length)) oppPath[t.key] = list;
   }
-  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, spacing, cards, oppPath };
+  return {
+    ball: bySit(o.ball, MAX_BALL),
+    opp: bySit(o.opp, MAX_PLAYERS),
+    style,
+    forms,
+    spacing,
+    cards,
+    oppPath,
+    from: bySit(o.from, MAX_PLAYERS),
+  };
 }
 
 /** 패스 경로: 공 위치 → 다음 칸 → … (실선) */
@@ -2413,15 +2424,46 @@ export function withSimStart(b: Board, sit: Situation, view: { slot: number; x: 
 }
 
 /** 공격하다 이 자리에서 뺏겼다 → 수비 전환을 그 자리에서 시작 (정현님 12/4: 전환은 경기 흐름 속에서) */
-export function startTransitionAt(b: Board, view: { slot: number; x: number; y: number }[], at: Move): Board {
+export function startTransitionAt(b: Board, ours: Move[], oppNow: Move[], at: Move): Board {
   const r = resetSim(b, "transition");
-  const st = oppSimStart(r, "transition", view, at);
-  const bi = st.opp.findIndex((o) => near(o, st.ball));
-  const opp = keepApart(st.opp, view);
+  // 가장 가까운 상대가 그 자리에서 공을 뺏었다. 우리·상대 모두 뺏긴 순간 자리 그대로
+  const wi = oppNow.reduce(
+    (best, o, i) =>
+      i !== 0 && (best < 0 || Math.hypot(o.x - at.x, o.y - at.y) < Math.hypot(oppNow[best].x - at.x, oppNow[best].y - at.y)) ? i : best,
+    -1,
+  );
+  const moved = oppNow.map((o, i) => (i === wi ? { x: clampPct(at.x + (at.x < 50 ? 8 : -8)), y: clampPct(at.y + 4) } : o));
+  const opp = keepApart(moved, ours);
   return {
     ...r,
-    extras: { ...r.extras, ball: { ...r.extras.ball, transition: [opp[bi] ?? st.ball] }, opp: { ...r.extras.opp, transition: opp } },
+    extras: {
+      ...r.extras,
+      from: { ...r.extras.from, transition: ours },
+      ball: { ...r.extras.ball, transition: [opp[wi] ?? at] },
+      opp: { ...r.extras.opp, transition: opp },
+    },
   };
+}
+
+/** 수비하다 이 선수가 뺏었다 → 공격 전환을 그 자리에서 시작 */
+export function startCounterAt(b: Board, ours: Move[], oppNow: Move[], slot: number): Board {
+  const r = resetSim(b, "counter");
+  return {
+    ...r,
+    extras: {
+      ...r.extras,
+      from: { ...r.extras.from, counter: ours },
+      ball: { ...r.extras.ball, counter: [ours[slot]] },
+      opp: { ...r.extras.opp, counter: oppNow },
+    },
+  };
+}
+
+/** 흐름에서 넘어온 상황이면 그 자리에서 (아니면 포메이션 자리) */
+export function flowView(b: Board, sit: Situation) {
+  const base = placeFor(b.spots, b.formation, b.extras, sit);
+  const from = b.extras.from?.[sit];
+  return from ? base.map((v) => (from[v.slot] ? { ...v, x: from[v.slot].x, y: from[v.slot].y } : v)) : base;
 }
 
 /** 처음부터 다시 (그 상황 움직임·공·상대 반응 비우기) */
@@ -2430,11 +2472,13 @@ export function resetSim(b: Board, sit: Situation): Board {
   delete ball[sit];
   const oppPath = { ...b.extras.oppPath };
   delete oppPath[sit];
+  const from = { ...b.extras.from };
+  delete from[sit];
   const opp = { ...b.extras.opp };
-  if (isOppSim(sit)) delete opp[sit];
+  if (isOppSim(sit) || b.extras.from?.[sit]) delete opp[sit];
   return {
     ...b,
-    extras: { ...b.extras, ball, oppPath, opp, cards: { ...b.extras.cards, [sit]: undefined } },
+    extras: { ...b.extras, ball, oppPath, opp, from, cards: { ...b.extras.cards, [sit]: undefined } },
     spots: b.spots.map((s) => ({ ...s, moves: s.moves.filter((m) => situationOf(m) !== sit) })),
   };
 }
@@ -2572,7 +2616,7 @@ export function defendOptions(
         opp: r ? shiftOpp({ [r.i]: stepUp(r.o, 6) }) : shiftOpp({}),
         ball: r ? stepUp(r.o, 6) : B,
         won: false,
-        result: "압박을 받자 상대가 빨리 옆으로 넘겼다",
+        result: r && Math.abs(r.o.y - B.y) > 25 ? "압박을 받자 상대가 앞으로 길게 찼다" : "압박을 받자 상대가 빨리 옆으로 넘겼다",
       });
     }
     // 바깥으로 몰기 (가운데 쪽에서 붙어 측면으로)

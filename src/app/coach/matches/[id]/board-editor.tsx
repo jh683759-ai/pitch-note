@@ -59,6 +59,8 @@ import {
   withSimStart,
   resetSim,
   startTransitionAt,
+  startCounterAt,
+  flowView,
   isOppSim,
   defendOptions,
   applyDefOption,
@@ -151,7 +153,7 @@ export function BoardEditor({
   const noGo = board.spots.filter((s) => s.player_id && byId.get(s.player_id)?.rsvp === "no");
   const selSpot = sel != null ? board.spots[sel] : null;
   // 지금 상황의 자리 (수비·전환 포메이션, 간격 좁게)
-  const view = placeFor(board.spots, board.formation, board.extras, sit);
+  const view = flowView(board, sit);
   const viewOf = (slot: number) => view.find((v) => v.slot === slot) ?? board.spots[slot];
   const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
   const selMoves = selSpot ? ofSit(selSpot.moves) : [];
@@ -457,8 +459,10 @@ export function BoardEditor({
     .flatMap((s) => moveSegments(s, sit))
     .filter((a) => focus == null || a.step <= focus)
     .map((a) => (focus != null && a.step < (building ? built : focus) ? { ...a, faded: true } : a));
+  // 수비 시뮬레이션의 패스는 상대 패스 (빨간색). 마지막에 우리가 뺏은 것만 노란색
+  const wonNow = oppSim && simWon(view, bb, sit) != null;
   const passes = passSegments(ball)
-    .map((p, i) => ({ ...p, step: i + 1 }))
+    .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))
     .filter((p) => focus == null || p.step <= focus)
     .map((p) => (focus != null && p.step < (building ? built : focus) ? { ...p, faded: true } : p));
   const hasPlanned = roster.some((p) => p.planned);
@@ -570,19 +574,26 @@ export function BoardEditor({
   const restart = () => startFrom(oppSim ? "defend" : "attack");
   // 수비하다 뺏으면 공격 전환으로 이어서 (뺏은 선수부터)
   const continueCounter = (slot: number) => {
-    update((b) => {
-      const r = resetSim(b, "counter");
-      return startBuild(r, "counter", placeFor(r.spots, r.formation, r.extras, "counter"), slot);
-    });
+    const ours = nowOurs();
+    const o = oppNow;
+    update((b) => startCounterAt(b, ours, o, slot));
     setSit("counter");
     setLastResult(`${nameOf(slot)} 뺏음. 바로 역습`);
     setPick(null);
+  };
+  // 지금 이 순간 우리 선수 자리 (슬롯 순서) = 다음 상황의 시작 자리
+  const nowOurs = () => {
+    const out: Move[] = [];
+    for (const s of board.spots) out[s.slot] = endPos(view, bb, sit, s.slot, built);
+    return out;
   };
   // 공격하다 지금 공 가진 자리에서 뺏기면 → 수비 전환으로 (그 자리에서 시작)
   const loseHere = () => {
     if (!holderAt) return;
     const at = holderAt;
-    update((b) => startTransitionAt(b, placeFor(b.spots, b.formation, b.extras, "transition"), at));
+    const ours = nowOurs();
+    const o = oppNow;
+    update((b) => startTransitionAt(b, ours, o, at));
     setSit("transition");
     setLastResult(`${cellName(at)}에서 뺏김 (${nameOf(holder!)})`);
     setPick(null);
@@ -607,7 +618,7 @@ export function BoardEditor({
   // 번호는 화살표 끝(선수 이름)이 아니라 화살표 중간쯤에. 같은 곳으로 가는 선택지는 거리를 달리하고, 번호끼리 겹치면 조금씩 민다
   const markers = (() => {
     const placed: { x: number; y: number }[] = [];
-    const tokens = [...view.map((v) => endPos(view, bb, sit, v.slot, built)), ...(oppSim ? oppNow : [])];
+    const tokens = [...view.map((v) => endPos(view, bb, sit, v.slot, built)), ...oppNow];
     const far = (x: number, y: number) =>
       !placed.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 8) && !tokens.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 10);
     return options.map((o, i) => {
@@ -1102,7 +1113,10 @@ export function BoardEditor({
             ))}
             {/* 공은 발밑 오른쪽 아래로 살짝 (이름을 가리지 않게) */}
             {ballAt && (
-              <BallMark at={{ x: Math.min(97, ballAt.x + 7), y: ballAt.y }} className="transition-[left,top] duration-700 ease-in-out" />
+              <BallMark
+                at={{ x: Math.min(97, ballAt.x + 8), y: Math.min(98, ballAt.y + 4) }}
+                className="transition-[left,top] duration-700 ease-in-out"
+              />
             )}
             {/* 선택지 번호: 눌러서 미리 보기 */}
             {markers.map((m) => (

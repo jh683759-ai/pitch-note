@@ -26,7 +26,7 @@ export function PitchLines({
   /** faded = 지난 단계 (흐리게) */
   arrows?: { x: number; y: number; ax: number; ay: number; me?: boolean; color?: string; faded?: boolean }[];
   /** 패스 경로 (실선, 노랑). 사람 움직임(점선)과 구분 */
-  passes?: { x: number; y: number; ax: number; ay: number; faded?: boolean }[];
+  passes?: { x: number; y: number; ax: number; ay: number; faded?: boolean; color?: string }[];
   /** 칸 나누기 (4열 × 6줄) */
   grid?: boolean;
   /** 칸 이름 (A1…D6) */
@@ -40,20 +40,22 @@ export function PitchLines({
   return (
     <svg viewBox="0 0 100 150" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
       <defs>
-        {[...new Set(["#ffffff", "#facc15", ...arrows.map((x) => x.color ?? "#ffffff")])].map((c) => (
-          <marker
-            key={c}
-            id={`tp-head-${c.slice(1)}`}
-            viewBox="0 0 10 10"
-            refX="7"
-            refY="5"
-            markerWidth="4"
-            markerHeight="4"
-            orient="auto-start-reverse"
-          >
-            <path d="M0 0L10 5L0 10z" fill={c} />
-          </marker>
-        ))}
+        {[...new Set(["#ffffff", "#facc15", ...arrows.map((x) => x.color ?? "#ffffff"), ...passes.map((x) => x.color ?? "#facc15")])].map(
+          (c) => (
+            <marker
+              key={c}
+              id={`tp-head-${c.slice(1)}`}
+              viewBox="0 0 10 10"
+              refX="7"
+              refY="5"
+              markerWidth="4"
+              markerHeight="4"
+              orient="auto-start-reverse"
+            >
+              <path d="M0 0L10 5L0 10z" fill={c} />
+            </marker>
+          ),
+        )}
       </defs>
       <g fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.7">
         <rect x="2" y="2" width="96" height="146" rx="1" />
@@ -119,10 +121,10 @@ export function PitchLines({
           y1={a.y * 1.5}
           x2={a.ax}
           y2={a.ay * 1.5}
-          stroke="#facc15"
+          stroke={a.color ?? "#facc15"}
           strokeOpacity={a.faded ? 0.3 : 1}
           strokeWidth="1.3"
-          markerEnd="url(#tp-head-facc15)"
+          markerEnd={`url(#tp-head-${(a.color ?? "#facc15").slice(1)})`}
         />
       ))}
     </svg>
