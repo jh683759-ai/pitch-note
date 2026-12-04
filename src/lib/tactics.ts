@@ -70,6 +70,8 @@ export type Extras = {
   forms?: Partial<Record<Situation, Formation>>;
   /** 상황마다 간격 (없으면 보통) */
   spacing?: Partial<Record<Situation, Spacing>>;
+  /** 상황마다 지금 쓰고 있는 전술 카드 id (칩에 선택 표시) */
+  cards?: Partial<Record<Situation, string>>;
 };
 
 /** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
@@ -472,6 +474,12 @@ export function readExtras(v: unknown): Extras {
   const n = o.narrow && typeof o.narrow === "object" ? (o.narrow as Record<string, unknown>) : {};
   const forms: Extras["forms"] = {};
   const spacing: Extras["spacing"] = {};
+  const c = o.cards && typeof o.cards === "object" ? (o.cards as Record<string, unknown>) : {};
+  const cards: Extras["cards"] = {};
+  for (const t of SITUATIONS) {
+    const id = c[t.key];
+    if (typeof id === "string" && id.length <= 40 && /^[\w-]+$/.test(id)) cards[t.key] = id;
+  }
   for (const t of SITUATIONS) {
     const v = f[t.key];
     if (t.key === "defend" && typeof v === "string" && /^\d{1,2}(-\d{1,2}){0,3}$/.test(v)) forms[t.key] = v;
@@ -479,7 +487,7 @@ export function readExtras(v: unknown): Extras {
     const v2 = sp[t.key] ?? (n[t.key] === true ? "narrow" : null);
     if (v2 === "narrow" || v2 === "wide") spacing[t.key] = v2;
   }
-  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, spacing };
+  return { ball: bySit(o.ball, MAX_BALL), opp: bySit(o.opp, MAX_PLAYERS), style, forms, spacing, cards };
 }
 
 /** 패스 경로: 공 위치 → 다음 칸 → … (실선) */
@@ -1525,7 +1533,7 @@ export function applyTacticCard(b: Board, card: TacticCard): Board {
   return {
     ...next,
     note: next.note.trim() ? next.note : card.note,
-    extras: { ...next.extras, ball, opp },
+    extras: { ...next.extras, ball, opp, cards: { ...next.extras.cards, [card.sit]: card.id } },
     spots: next.spots.map((s) => {
       const keep = s.moves.filter((m) => situationOf(m) !== card.sit);
       // 카드 경로는 이어진 움직임 (첫 칸은 자리에서, 다음 칸부터 이어서)

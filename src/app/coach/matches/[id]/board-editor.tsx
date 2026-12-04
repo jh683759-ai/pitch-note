@@ -100,8 +100,6 @@ export function BoardEditor({
   const [step, setStep] = useState<number | null>(null);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
-  // 방금 불러온 전술 카드 (언제 쓰나 한 줄 보여 주기)
-  const [card, setCard] = useState<TacticCard | null>(null);
   const [showStyle, setShowStyle] = useState(false);
   // 누른 칸 (공간 설명을 보여 준다)
   const [zone, setZone] = useState<Cell | null>(null);
@@ -131,12 +129,13 @@ export function BoardEditor({
   const { path: ball, shot } = playBall(board.extras.ball[sit], view, sit, opp);
   const style = coachStyle(board.extras.style);
   const { picks, others } = cardsFor(board.players, sit, board.extras.style);
+  // 지금 상황에 쓰고 있는 전술 카드 (판에 저장된다. 감독 자동 추천도 여기 들어간다)
+  const card = [...picks, ...others].find((c) => c.id === board.extras.cards?.[sit]) ?? null;
   const [showOthers, setShowOthers] = useState(false);
   /** 팀 스타일은 이 경기 모든 판에 같이. 고르면 지금 판을 그 감독 추천(포메이션·간격·상황별 전술)으로 채운다 */
   const setStyle = (id: string | null) => {
     remember();
     setBoards((bs) => bs.map((b, i) => (id && i === active ? applyCoachStyle(b, id) : { ...b, extras: { ...b.extras, style: id } })));
-    setCard(null);
     setSel(null);
     setArrowMode(false);
     setShowStyle(false);
@@ -145,7 +144,6 @@ export function BoardEditor({
   const refill = () => {
     if (!board.extras.style) return;
     update((b) => applyCoachStyle(b, b.extras.style!));
-    setCard(null);
   };
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
@@ -552,7 +550,6 @@ export function BoardEditor({
               onClick={() => {
                 setSit(t.key);
                 setArrowMode(false);
-                setCard(null);
               }}
               aria-pressed={sit === t.key}
               className={`min-h-10 rounded-lg border px-1 text-[13px] leading-tight ${sit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line bg-card"}`}
@@ -642,7 +639,6 @@ export function BoardEditor({
                 on={card?.id === c.id}
                 onClick={() => {
                   update((b) => applyTacticCard(b, c));
-                  setCard(c);
                   setSel(null);
                   setArrowMode(false);
                 }}
@@ -664,7 +660,6 @@ export function BoardEditor({
                   on={card?.id === c.id}
                   onClick={() => {
                     update((b) => applyTacticCard(b, c));
-                    setCard(c);
                     setSel(null);
                     setArrowMode(false);
                   }}
