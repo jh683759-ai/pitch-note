@@ -18,6 +18,9 @@ import {
   MAX_MOVES,
   situationOf,
   SITUATIONS,
+  TACTIC_CARDS,
+  applyTacticCard,
+  type TacticCard,
   type Move,
   type Situation,
   moveSegments,
@@ -76,6 +79,8 @@ export function BoardEditor({
   const [arrowMode, setArrowMode] = useState(false);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
+  // 방금 불러온 전술 카드 (언제 쓰나 한 줄 보여 주기)
+  const [card, setCard] = useState<TacticCard | null>(null);
   // 누른 칸 (공간 설명을 보여 준다)
   const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
@@ -430,6 +435,7 @@ export function BoardEditor({
               onClick={() => {
                 setSit(t.key);
                 setArrowMode(false);
+                setCard(null);
               }}
               aria-pressed={sit === t.key}
               className={`min-h-10 flex-1 rounded-lg border px-2 text-sm ${sit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line bg-card"}`}
@@ -441,6 +447,36 @@ export function BoardEditor({
           );
         })}
       </div>
+
+      {/* 전술 카드: 지금 상황에 맞는 보편 전술을 판에 한 번에 (되돌리기로 취소) */}
+      {board.players === 5 ? (
+        <div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 text-xs text-muted">전술 불러오기</span>
+            {TACTIC_CARDS.filter((c) => c.sit === sit).map((c) => (
+              <SmallChip
+                key={c.id}
+                on={card?.id === c.id}
+                onClick={() => {
+                  update((b) => applyTacticCard(b, c));
+                  setCard(c);
+                  setSel(null);
+                  setArrowMode(false);
+                }}
+              >
+                {c.name}
+              </SmallChip>
+            ))}
+          </div>
+          {card && (
+            <p className="mt-1 text-xs text-muted">
+              <span className="font-semibold text-foreground">{card.name}</span> · {card.when}. 마음에 안 들면 되돌리기.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-muted">전술 불러오기는 5명 판에서 쓸 수 있어요.</p>
+      )}
 
       {/* 코트 */}
       <div className="mx-auto max-w-sm">

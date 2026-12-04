@@ -281,3 +281,111 @@ export function zoneInfo(c: Cell): { title: string; attack: string; defend: stri
       }
     : { title: t, attack: "피보 자리. 등지고 받아 버티기·돌아서기·내주기.", defend: "뺏기면 역습 위험. 가까운 2명이 바로 압박." };
 }
+
+// ----- 전술 카드 -----
+// 보편적인 풋살 전술을 판에 한 번에 그린다 (5명 판). 포메이션 + 지금 상황 화살표 + 설명.
+// 근거: futsal.tech (3-1 공격·8자 로테이션, 하프코트 블록, Y 프레스), FIFA Training Centre (하이블록·프레스, 피보 활용),
+//       The FA (2인 플레이). 화살표는 칸 이름으로 적는다 (A~D 열, 1~6 줄).
+export type TacticCard = {
+  id: string;
+  name: string;
+  sit: Situation;
+  formation: Formation;
+  /** 언제 쓰나 (한 줄) */
+  when: string;
+  /** 작전 설명에 넣을 문장 */
+  note: string;
+  /** 자리 번호(slot) → 지나갈 칸 */
+  paths: Record<number, string[]>;
+};
+
+export const TACTIC_CARDS: TacticCard[] = [
+  {
+    id: "parallel",
+    name: "3-1 평행 침투",
+    sit: "attack",
+    formation: "3-1",
+    when: "상대가 공 가진 선수를 세게 누르지 않을 때",
+    note: "알라에게 주고 측면 따라 앞으로. 나머지는 한 칸씩 돌아 3-1을 지킨다.",
+    paths: { 2: ["A4", "A5"], 1: ["A3"], 3: ["C3"] },
+  },
+  {
+    id: "eight",
+    name: "3-1 8자 로테이션",
+    sit: "attack",
+    formation: "3-1",
+    when: "처음 맞추는 로테이션. 단순하지만 읽히기 쉽다",
+    note: "공 준 쪽으로 돌아 8자를 그린다. 픽소가 알라 자리로, 알라가 픽소 자리로.",
+    paths: { 1: ["B4", "A3"], 2: ["B2"], 3: ["C2"] },
+  },
+  {
+    id: "pivot",
+    name: "피보 내주기 + 침투",
+    sit: "attack",
+    formation: "3-1",
+    when: "피보가 등지고 버틸 수 있을 때",
+    note: "피보에게 넣고, 내주면 뒤로 들어간 알라가 마무리. 반대 알라는 먼 골대 쪽.",
+    paths: { 4: ["C4"], 2: ["B5", "B6"], 3: ["D5"] },
+  },
+  {
+    id: "half-block",
+    name: "하프코트 다이아몬드",
+    sit: "defend",
+    formation: "1-2-1",
+    when: "가장 흔한 수비. 실점을 줄이고 버틸 때",
+    note: "하프라인 넘어오기 전엔 누르지 않는다. 앞·가운데 줄이 피보로 가는 길을 끊는다.",
+    paths: { 4: ["B3"], 2: ["A2"], 3: ["D2"] },
+  },
+  {
+    id: "y-press",
+    name: "Y 하이프레스",
+    sit: "defend",
+    formation: "1-2-1",
+    when: "상대 GK 재시작·킥인처럼 상대 진영에서 시작할 때",
+    note: "1번은 공 가진 선수, 2번은 알라→알라 패스길, 3번은 뒤에서 덮으며 '버텨' 콜.",
+    paths: { 4: ["C6"], 2: ["B5"], 1: ["C4"] },
+  },
+  {
+    id: "counterpress",
+    name: "뺏긴 직후 5초 압박",
+    sit: "transition",
+    formation: "1-2-1",
+    when: "공을 뺏긴 바로 그때",
+    note: "가까운 2명이 바로 압박, 나머지는 가운데를 닫아 역습 길을 막는다.",
+    paths: { 4: ["C5"], 2: ["B5"], 1: ["B3"] },
+  },
+  {
+    id: "counter",
+    name: "뺏으면 넓게 역습",
+    sit: "transition",
+    formation: "1-2-1",
+    when: "공을 뺏은 바로 그때",
+    note: "뺏으면 바로 앞으로. 양쪽 알라가 넓게 벌려 2:1을 만든다.",
+    paths: { 2: ["A4", "A5"], 3: ["D4", "D5"], 4: ["C6"] },
+  },
+];
+
+const cellFromName = (n: string): Cell => {
+  const col = "ABCD".indexOf(n[0]);
+  const row = Number(n.slice(1));
+  return { col, row, name: n };
+};
+
+/** 전술 카드를 판에 그린다: 포메이션 바꾸고(선수는 그대로, 다른 상황 화살표가 있으면 안 바꿈), 그 상황 화살표만 카드 것으로 */
+export function applyTacticCard(b: Board, card: TacticCard): Board {
+  // 다른 상황 화살표가 이미 있으면 포메이션은 그대로 (자리가 바뀌면 그 화살표 출발점이 어긋난다)
+  const others = b.spots.some((s) => s.moves.some((m) => situationOf(m) !== card.sit));
+  const formation = others ? b.formation : card.formation;
+  const spots = b.formation === formation ? b.spots : presetSpots(formation, b.spots);
+  return {
+    ...b,
+    formation,
+    note: b.note.trim() ? b.note : card.note,
+    spots: spots.map((s) => {
+      // 다른 상황 화살표는 그대로 둔다 (포메이션이 바뀌어도)
+      const keep = (b.spots.find((o) => o.slot === s.slot)?.moves ?? []).filter((m) => situationOf(m) !== card.sit);
+      const path = (card.paths[s.slot] ?? []).map((n) => ({ ...cellCenter(cellFromName(n)), sit: card.sit }));
+      return { ...s, moves: [...keep, ...path] };
+    }),
+  };
+}
