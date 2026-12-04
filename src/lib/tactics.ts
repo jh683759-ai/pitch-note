@@ -232,19 +232,25 @@ export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation, 
 
 /** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
 function keepApart(opp: Move[], ours: Move[], min = 8): Move[] {
+  const placed: Move[] = [];
   return opp.map((o, i) => {
-    if (i === 0) return o;
+    if (i === 0) {
+      placed.push(o);
+      return o;
+    }
     let { x, y } = o;
-    for (const p of ours) {
+    // 우리 선수·공, 그리고 먼저 선 상대(GK 포함)와도 겹치지 않게
+    for (const p of [...ours, ...placed]) {
       const dx = x - p.x;
       const dy = (y - p.y) * 1.5;
       const d = Math.hypot(dx, dy);
       if (d >= min) continue;
       // 같은 자리면 상대 골문 쪽(위)으로 비킨다
-      const [ux, uy] = d < 0.5 ? [0, -1] : [dx / d, dy / d];
+      const [ux, uy] = d < 0.5 ? (p.y < 12 ? [1, 0] : [0, -1]) : [dx / d, dy / d];
       x = clampPct(p.x + ux * min);
       y = clampPct(p.y + (uy * min) / 1.5);
     }
+    placed.push({ x, y });
     return { x, y };
   });
 }
