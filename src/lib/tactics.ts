@@ -2135,7 +2135,11 @@ export function buildOptions(
   // 먼 포스트: 측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 선수가 먼 포스트로 뛴다
   if ((H.col === 0 || H.col === GRID_COLS - 1) && H.row >= 4) {
     const fp = cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS);
-    const t = field.filter((s) => s.slot !== holder).sort((a, z) => Math.abs(c(z.slot).col - H.col) - Math.abs(c(a.slot).col - H.col))[0];
+    // 먼 골대로 뛸 사람 = 반대편에서 가장 앞에 있는 공격수 (피보·아라). 뒤에 남는 픽소는 마지막 후보 (정현님 12/7)
+    const far = (s: Spot) => Math.abs(c(s.slot).col - H.col);
+    const score = (s: Spot) =>
+      c(s.slot).row * 2 + far(s) + (s.position === "PIVO" ? 3 : s.position === "ALA" ? 1 : s.position === "FIXO" ? -6 : 0);
+    const t = field.filter((s) => s.slot !== holder && far(s) >= 1).sort((a, z) => score(z) - score(a))[0];
     if (fp && t && free(fp))
       add({
         key: "farpost",
