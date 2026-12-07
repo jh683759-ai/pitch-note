@@ -61,6 +61,7 @@ import {
   startCounterAt,
   flowView,
   continueSim,
+  wonToCounter,
   isOppSim,
   defendOptions,
   applyDefOption,
@@ -555,19 +556,25 @@ export function BoardEditor({
       : [];
   // 감독형이면 그 감독다운 것(+슛)만. 이 자리에서 하나도 없을 때만 기본 2개
   const coachOnly = allOptions.filter((o) => o.mine || o.key === "shot");
-  const noCoachHere = locked && !coachOnly.some((o) => o.key !== "shot");
   const MAIN = 4 + (allOptions[0]?.key === "shot" ? 1 : 0);
-  const options = locked
-    ? noCoachHere
-      ? [...coachOnly, ...allOptions.filter((o) => o.key !== "shot")].slice(0, 3)
-      : coachOnly
-    : moreOpts
-      ? allOptions
-      : allOptions.slice(0, MAIN);
+  const options = locked ? coachOnly : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
   const choose = (o: UiOpt) => {
-    update(o.apply);
+    // 수비에서 뺏으면 버튼 없이 바로 그 자리에서 공격 전환
+    const next = o.apply(board);
+    const toCounter = oppSim ? wonToCounter(next, simSit) : null;
+    update((b) => {
+      const a = o.apply(b);
+      return (oppSim && wonToCounter(a, simSit)?.board) || a;
+    });
+    if (toCounter) {
+      setSit("counter");
+      setLastResult(`${o.result ?? ""} ${nameOf(toCounter.slot)} 뺏음. 바로 역습`.trim());
+      setPick(null);
+      setMoreOpts(false);
+      return;
+    }
     if (roll) setSit("defend");
     setLastResult(o.result);
     setPick(null);
@@ -725,7 +732,6 @@ export function BoardEditor({
               <b className="text-pitch">★ {style.coach}형</b> {sit === "attack" ? COACH_WHY[style.id] : style.concept[sit]}
             </p>
           )}
-          {noCoachHere && style && <p className="text-[11px] text-muted">이 자리에선 {style.coach}형 움직임이 없어 기본만 보여요.</p>}
           <ol className="space-y-1.5">
             {options.map((o, i) => {
               const on = preview?.key === o.key;
