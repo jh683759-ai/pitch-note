@@ -1469,14 +1469,16 @@ function PositionGuide({ position, sit, coach, coachName }: { position: Position
   const [l1, l2, l3] = POSITION_LABELS[ourBall(sit) ? "ours" : "theirs"];
   // 감독을 골랐으면 핵심 역할 한 줄은 그 감독형으로 (정현님 12/4)
   const role = coach ? COACH_ROLE[coach]?.[position]?.[ourBall(sit) ? "ours" : "theirs"] : undefined;
+  // 정현님 12/7: 감독을 골랐으면 그 감독형 역할 한 줄만 (기본 세 줄은 감독 안 골랐을 때만)
+  if (role)
+    return (
+      <p className="mt-1 text-xs">
+        <span className="mr-1 font-semibold text-pitch">★ {coachName}형</span>
+        {role}
+      </p>
+    );
   return (
     <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-      {role && (
-        <>
-          <dt className="font-semibold text-pitch">★ {coachName}형</dt>
-          <dd className="font-semibold">{role}</dd>
-        </>
-      )}
       <dt className="font-semibold text-pitch">{l1}</dt>
       <dd>{g.move}</dd>
       <dt className="font-semibold text-pitch">{l2}</dt>
