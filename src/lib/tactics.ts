@@ -2135,12 +2135,18 @@ export function buildOptions(
   // 먼 포스트: 측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 선수가 먼 포스트로 뛴다
   if ((H.col === 0 || H.col === GRID_COLS - 1) && H.row >= 4) {
     const fp = cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS);
-    const t = field.filter((s) => s.slot !== holder).sort((a, z) => Math.abs(c(z.slot).col - H.col) - Math.abs(c(a.slot).col - H.col))[0];
+    // 먼 골대 = 반대편에서 가장 앞에 있는 공격수 (보통 피보, 다음 반대편 아라의 백도어). 픽소는 로테이션으로 이미 상대 진영에 올라와 있을 때만 (정현님 12/7, FIFA Training Centre·futsal.tech)
+    const far = (s: Spot) => Math.abs(c(s.slot).col - H.col);
+    const score = (s: Spot) =>
+      c(s.slot).row * 2 + far(s) + (s.position === "PIVO" ? 3 : s.position === "ALA" ? 1 : s.position === "FIXO" ? -6 : 0);
+    const t = field
+      .filter((s) => s.slot !== holder && far(s) >= 1 && (s.position !== "FIXO" || c(s.slot).row >= 4))
+      .sort((a, z) => score(z) - score(a))[0];
     if (fp && t && free(fp))
       add({
         key: "farpost",
         name: "먼 포스트 크로스",
-        how: "측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 선수가 먼 포스트로 뛴다",
+        how: `측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 ${t.position === "PIVO" ? "피보가 먼 포스트에 미리 서 있다가" : t.position === "FIXO" ? "앞까지 올라온 픽소가" : "아라가 수비 뒤로 파고들어"} 마무리`,
         ball: cellCenter(fp),
         moves: { [t.slot]: cellCenter(fp) },
         receiver: t.slot,
