@@ -2489,6 +2489,29 @@ export function oppAt(b: Board, sit: Situation, n: number): Move[] {
   return n > 0 && path.length ? path[Math.min(n, path.length) - 1] : (b.extras.opp[sit] ?? autoOpp(b.players, sit));
 }
 
+/**
+ * 단계가 다 찼는데 아직 못 뺏었으면: 지금 우리·상대·공 자리 그대로 '수비'로 이어 간다 (정현님 12/7: 뺏을 때까지 계속).
+ * 수비 전환도 단계가 다 차면 5초가 지난 것 → 자리 잡은 수비.
+ */
+export function continueSim(b: Board, sit: Situation, to: Situation = "defend"): Board {
+  const view = flowView(b, sit);
+  const n = builtSteps(b, sit);
+  const ours: Move[] = [];
+  for (const s of b.spots) ours[s.slot] = endPos(view, b, sit, s.slot, n);
+  const opp = oppAt(b, sit, n);
+  const last = b.extras.ball[sit]?.at(-1);
+  const r = resetSim(resetSim(b, sit), to);
+  return {
+    ...r,
+    extras: {
+      ...r.extras,
+      from: { ...r.extras.from, [to]: ours },
+      opp: { ...r.extras.opp, [to]: opp },
+      ball: { ...r.extras.ball, [to]: last ? [last] : [] },
+    },
+  };
+}
+
 /** 시뮬레이션이 끝났나: 우리가 뺏었다 (공이 우리 선수 발밑) */
 export function simWon(view: { slot: number; x: number; y: number }[], b: Board, sit: Situation): number | null {
   const ball = b.extras.ball[sit] ?? [];
@@ -2624,8 +2647,8 @@ export function defendOptions(
       const carried = { x: clampPct(B.x - inward * 22), y: clampPct(B.y + 6) };
       out.push({
         key: "force",
-        name: "바깥으로 몰기",
-        how: "가운데 쪽에서 비스듬히 붙어 측면으로만 가게 만든다",
+        name: "구석으로 몰기",
+        how: "가운데 쪽에서 비스듬히 붙어 측면 구석으로만 가게 만든다",
         ours: { [p1.slot]: { x: clampPct(B.x + inward * 8), y: clampPct(B.y + 8) } },
         main: p1.slot,
         opp: shiftOpp({ [hi]: carried }),
@@ -2640,7 +2663,7 @@ export function defendOptions(
       const c = { x: clampPct(B.x + inward * 10), y: clampPct(B.y - 2) };
       out.push({
         key: "trap",
-        name: "측면에서 둘이 가두기",
+        name: "구석에 둘이 가두기",
         how: "한 명은 앞을, 한 명은 안쪽을 막아 줄 쪽으로 몰아넣는다",
         ours: { [p1.slot]: a, [p2.slot]: c },
         main: p1.slot,
@@ -2689,8 +2712,9 @@ export function defendOptions(
         }
       }
     }
-    // 내려서 지키기
-    {
+    // 내려서 지키기: 이미 내려와 있으면 더 내려가지 않는다. 이제는 구석으로 몰아 뺏을 때 (정현님 12/7)
+    const low = field.length > 0 && field.reduce((a, s) => a + ours.get(s.slot)!.y, 0) / field.length >= 55;
+    if (!low) {
       const ourMoves: Record<number, Move> = {};
       for (const s of field) {
         const m = ours.get(s.slot)!;
