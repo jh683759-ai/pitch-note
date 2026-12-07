@@ -1892,11 +1892,11 @@ export type BuildOption = {
  */
 export const COACH_MOVES: Record<string, MoveKey[]> = {
   simeone: ["long", "farpost", "diag", "carry"],
-  alonso: ["overlap", "pivot3", "diag", "switch"],
+  alonso: ["overlap", "pivot3", "diag", "switch", "short"],
   pep: ["short", "wall", "follow", "reset", "switch"],
   klopp: ["straight", "pivot3", "diag", "carry"],
   mourinho: ["short", "reset", "carry", "switch", "long"],
-  ferguson: ["overlap", "farpost", "cut", "switch"],
+  ferguson: ["overlap", "farpost", "cut", "switch", "diag"],
   ancelotti: ["cut", "wall", "diag", "carry"],
 };
 
@@ -2228,6 +2228,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     carry: "앞이 비면 패스보다 빠르게. 상대가 자리 잡기 전에 끝낸다",
   },
   alonso: {
+    short: "레버쿠젠은 뒤에서 짧게 주고받으며 상대를 끌어낸 뒤 측면으로 벌렸다",
     overlap: "레버쿠젠은 윙백이 높이 올라가 측면에서 2:1을 만들었다",
     pivot3: "최전방이 내려와 받으면 2선이 그 뒤로 뛰어든다. 3번째 사람이 핵심",
     diag: "측면 높은 곳의 윙백에게 대각으로 넣어 앞을 보고 받게 한다",
@@ -2254,6 +2255,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     long: "압박을 피해 한 번에 앞으로, 역습의 시작",
   },
   ferguson: {
+    diag: "맨유는 골키퍼가 측면 윙어에게 바로 던져 1:1을 만들었다. 측면이 먼저다",
     overlap: "측면에 둘을 붙여 크로스 기회를 만든다",
     farpost: "측면에서 올리고 먼 골대에 들어간다. 맨유의 기본 공식",
     cut: "측면 선수가 안으로 치고 들어오면 수비가 따라와 바깥이 빈다",
@@ -2331,9 +2333,9 @@ export const COACH_DEF: Record<string, DefKey[]> = {
   alonso: ["press", "trap", "intercept", "counterpress"],
   pep: ["counterpress", "press", "cover", "trap"],
   klopp: ["counterpress", "press", "trap", "intercept"],
-  mourinho: ["block", "delay", "recover", "cover"],
-  ferguson: ["delay", "press", "force", "recover"],
-  ancelotti: ["cover", "delay", "block", "recover"],
+  mourinho: ["block", "delay", "recover", "cover", "intercept"],
+  ferguson: ["delay", "press", "force", "recover", "trap"],
+  ancelotti: ["cover", "delay", "block", "recover", "intercept"],
 };
 export const COACH_DEF_WHY: Record<string, Partial<Record<DefKey, string>>> = {
   simeone: {
@@ -2365,18 +2367,21 @@ export const COACH_DEF_WHY: Record<string, Partial<Record<DefKey, string>>> = {
     delay: "덤비지 않고 늦춰서 수를 맞춘다",
     recover: "전원이 공보다 먼저 골문 쪽으로",
     cover: "위험한 패스 길만 막는다",
+    intercept: "길을 막아 두고 무리한 패스가 오면 끊어 바로 역습",
   },
   ferguson: {
     delay: "늦추며 수를 맞춘 뒤 측면 역습으로",
     press: "앞에서 강하게 붙는다",
     force: "바깥으로 몰아 크로스 싸움으로",
     recover: "뺏기면 빨리 돌아온다",
+    trap: "측면으로 몬 뒤 둘이 붙어 뺏는다. 뺏으면 바로 측면 역습",
   },
   ancelotti: {
     cover: "무리하지 않고 패스 길만 막는다. 선수 판단을 믿는다",
     delay: "수가 맞을 때까지 기다린다",
     block: "앞서면 내려서 지킨다",
     recover: "가운데부터 돌아와 닫는다",
+    intercept: "패스 길을 막아 두면 상대가 무리하게 찬다. 그때 끊는다",
   },
 };
 export const isCoachDef = (styleId: string | null | undefined, k: DefKey) => !!styleId && (COACH_DEF[styleId] ?? []).includes(k);
@@ -2512,6 +2517,17 @@ export function continueSim(b: Board, sit: Situation, to: Situation = "defend"):
   };
 }
 
+/** 수비에서 뺏었으면 그 자리 그대로 공격 전환을 시작한다 (정현님 12/7: 버튼 없이 바로). 못 뺏었으면 null */
+export function wonToCounter(b: Board, sit: Situation): { board: Board; slot: number } | null {
+  const view = flowView(b, sit);
+  const slot = simWon(view, b, sit);
+  if (slot == null) return null;
+  const n = builtSteps(b, sit);
+  const ours: Move[] = [];
+  for (const s of b.spots) ours[s.slot] = endPos(view, b, sit, s.slot, n);
+  return { board: startCounterAt(b, ours, oppAt(b, sit, n), slot), slot };
+}
+
 /** 시뮬레이션이 끝났나: 우리가 뺏었다 (공이 우리 선수 발밑) */
 export function simWon(view: { slot: number; x: number; y: number }[], b: Board, sit: Situation): number | null {
   const ball = b.extras.ball[sit] ?? [];
@@ -2555,6 +2571,8 @@ export function defendOptions(
   const out: DefOption[] = [];
   const wide = Bc.col === 0 || Bc.col === GRID_COLS - 1;
   const inward = B.x < 50 ? 1 : -1;
+  // 이미 내려와 있나 (필드 선수 평균이 우리 진영 깊숙이)
+  const low = field.length > 0 && field.reduce((a, s) => a + ours.get(s.slot)!.y, 0) / field.length >= 55;
 
   // 전환은 첫 순간(5초)만. 그 뒤는 자리 잡은 수비와 같다
   if (sit === "transition" && n === 0) {
@@ -2696,7 +2714,8 @@ export function defendOptions(
           result: "앞 길이 막히자 상대가 뒤로 돌렸다",
         });
         // 가로채기: 받을 사람이 우리 선수와 가까우면
-        if (d(ours.get(guard.slot)!, r.o) < 26) {
+        // 내려와 있으면 상대가 우리 블록 앞으로 패스를 넣어야 해서 끊을 기회가 온다
+        if (d(ours.get(guard.slot)!, r.o) < (low ? 40 : 26)) {
           const cut = { x: clampPct(r.o.x + (B.x - r.o.x) * 0.2), y: clampPct(r.o.y + (B.y - r.o.y) * 0.2) };
           out.push({
             key: "intercept",
@@ -2713,7 +2732,6 @@ export function defendOptions(
       }
     }
     // 내려서 지키기: 이미 내려와 있으면 더 내려가지 않는다. 이제는 구석으로 몰아 뺏을 때 (정현님 12/7)
-    const low = field.length > 0 && field.reduce((a, s) => a + ours.get(s.slot)!.y, 0) / field.length >= 55;
     if (!low) {
       const ourMoves: Record<number, Move> = {};
       for (const s of field) {
