@@ -60,6 +60,7 @@ import {
   startTransitionAt,
   startCounterAt,
   flowView,
+  continueSim,
   isOppSim,
   defendOptions,
   applyDefOption,
@@ -356,7 +357,8 @@ export function BoardEditor({
   const built = builtSteps(bb, sit);
   const steps = built;
   // 선수를 고르거나 화살표를 그릴 때는 그 상황 화살표를 다 보여 준다
-  const focus = sel != null || arrowMode ? null : built + 1;
+  // 정현님 12/7: 선수·칸을 눌러도 지금 단계 그대로 (전으로 돌아가지 않게). 화살표를 직접 그릴 때만 다 보여 준다
+  const focus = arrowMode ? null : built + 1;
   const posAt = (s: Spot) => {
     const ms = ofSit(s.moves);
     if (focus == null || ms.length === 0) return s;
@@ -498,9 +500,15 @@ export function BoardEditor({
       : def
         ? (COACH_DEF_WHY[style.id]?.[k as DefOption["key"]] ?? style.concept[sit])
         : (COACH_MOVE_WHY[style.id]?.[k as BuildOption["key"]] ?? COACH_WHY[style.id]);
+  // 정현님 12/7: 수비는 공을 뺏을 때까지 계속. 단계가 다 차면 지금 자리 그대로 '수비'로 이어 간다
+  const roll = oppSim && won == null && atLimit;
+  const simSit: Situation = roll ? "defend" : sit;
+  const simB = roll ? continueSim(bb, sit) : bb;
+  const simView = roll ? flowView(simB, "defend") : view;
+  const simN = roll ? 0 : built;
   const allOptions: UiOpt[] = oppSim
-    ? won == null && !atLimit
-      ? defendOptions(bb, sit, view, board.extras.style).map((o) => {
+    ? won == null
+      ? defendOptions(simB, simSit, simView, board.extras.style).map((o) => {
           const mine = isCoachDef(board.extras.style, o.key);
           return {
             key: o.key,
@@ -509,12 +517,16 @@ export function BoardEditor({
             why: DEF_WHY[o.key],
             coachWhy: coachWhyOf(o.key, mine, true),
             mine,
-            from: endPos(view, bb, sit, o.main, built),
-            to: o.ours[o.main] ?? endPos(view, bb, sit, o.main, built),
+            from: endPos(simView, simB, simSit, o.main, simN),
+            to: o.ours[o.main] ?? endPos(simView, simB, simSit, o.main, simN),
             runs: Object.entries(o.ours).map(([slot, to]) => ({ slot: Number(slot), to })),
             receiver: null,
             react: o.ball,
-            apply: (b: Board) => applyDefOption(withSimStart(b, sit, view), sit, view, o),
+            apply: (b: Board) => {
+              const start = withSimStart(b, sit, view);
+              const r = roll ? continueSim(start, sit) : start;
+              return applyDefOption(r, simSit, roll ? flowView(r, "defend") : view, o);
+            },
             result: o.result,
           };
         })
@@ -556,6 +568,7 @@ export function BoardEditor({
   const [lastResult, setLastResult] = useState<string | null>(null);
   const choose = (o: UiOpt) => {
     update(o.apply);
+    if (roll) setSit("defend");
     setLastResult(o.result);
     setPick(null);
     setMoreOpts(false);
@@ -675,8 +688,6 @@ export function BoardEditor({
             공격 전환으로 이어 하기
           </button>,
         )
-      ) : oppSim && atLimit ? (
-        doneBox(`${MAX_MOVES}단계 동안 지켰어요. 골문은 안 열렸어요.`)
       ) : !oppSim && (holder == null || shotDone) ? (
         doneBox(
           shotDone ? "슛으로 끝났어요." : "공 가진 선수를 찾을 수 없어요.",
