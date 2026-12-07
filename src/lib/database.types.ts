@@ -422,6 +422,90 @@ export type Database = {
           },
         ];
       };
+      coach_guide_daily: {
+        Row: {
+          card_id: string;
+          context: string | null;
+          created_at: string;
+          day: string;
+          match_id: string | null;
+          model: string | null;
+          question: string;
+          stage: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          card_id: string;
+          context?: string | null;
+          created_at?: string;
+          day: string;
+          match_id?: string | null;
+          model?: string | null;
+          question: string;
+          stage: string;
+        };
+        Update: {
+          card_id?: string;
+          context?: string | null;
+          created_at?: string;
+          day?: string;
+          match_id?: string | null;
+          model?: string | null;
+          question?: string;
+          stage?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "coach_guide_daily_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      coach_reflections: {
+        Row: {
+          body: string;
+          card_id: string;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          match_id: string | null;
+          question: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          card_id: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          match_id?: string | null;
+          question: string;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          card_id?: string;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          match_id?: string | null;
+          question?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "coach_reflections_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       tactic_boards: {
         Row: {
           created_at: string;
@@ -429,6 +513,9 @@ export type Database = {
           id: string;
           match_id: string;
           note: string | null;
+          players: number;
+          extras: Json;
+          quarter: number | null;
           sort_order: number;
           title: string;
           updated_at: string;
@@ -441,6 +528,9 @@ export type Database = {
           id?: string;
           match_id: string;
           note?: string | null;
+          players?: number;
+          extras?: Json;
+          quarter?: number | null;
           sort_order?: number;
           title?: string;
           updated_at?: string;
@@ -452,6 +542,9 @@ export type Database = {
           id?: string;
           match_id?: string;
           note?: string | null;
+          players?: number;
+          extras?: Json;
+          quarter?: number | null;
           sort_order?: number;
           title?: string;
           updated_at?: string;
@@ -472,6 +565,7 @@ export type Database = {
           arrow_x: number | null;
           arrow_y: number | null;
           board_id: string;
+          moves: Json;
           player_id: string | null;
           position: string;
           role: string | null;
@@ -484,6 +578,7 @@ export type Database = {
           arrow_x?: number | null;
           arrow_y?: number | null;
           board_id: string;
+          moves?: Json;
           player_id?: string | null;
           position: string;
           role?: string | null;
@@ -495,6 +590,7 @@ export type Database = {
           arrow_x?: number | null;
           arrow_y?: number | null;
           board_id?: string;
+          moves?: Json;
           player_id?: string | null;
           position?: string;
           role?: string | null;
