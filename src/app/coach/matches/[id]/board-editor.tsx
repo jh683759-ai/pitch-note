@@ -475,8 +475,7 @@ export function BoardEditor({
   };
   // 정현님 12/4: 감독을 골랐으면 포메이션·간격·전술은 그 감독으로 고정, 선택지도 그 감독 컨셉에 맞는 것만
   const locked = !!style;
-  const holder = oppSim ? null : ballHolder(view, bb, sit);
-  const holderAt = holder != null ? endPos(view, bb, sit, holder, built) : null;
+  const holder0 = oppSim ? null : ballHolder(view, bb, sit);
   const won = oppSim ? simWon(view, bb, sit) : null;
   const oppBall = oppSim && won == null ? (storedBall.at(-1) ?? null) : null;
   const atLimit = built >= MAX_MOVES || storedBall.length > MAX_BALL - 2;
@@ -502,12 +501,16 @@ export function BoardEditor({
       : def
         ? (COACH_DEF_WHY[style.id]?.[k as DefOption["key"]] ?? style.concept[sit])
         : (COACH_MOVE_WHY[style.id]?.[k as BuildOption["key"]] ?? COACH_WHY[style.id]);
-  // 정현님 12/7: 수비는 공을 뺏을 때까지 계속. 단계가 다 차면 지금 자리 그대로 '수비'로 이어 간다
-  const roll = oppSim && won == null && atLimit;
-  const simSit: Situation = roll ? "defend" : sit;
-  const simB = roll ? continueSim(bb, sit) : bb;
-  const simView = roll ? flowView(simB, "defend") : view;
+  // 정현님 12/7: 4단계에서 끝내지 않는다. 단계가 다 차면 지금 자리 그대로 이어 간다
+  // (수비·수비 전환 → 공 뺏을 때까지 수비, 공격·공격 전환 → 슛하거나 뺏길 때까지 공격)
+  const rollTo: Situation = oppSim ? "defend" : "attack";
+  const roll = atLimit && (oppSim ? won == null : holder0 != null && !shotDone);
+  const simSit: Situation = roll ? rollTo : sit;
+  const simB = roll ? continueSim(bb, sit, rollTo) : bb;
+  const simView = roll ? flowView(simB, rollTo) : view;
   const simN = roll ? 0 : built;
+  const holder = roll ? ballHolder(simView, simB, simSit) : holder0;
+  const holderAt = holder != null ? endPos(simView, simB, simSit, holder, simN) : null;
   const allOptions: UiOpt[] = oppSim
     ? won == null
       ? defendOptions(simB, simSit, simView, board.extras.style).map((o) => {
@@ -526,34 +529,36 @@ export function BoardEditor({
             react: o.ball,
             apply: (b: Board) => {
               const start = withSimStart(b, sit, view);
-              const r = roll ? continueSim(start, sit) : start;
-              return applyDefOption(r, simSit, roll ? flowView(r, "defend") : view, o);
+              const r = roll ? continueSim(start, sit, rollTo) : start;
+              return applyDefOption(r, simSit, roll ? flowView(r, rollTo) : view, o);
             },
             result: o.result,
           };
         })
       : []
     : holder != null && !shotDone
-      ? buildOptions(bb, sit, view, board.extras.style)
-          .filter((o) => !atLimit || o.key === "shot")
-          .map((o) => {
-            const mine = isCoachMove(board.extras.style, o.key);
-            return {
-              key: o.key,
-              name: o.name,
-              how: o.how,
-              why: MOVE_WHY[o.key],
-              coachWhy: coachWhyOf(o.key, mine, false),
-              mine,
-              from: holderAt!,
-              to: o.ball,
-              runs: Object.entries(o.moves).map(([slot, to]) => ({ slot: Number(slot), to })),
-              receiver: o.receiver,
-              react: null,
-              apply: (b: Board) => applyBuildOption(withSimStart(b, sit, view), sit, view, o),
-              result: null,
-            };
-          })
+      ? buildOptions(simB, simSit, simView, board.extras.style).map((o) => {
+          const mine = isCoachMove(board.extras.style, o.key);
+          return {
+            key: o.key,
+            name: o.name,
+            how: o.how,
+            why: MOVE_WHY[o.key],
+            coachWhy: coachWhyOf(o.key, mine, false),
+            mine,
+            from: holderAt!,
+            to: o.ball,
+            runs: Object.entries(o.moves).map(([slot, to]) => ({ slot: Number(slot), to })),
+            receiver: o.receiver,
+            react: null,
+            apply: (b: Board) => {
+              const start = withSimStart(b, sit, view);
+              const r = roll ? continueSim(start, sit, rollTo) : start;
+              return applyBuildOption(r, simSit, roll ? flowView(r, rollTo) : view, o);
+            },
+            result: null,
+          };
+        })
       : [];
   // 감독형이면 그 감독다운 것(+슛)만. 이 자리에서 하나도 없을 때만 기본 2개
   const coachOnly = allOptions.filter((o) => o.mine || o.key === "shot");
@@ -576,7 +581,7 @@ export function BoardEditor({
       setMoreOpts(false);
       return;
     }
-    if (roll) setSit("defend");
+    if (roll) setSit(simSit);
     setLastResult(o.result);
     setPick(null);
     setMoreOpts(false);
@@ -784,7 +789,6 @@ export function BoardEditor({
               {moreOpts ? "다른 선택지 접기" : `다른 선택지 ${allOptions.length - MAIN}`}
             </button>
           )}
-          {!oppSim && atLimit && <p className="text-xs text-muted">단계는 {MAX_MOVES}개까지예요. 슛하거나 여기서 끝내요.</p>}
           {!oppSim && (built > 0 || sit === "counter") && (
             <button type="button" onClick={loseHere} className="min-h-10 w-full rounded-lg border border-danger/50 text-xs text-danger">
               여기서 뺏기면? → 수비 전환
@@ -1180,6 +1184,7 @@ export function BoardEditor({
         <section className="rounded-xl border border-line p-3">
           <h2 className="text-sm font-semibold">
             포지션별 역할 · <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label}</span>
+            {style && <span className="ml-1 text-pitch">★ {style.coach}형</span>}
           </h2>
           <ul className="mt-2 space-y-3">
             {POSITIONS.filter((p) => board.spots.some((s) => s.position === p.value)).map((p) => {
@@ -1193,7 +1198,7 @@ export function BoardEditor({
                     {p.label}
                     {names.length > 0 && <span className="ml-1 font-normal text-muted">{names.join(", ")}</span>}
                   </p>
-                  <PositionGuide position={p.value} sit={sit} coach={style?.id} coachName={style?.coach} />
+                  <PositionGuide position={p.value} sit={sit} coach={style?.id} />
                 </li>
               );
             })}
@@ -1463,20 +1468,25 @@ function ZoneCard({ cell }: { cell: Cell }) {
   );
 }
 
-/** 한 포지션의 옵션 세 줄: 움직임 · 패스(막기) · 드리블(뺏으면) */
+/** 한 포지션의 옵션. 감독을 골랐으면 그 감독형 한두 줄만, 아니면 기본 세 줄: 움직임 · 패스(막기) · 드리블(뺏으면) */
 function PositionGuide({ position, sit, coach, coachName }: { position: Position; sit: Situation; coach?: string; coachName?: string }) {
+  // 감독을 골랐으면 그 감독형 역할 한두 줄로 바꾼다 (정현님 12/7)
+  const lines = coach ? COACH_ROLE[coach]?.[position]?.[sit] : undefined;
+  if (lines?.length)
+    return (
+      <div className="mt-1 text-xs">
+        {coachName && <p className="font-semibold text-pitch">★ {coachName}형</p>}
+        <ul className="mt-0.5 space-y-0.5">
+          {lines.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      </div>
+    );
   const g = POSITION_GUIDE[position][sit];
   const [l1, l2, l3] = POSITION_LABELS[ourBall(sit) ? "ours" : "theirs"];
-  // 감독을 골랐으면 핵심 역할 한 줄은 그 감독형으로 (정현님 12/4)
-  const role = coach ? COACH_ROLE[coach]?.[position]?.[ourBall(sit) ? "ours" : "theirs"] : undefined;
   return (
     <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-      {role && (
-        <>
-          <dt className="font-semibold text-pitch">★ {coachName}형</dt>
-          <dd className="font-semibold">{role}</dd>
-        </>
-      )}
       <dt className="font-semibold text-pitch">{l1}</dt>
       <dd>{g.move}</dd>
       <dt className="font-semibold text-pitch">{l2}</dt>
