@@ -1162,6 +1162,7 @@ export function BoardEditor({
         <section className="rounded-xl border border-line p-3">
           <h2 className="text-sm font-semibold">
             포지션별 역할 · <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label}</span>
+            {style && <span className="ml-1 text-pitch">★ {style.coach}형</span>}
           </h2>
           <ul className="mt-2 space-y-3">
             {POSITIONS.filter((p) => board.spots.some((s) => s.position === p.value)).map((p) => {
@@ -1175,7 +1176,7 @@ export function BoardEditor({
                     {p.label}
                     {names.length > 0 && <span className="ml-1 font-normal text-muted">{names.join(", ")}</span>}
                   </p>
-                  <PositionGuide position={p.value} sit={sit} coach={style?.id} coachName={style?.coach} />
+                  <PositionGuide position={p.value} sit={sit} coach={style?.id} />
                 </li>
               );
             })}
@@ -1445,20 +1446,25 @@ function ZoneCard({ cell }: { cell: Cell }) {
   );
 }
 
-/** 한 포지션의 옵션 세 줄: 움직임 · 패스(막기) · 드리블(뺏으면) */
+/** 한 포지션의 옵션. 감독을 골랐으면 그 감독형 한두 줄만, 아니면 기본 세 줄: 움직임 · 패스(막기) · 드리블(뺏으면) */
 function PositionGuide({ position, sit, coach, coachName }: { position: Position; sit: Situation; coach?: string; coachName?: string }) {
+  // 감독을 골랐으면 그 감독형 역할 한두 줄로 바꾼다 (정현님 12/7)
+  const lines = coach ? COACH_ROLE[coach]?.[position]?.[sit] : undefined;
+  if (lines?.length)
+    return (
+      <div className="mt-1 text-xs">
+        {coachName && <p className="font-semibold text-pitch">★ {coachName}형</p>}
+        <ul className="mt-0.5 space-y-0.5">
+          {lines.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      </div>
+    );
   const g = POSITION_GUIDE[position][sit];
   const [l1, l2, l3] = POSITION_LABELS[ourBall(sit) ? "ours" : "theirs"];
-  // 감독을 골랐으면 핵심 역할 한 줄은 그 감독형으로 (정현님 12/4)
-  const role = coach ? COACH_ROLE[coach]?.[position]?.[ourBall(sit) ? "ours" : "theirs"] : undefined;
   return (
     <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-      {role && (
-        <>
-          <dt className="font-semibold text-pitch">★ {coachName}형</dt>
-          <dd className="font-semibold">{role}</dd>
-        </>
-      )}
       <dt className="font-semibold text-pitch">{l1}</dt>
       <dd>{g.move}</dd>
       <dt className="font-semibold text-pitch">{l2}</dt>
