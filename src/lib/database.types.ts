@@ -395,6 +395,9 @@ export type Database = {
           id: string;
           match_id: string;
           note: string | null;
+          players: number;
+          extras: Json;
+          quarter: number | null;
           sort_order: number;
           title: string;
           updated_at: string;
@@ -407,6 +410,9 @@ export type Database = {
           id?: string;
           match_id: string;
           note?: string | null;
+          players?: number;
+          extras?: Json;
+          quarter?: number | null;
           sort_order?: number;
           title?: string;
           updated_at?: string;
@@ -418,6 +424,9 @@ export type Database = {
           id?: string;
           match_id?: string;
           note?: string | null;
+          players?: number;
+          extras?: Json;
+          quarter?: number | null;
           sort_order?: number;
           title?: string;
           updated_at?: string;
@@ -438,6 +447,7 @@ export type Database = {
           arrow_x: number | null;
           arrow_y: number | null;
           board_id: string;
+          moves: Json;
           player_id: string | null;
           position: string;
           role: string | null;
@@ -450,6 +460,7 @@ export type Database = {
           arrow_x?: number | null;
           arrow_y?: number | null;
           board_id: string;
+          moves?: Json;
           player_id?: string | null;
           position: string;
           role?: string | null;
@@ -461,6 +472,7 @@ export type Database = {
           arrow_x?: number | null;
           arrow_y?: number | null;
           board_id?: string;
+          moves?: Json;
           player_id?: string | null;
           position?: string;
           role?: string | null;
