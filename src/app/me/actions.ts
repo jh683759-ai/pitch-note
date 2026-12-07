@@ -70,3 +70,28 @@ export async function setMyRsvp(matchId: string, answer: "yes" | "no" | null): P
   revalidatePath("/me", "layout");
   return { error: null };
 }
+
+/** 경기 다음 날 컨디션 체크 (본인, 내가 뛴 최근 경기). 다시 저장하면 고친다. */
+export async function saveCheckin(input: {
+  matchId: string;
+  rpe: number;
+  minutes: number | null;
+  body: string;
+  parts: string[];
+}): Promise<{ error: string | null }> {
+  const rpe = Number.isInteger(input.rpe) && input.rpe >= 0 && input.rpe <= 10 ? input.rpe : null;
+  if (rpe == null) return { error: "힘든 정도를 골라 주세요." };
+  if (!["good", "ok", "sore", "hurt"].includes(input.body)) return { error: "몸 상태를 골라 주세요." };
+  const minutes = input.minutes && Number.isInteger(input.minutes) && input.minutes >= 1 && input.minutes <= 300 ? input.minutes : null;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_checkin", {
+    p_match_id: input.matchId,
+    p_rpe: rpe,
+    p_minutes: minutes,
+    p_body: input.body,
+    p_parts: [...new Set(input.parts)],
+  });
+  if (error) return { error: "저장하지 못했어요. 경기 뒤 7일이 지났을 수 있어요." };
+  revalidatePath("/me", "layout");
+  return { error: null };
+}

@@ -985,6 +985,86 @@ await as("authenticated", COACH, async () => {
   ok("경기를 지우면 작전판도 함께 지워진다");
 });
 
+// --- 13. 컨디션 체크 + 세트피스 약속 ------------------------------------------
+console.log("컨디션 체크 · 세트피스");
+const ck = await as("authenticated", COACH, async () => {
+  const [m] = await q(`insert into matches (season_id, played_on, opponent, our_score, their_score) values ($1, today_kst(), '체크상대', 3, 2) returning id`, [ids.season]);
+  await q(`select set_attendance($1, $2::jsonb)`, [m.id, JSON.stringify([{ player_id: PP.D, status: "played" }, { player_id: PP.E, status: "bench" }])]);
+  const [old] = await q(`insert into matches (season_id, played_on, opponent, our_score, their_score) values ($1, today_kst() - 10, '옛날상대', 1, 1) returning id`, [ids.season]);
+  await q(`select set_attendance($1, $2::jsonb)`, [old.id, JSON.stringify([{ player_id: PP.D, status: "played" }])]);
+  return { id: m.id, old: old.id };
+});
+
+await as("authenticated", PL, async () => {
+  const [{ c }] = await q(`select my_checkin() as c`);
+  assert.equal(c.match_id, ck.id);
+  assert.equal(c.answered, null);
+  ok("선수: 내가 뛴 최근 경기가 컨디션 체크로 뜬다");
+  await q(`select save_checkin($1, 7::smallint, 40::smallint, 'sore', array['hamstring'])`, [ck.id]);
+  await q(`select save_checkin($1, 6::smallint, 40::smallint, 'hurt', array['hamstring','knee'])`, [ck.id]);
+  const [{ c: c2 }] = await q(`select my_checkin() as c`);
+  assert.deepEqual([c2.answered.rpe, c2.answered.body, c2.answered.sore_parts], [6, "hurt", ["hamstring", "knee"]]);
+  ok("다시 저장하면 고친다");
+  await q(`select save_checkin($1, 3::smallint, null, 'good', array['knee'])`, [ck.id]);
+  const [row] = await q(`select body, sore_parts from match_checkins where match_id = $1`, [ck.id]);
+  assert.deepEqual([row.body, row.sore_parts], ["good", []]);
+  ok("몸 상태가 좋으면 아픈 부위는 비운다");
+  await q(`select save_checkin($1, 6::smallint, 40::smallint, 'sore', array['hamstring'])`, [ck.id]);
+  await rejects(q(`select save_checkin($1, 5::smallint, null, 'ok', '{}')`, [ck.old]), /최근 경기만/, "7일 지난 경기는 체크 못 한다");
+  await rejects(q(`select save_checkin($1, 11::smallint, null, 'ok', '{}')`, [ck.id]), /check/, "힘든 정도는 0~10");
+  await rejects(q(`insert into match_checkins (match_id, player_id, rpe, body) values ($1, $2, 1, 'ok')`, [ck.id, PP.D]), /permission denied/, "테이블에 직접 쓰지 못한다");
+  await rejects(q(`insert into set_plays (situation, side, title, steps) values ('corner', 'attack', '몰래', '{a}')`), /permission denied/, "선수는 세트피스를 못 쓴다");
+});
+
+await as("authenticated", PL2, async () => {
+  await rejects(q(`select save_checkin($1, 5::smallint, null, 'ok', '{}')`, [ck.id]), /최근 경기만/, "벤치였던 선수는 체크할 경기가 없다");
+  assert.equal((await q(`select * from match_checkins`)).length, 0);
+  ok("다른 선수의 체크는 안 보인다");
+});
+
+await as("authenticated", REC, async () => {
+  assert.equal((await q(`select * from match_checkins`)).length, 0);
+  ok("기록원은 컨디션 체크가 안 보인다");
+  await rejects(q(`select save_set_plays('[]'::jsonb)`), /감독만/, "기록원은 세트피스를 못 쓴다");
+});
+
+await as("authenticated", COACH, async () => {
+  const [r] = await q(`select rpe, minutes, rpe * minutes as srpe, body, sore_parts from match_checkins where match_id = $1`, [ck.id]);
+  assert.deepEqual([r.srpe, r.body, r.sore_parts], [240, "sore", ["hamstring"]]);
+  ok("감독은 체크를 본다 (sRPE = 힘든 정도 × 분)");
+
+  const plays = [
+    { situation: "kick_in", side: "attack", title: "킥인 원투", steps: ["키커 오른쪽", " 피보가 내려와 받기 ", "", "반대편 침투"] },
+    { situation: "corner", side: "defense", title: "코너 수비", steps: ["가까운 포스트 1명", "키커 앞 1명"] },
+  ];
+  await q(`select save_set_plays($1::jsonb)`, [JSON.stringify(plays)]);
+  await q(`select save_set_plays($1::jsonb)`, [JSON.stringify(plays)]);
+  const rows = await q(`select title, steps from set_plays order by sort_order`);
+  assert.deepEqual(rows.map((x) => x.title), ["킥인 원투", "코너 수비"]);
+  assert.deepEqual(rows[0].steps, ["키커 오른쪽", "피보가 내려와 받기", "반대편 침투"]);
+  ok("감독은 세트피스 약속을 통째로 저장한다 (빈 줄 빼고 다듬기)");
+  await rejects(q(`select save_set_plays($1::jsonb)`, [JSON.stringify(Array(5).fill(plays[0]))]), /4개까지/, "세트피스 약속은 4개까지");
+  await rejects(q(`select save_set_plays($1::jsonb)`, [JSON.stringify([{ ...plays[0], steps: [] }])]), /check/, "순서는 한 줄 이상");
+  assert.equal((await q(`select * from set_plays`)).length, 2);
+  ok("실패하면 원래 약속이 그대로 남는다");
+});
+
+await as("authenticated", PL, async () => {
+  assert.equal((await q(`select * from set_plays`)).length, 2);
+  ok("선수는 세트피스 약속을 읽는다");
+});
+
+await as("anon", null, async () => {
+  for (const t of ["match_checkins", "set_plays"]) await rejects(q(`select * from ${t}`), /permission denied/, `anon은 ${t}를 못 읽는다`);
+  await rejects(q(`select my_checkin()`), /permission denied/, "anon은 컨디션 체크 함수를 못 부른다");
+});
+
+await as("authenticated", COACH, async () => {
+  await q(`delete from matches where id in ($1, $2)`, [ck.id, ck.old]);
+  assert.equal((await q(`select * from match_checkins`)).length, 0);
+  ok("경기를 지우면 컨디션 체크도 함께 지워진다");
+});
+
 // --- 감독 노트 (오늘의 질문) -------------------------------------------------
 console.log("감독 노트");
 await as("authenticated", COACH, async () => {
