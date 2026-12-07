@@ -2222,12 +2222,14 @@ export const COACH_WHY: Record<string, string> = {
 /** 감독다운 움직임마다 왜 그 감독이 좋아하나 (선택지마다 다르게, 정현님 12/4) */
 export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = {
   simeone: {
+    shot: "찬스는 적다. 슛 각이 나오면 망설이지 말고 바로. 한 골이면 지킬 수 있다",
     long: "아틀레티코는 패스를 적게 하고 먼저 넣었다. 뒤에서 뺏길 위험 없이 한 번에 앞으로",
     farpost: "세트피스·크로스로 한 골을 만드는 팀. 먼 골대에 한 명이 꼭 들어간다",
     diag: "받는 사람이 앞을 보고 받아야 두세 번 만에 슛까지 간다",
     carry: "앞이 비면 패스보다 빠르게. 상대가 자리 잡기 전에 끝낸다",
   },
   alonso: {
+    shot: "측면에서 안으로 들어와 만든 기회. 앞을 보고 받았으니 바로 때린다",
     short: "레버쿠젠은 뒤에서 짧게 주고받으며 상대를 끌어낸 뒤 측면으로 벌렸다",
     overlap: "레버쿠젠은 윙백이 높이 올라가 측면에서 2:1을 만들었다",
     pivot3: "최전방이 내려와 받으면 2선이 그 뒤로 뛰어든다. 3번째 사람이 핵심",
@@ -2235,6 +2237,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     switch: "한쪽에 수를 모은 뒤 반대 윙백에게 넘겨 빈 쪽을 친다",
   },
   pep: {
+    shot: "패스로 수비를 다 끌어낸 끝. 빈 곳이 보이면 그때 정확하게 넣는다",
     short: "공을 지키는 게 먼저. 뒤에서부터 짧게 연결해 상대를 끌어낸다",
     wall: "주고 바로 뛰어 2:1. 짧은 패스로 수비 한 명을 지운다",
     follow: "받은 동료 옆에 늘 각도를 만든다. 삼각형이 끊기지 않게",
@@ -2242,12 +2245,14 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     switch: "한쪽으로 끌어당긴 뒤 반대편 1:1을 만든다",
   },
   klopp: {
+    shot: "되찾고 몇 번 안에 슛까지. 수비가 자리 잡기 전에 끝낸다",
     straight: "받자마자 앞으로. 수비 둘 사이로 곧게 찌른다",
     pivot3: "최전방이 버티는 사이 여럿이 빠르게 뛰어든다",
     diag: "공을 뺏은 직후 가장 빨리 앞으로 가는 길",
     carry: "앞이 비면 바로 몰고 간다. 상대가 돌아오기 전에",
   },
   mourinho: {
+    shot: "상대 약점을 찔러 만든 한 번의 기회. 놓치지 말고 마무리",
     short: "먼저 안전하게. 뒤에서 뺏기는 실점을 막는다",
     reset: "무리하지 않는다. 상대가 앞으로 나오게 기다린다",
     carry: "상대가 나온 뒤 생긴 빈 공간을 몰고 친다",
@@ -2255,6 +2260,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     long: "압박을 피해 한 번에 앞으로, 역습의 시작",
   },
   ferguson: {
+    shot: "측면 1:1과 크로스 끝은 슛. 먼 골대까지 들어가 끝까지 노린다",
     diag: "맨유는 골키퍼가 측면 윙어에게 바로 던져 1:1을 만들었다. 측면이 먼저다",
     overlap: "측면에 둘을 붙여 크로스 기회를 만든다",
     farpost: "측면에서 올리고 먼 골대에 들어간다. 맨유의 기본 공식",
@@ -2262,6 +2268,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     switch: "넓게 벌려 반대편 측면에 1:1을 만든다",
   },
   ancelotti: {
+    shot: "잘하는 선수가 편하게 받았다. 판단은 선수에게, 보이면 찬다",
     cut: "잘하는 선수가 1:1을 하도록 맡긴다. 안으로 들어오면 슛 각도",
     wall: "기술 좋은 둘이 짧게 주고받아 수비를 벗긴다",
     diag: "선수 판단을 믿고 앞을 보는 패스",

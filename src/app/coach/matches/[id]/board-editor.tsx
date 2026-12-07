@@ -495,8 +495,9 @@ export function BoardEditor({
     apply: (b: Board) => Board;
     result: string | null;
   };
+  // 슛도 그 감독다운 이유를 붙인다 (정현님 12/7)
   const coachWhyOf = (k: string, mine: boolean, def: boolean) =>
-    !style || !mine
+    !style || !(mine || k === "shot")
       ? null
       : def
         ? (COACH_DEF_WHY[style.id]?.[k as DefOption["key"]] ?? style.concept[sit])
