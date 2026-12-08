@@ -2247,7 +2247,9 @@ export function spreadOurs(pos: Map<number, Move>, keep: Set<number>): Map<numbe
   for (const slot of order) {
     const p = pos.get(slot)!;
     if (keep.has(slot) || !clash(p)) {
-      out.set(slot, p);
+      // 지켜야 하는 선수라도 GK 바로 위에 서면 한 줄 앞으로 (GK·픽소 겹침)
+      const gk = out.get(0);
+      out.set(slot, slot !== 0 && gk && Math.hypot(p.x - gk.x, (p.y - gk.y) * 1.5) < 15 ? { x: p.x, y: clampPct(gk.y - 11) } : p);
       continue;
     }
     const tries = [

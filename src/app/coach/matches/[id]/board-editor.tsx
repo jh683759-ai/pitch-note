@@ -777,8 +777,8 @@ export function BoardEditor({
       // 화살표를 따라, 안 되면 옆으로 비켜 본다. 다 겹치면 가장 덜 겹치는 곳 (선수 이름·상대·다른 번호를 가리지 않게)
       let best = { x: from.x + dx * 0.6, y: from.y + (dy * 0.6) / 1.5 };
       let bestRoom = -Infinity;
-      for (const t of [0.6, 0.75, 0.45, 0.9, 0.3, 1]) {
-        for (const side of [0, 7, -7, 12, -12, 17, -17]) {
+      for (const t of [0.6, 0.75, 0.45, 0.9, 0.3, 1, 0.15]) {
+        for (const side of [0, 7, -7, 12, -12, 17, -17, 23, -23, 29, -29]) {
           const x = from.x + dx * t + (-dy / len) * side;
           const y = from.y + (dy * t + (dx / len) * side) / 1.5;
           if (x < 5 || x > 95 || y < 4 || y > 96) continue;
