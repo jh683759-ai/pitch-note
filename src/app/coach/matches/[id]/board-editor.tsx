@@ -371,9 +371,36 @@ export function BoardEditor({
   // 화면에 그릴 때만: 상대 ✕가 우리 선수 이름을 가리지 않게 비켜 그린다. 공 가진 상대는 공과 같이 그대로 (12/8 맥 화면 점검)
   const oursShown = view.map((v) => endPos(view, bb, sit, v.slot, built));
   const oppBallAt = oppSim ? storedBall.at(-1) : undefined;
-  const oppShow = keepApart(oppNow, oursShown, 20).map((o, i) =>
-    oppBallAt && Math.hypot(oppNow[i].x - oppBallAt.x, oppNow[i].y - oppBallAt.y) < 2 ? oppNow[i] : o,
-  );
+  // 겹침이 가장 적은 가까운 자리를 고른다 (반지름: 선수 12.5, 상대 10.5, 공 7 — 판 가로 100 기준, 세로는 ×1.5)
+  const oppShow = (() => {
+    const tokens: { x: number; y: number; r: number }[] = [
+      ...oursShown.map((p) => ({ ...p, r: 12.5 })),
+      ...(ballAt ? [{ ...ballAt, r: 7 }] : []),
+    ];
+    const cost = (q: Move, o: Move, gk: boolean) =>
+      tokens.reduce((t, k) => t + Math.max(0, k.r + 10.5 - Math.hypot(q.x - k.x, (q.y - k.y) * 1.5)) ** 2, 0) +
+      Math.hypot(q.x - o.x, (q.y - o.y) * 1.5) * (gk ? 1.2 : 0.4);
+    return oppNow.map((o, i) => {
+      if (oppBallAt && Math.hypot(o.x - oppBallAt.x, o.y - oppBallAt.y) < 2) {
+        tokens.push({ ...o, r: 10.5 });
+        return o;
+      }
+      let best = o;
+      let bc = cost(o, o, i === 0);
+      for (const d of [6, 11, 16, 21])
+        for (let k = 0; k < 8; k++) {
+          const a = (Math.PI / 4) * k;
+          const q = { x: Math.min(97, Math.max(3, o.x + Math.cos(a) * d)), y: Math.min(97, Math.max(3, o.y + (Math.sin(a) * d) / 1.5)) };
+          const qc = cost(q, o, i === 0);
+          if (qc < bc) {
+            bc = qc;
+            best = q;
+          }
+        }
+      tokens.push({ ...best, r: 10.5 });
+      return best;
+    });
+  })();
   // 상대가 방금 어디로 움직였나 (빨간 화살표)
   const oppArrows =
     oppSim && built > 0
