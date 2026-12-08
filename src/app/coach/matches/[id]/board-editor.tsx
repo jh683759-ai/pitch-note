@@ -458,14 +458,13 @@ export function BoardEditor({
   };
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
-    .filter((a) => focus == null || a.step <= focus)
-    .map((a) => (focus != null && a.step < (building ? built : focus) ? { ...a, faded: true } : a));
+    // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
+    .filter((a) => focus == null || a.step === built);
   // 수비 시뮬레이션의 패스는 상대 패스 (빨간색). 마지막에 우리가 뺏은 것만 노란색
   const wonNow = oppSim && simWon(view, bb, sit) != null;
   const passes = passSegments(ball)
     .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))
-    .filter((p) => focus == null || p.step <= focus)
-    .map((p) => (focus != null && p.step < (building ? built : focus) ? { ...p, faded: true } : p));
+    .filter((p) => focus == null || p.step === built);
   const hasPlanned = roster.some((p) => p.planned);
 
   // ----- 선택해서 만들기 -----
