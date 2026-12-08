@@ -1966,17 +1966,23 @@ export function buildOptions(
   const pivot = field.find((s) => s.position === "PIVO" && c(s.slot).row > H.row);
 
   // GK·뒤에서 짧게: 가장 가까운 동료에게 굴려 준다
-  if (H.row <= 2) {
-    const t = [...field].sort(byNear)[0];
-    if (t)
+  // 12/8: GK만. 받는 사람은 옆·앞으로 한 칸 빠져 앞을 보고 받는다 (FA 풋살 원칙 '늘 동료의 선택지가 되게, 공간을 비우고 채운다')
+  //   https://community.thefa.com/coaching/futsal/b/game-guide/posts/what-are-the-principles-of-futsal
+  if (hIsGK) {
+    const t = [...field].filter((s) => c(s.slot).row >= H.row).sort(byNear)[0];
+    if (t) {
+      const tc = c(t.slot);
+      const out = [cellAtCR(tc.col === 1 ? 0 : tc.col === 2 ? 3 : tc.col, tc.row), cellAtCR(tc.col, tc.row + 1)].find((cl) => free(cl));
+      const to = out ? cellCenter(out) : pos.get(t.slot)!;
       add({
         key: "short",
         name: "짧게 굴려 주기",
-        how: "가까운 동료(보통 픽소)에게 짧게. 받는 사람은 앞을 보고 선다",
-        ball: pos.get(t.slot)!,
-        moves: {},
+        how: "가까운 동료가 옆으로 빠져 앞을 보고 받는다. 거기로 짧게 굴린다",
+        ball: to,
+        moves: out ? { [t.slot]: to } : {},
         receiver: t.slot,
       });
+    }
   }
   // 대각 패스 + 직선 침투: 다른 레인 동료가 앞으로 곧게 뛰고, 그 앞에 대각으로 넣는다
   for (const t of [...ahead].filter((s) => c(s.slot).col !== H.col).sort(byNear)) {
@@ -2014,7 +2020,9 @@ export function buildOptions(
   // 벽패스 (2:1): 옆·앞 가까운 동료에게 주고 수비 뒤로 달려 돌려받는다
   if (!hIsGK) {
     const t = [...ahead].sort(byNear)[0];
-    const run = cellAtCR(H.col, Math.min(GRID_ROWS, H.row + 2));
+    // 12/8: 픽소는 주고 한 칸만 올라간다 (상대 골 앞까지 가면 뒤가 빈다. FA '균형 유지')
+    const holderIsFixo = b.spots.find((s) => s.slot === holder)?.position === "FIXO";
+    const run = cellAtCR(H.col, Math.min(holderIsFixo ? GRID_ROWS - 2 : GRID_ROWS, H.row + (holderIsFixo ? 1 : 2)));
     if (t && run && run.row > H.row && free(run) && dist(c(t.slot), H) <= 2)
       add({
         key: "wall",
