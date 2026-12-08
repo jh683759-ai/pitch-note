@@ -1933,6 +1933,9 @@ export function buildOptions(
   const dist = (a: Cell, z: Cell) => Math.abs(a.col - z.col) + Math.abs(a.row - z.row);
   const used = new Set([...pos.values()].map((p) => cellOf(p).name));
   const free = (cl: Cell | null) => !!cl && !used.has(cl.name);
+  // 드리블은 상대가 서 있는 칸으로 들고 가지 않는다 (상대 GK·수비 위로 몰고 가는 그림 막기)
+  const oppCells = new Set(oppAt(b, sit, n).map((p) => cellOf(p).name));
+  const open = (cl: Cell | null) => free(cl) && !oppCells.has(cl!.name);
   const out: BuildOption[] = [];
   const add = (o: Omit<BuildOption, "ball"> & { ball: Move | null }) => {
     if (!o.ball) return;
@@ -2110,7 +2113,7 @@ export function buildOptions(
   // 드리블 운반: 앞이 비면 몰고 올라간다 (GK는 하지 않는다)
   if (!hIsGK) {
     const run = cellAtCR(H.col, Math.min(GRID_ROWS, H.row + (H.row <= 3 ? 2 : 1)));
-    if (run && run.row > H.row && free(run))
+    if (run && run.row > H.row && open(run))
       add({
         key: "carry",
         name: "몰고 올라가기",
@@ -3021,19 +3024,33 @@ export function moveWhy(a: {
   const back = to.y - from.y; // +면 우리 골문 쪽
   const wider = Math.abs(to.x - 50) - Math.abs(from.x - 50);
   if (position === "GK") return ourBall ? "앞으로 나와 뒤로 돌릴 패스를 받아 준다" : "공 쪽으로 옮겨 가까운 골대를 막는다";
+  // 앞뒤 움직임이 옆 움직임보다 크면 앞뒤로 본다 (가운데에서 한 줄 올라간 걸 '넓게 벌린다'로 적지 않게)
+  const fwd = from.y - to.y;
+  const sideways = Math.abs(wider) > Math.abs(fwd);
   if (ourBall) {
     if (close(from, ballFrom) && close(to, ballTo)) return "공을 몰고 간다. 앞 칸이 비어 있어서 직접 들고 간다";
     if (close(to, ballTo)) return "패스를 받는 자리. 수비 사이 빈 곳으로 들어가 공을 받는다";
-    if (to.y <= 12 && ballTo && Math.abs(to.x - ballTo.x) >= 25) return "먼 포스트로. 슛이 막혀 흘러나오거나 낮은 패스가 오면 마무리";
+    // 먼 포스트는 골대 앞(가운데 두 열)일 때만. 구석(A6·D6)으로 뛰는 건 측면 침투
+    if (to.y <= 12 && to.x >= 25 && to.x <= 75 && ballTo && Math.abs(to.x - ballTo.x) >= 25)
+      return "먼 포스트로. 슛이 막혀 흘러나오거나 낮은 패스가 오면 마무리";
+    if (to.y <= 12 && (to.x < 25 || to.x > 75) && fwd > 6) return "측면 끝까지 뛰어 수비를 끌고 간다. 안쪽이 비고, 크로스 각도가 생긴다";
     if (back > 6) return "뒤로 받친다. 뺏겨도 바로 역습을 막고, 다시 돌릴 패스 길이 된다";
-    if (wider > 6) return "넓게 벌린다. 상대 수비 사이가 벌어져 가운데가 열린다";
+    // 픽소는 공을 따라 한 줄 올라가도 공보다 뒤에 남는다 (균형·뒤 받침).
+    // 근거: FA 풋살 원칙(넓이·길이·깊이) https://community.thefa.com/coaching/futsal/b/game-guide/posts/what-are-the-principles-of-futsal
+    //       픽소 = 마지막 선수, 뒤에서 균형 https://www.5-a-side.com/tactics/futsal-formations/
+    if (position === "FIXO" && fwd > 4) return "공과 거리를 맞춰 한 줄 따라 올라간다. 공보다 뒤에 남아 뺏기면 가장 먼저 막는다";
+    if (wider > 6 && sideways) return "넓게 벌린다. 상대 수비 사이가 벌어져 가운데가 열린다";
     if (to.y < from.y - 6 && toBall <= 4) return "앞으로 뛰어 수비를 끌고 간다. 그 자리가 비어 동료가 쓴다";
     if (toBall > 4) return "공 가까이 와서 다음 패스 길을 하나 더 만든다";
     return "옆으로 옮겨 패스 길을 연다";
   }
   if (ballTo && d(to, ballTo) < 14) return "공 가진 상대에게 붙어 앞을 막는다";
-  if (back > 6) return "뒤로 물러나 골문 앞과 뒷공간을 지킨다";
+  // 공 쪽으로 크게 다가가면 (뒤로 내려오더라도) 압박에 가담하는 것
+  if (ballTo && toBall > 10 && d(to, ballTo) < 26) return "공 쪽으로 같이 몰려가 빠져나갈 길을 막는다";
+  // 근거: 뺏기면 모두 공과 골문 사이로 먼저 돌아온다 (FIFA 풋살 월드컵 분석 Recovery)
+  //       https://fifatrainingcentre.com/en/game/tournaments/fifa-futsal-world-cup/recovery.php
+  if (back > 6) return "공보다 골문 쪽으로 먼저 돌아와 가운데와 뒷공간을 지킨다";
   if (toBall > 4) return "공 쪽으로 좁혀 가까운 패스 길을 막는다";
-  if (wider > 6) return "옆으로 벌려 측면 패스를 받을 상대를 지킨다";
+  if (wider > 6 && sideways) return "옆으로 벌려 측면 패스를 받을 상대를 지킨다";
   return "다음 패스를 받을 상대 앞에 선다";
 }

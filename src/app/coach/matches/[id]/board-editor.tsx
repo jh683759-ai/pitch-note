@@ -445,7 +445,8 @@ export function BoardEditor({
     built > 0
       ? view.flatMap((s) => {
           const seg = moveSegments(s, sit).find((a) => a.step === built);
-          if (!seg) return [];
+          // 같은 칸 안에서 조금 옮긴 건 움직임으로 안 적는다 ('B3→B3' 같은 줄이 안 나오게)
+          if (!seg || cellName({ x: seg.x, y: seg.y }) === cellName({ x: seg.ax, y: seg.ay })) return [];
           const spot = board.spots[s.slot];
           const to = { x: seg.ax, y: seg.ay };
           return [
@@ -674,31 +675,41 @@ export function BoardEditor({
   ];
   // 번호는 화살표 끝(선수 이름)이 아니라 화살표 중간쯤에. 같은 곳으로 가는 선택지는 거리를 달리하고, 번호끼리 겹치면 조금씩 민다
   const markers = (() => {
+    // 판 단위(가로 100)로 본 반지름: 선수 원 44px, 상대 ✕ 32px, 공 14px, 번호 24px (코트 폭 약 280px 기준)
     const placed: { x: number; y: number }[] = [];
-    const tokens = [
-      ...view.map((v) => endPos(view, bb, sit, v.slot, built)),
-      ...oppNow,
-      ...(ballAt ? [{ x: ballAt.x + 8, y: ballAt.y + 4 }] : []),
+    const tokens: { x: number; y: number; r: number }[] = [
+      ...view.map((v) => ({ ...endPos(view, bb, sit, v.slot, built), r: 12.5 })),
+      ...oppNow.map((o) => ({ ...o, r: 10.5 })),
+      ...(ballAt ? [{ x: ballAt.x + 8, y: ballAt.y + 4, r: 7 }] : []),
     ];
-    const far = (x: number, y: number) =>
-      !placed.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 8) && !tokens.some((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) < 10);
+    // 가장 가까운 것과의 여유 (0보다 크면 안 겹친다)
+    const room = (x: number, y: number) =>
+      Math.min(
+        ...placed.map((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) - 9),
+        ...tokens.map((p) => Math.hypot(p.x - x, (p.y - y) * 1.5) - p.r),
+        99,
+      );
     return options.map((o, i) => {
       const from = o.from;
       const dx = o.to.x - from.x;
       const dy = (o.to.y - from.y) * 1.5;
       const len = Math.hypot(dx, dy) || 1;
-      // 화살표를 따라 몇 군데, 안 되면 화살표 옆으로 비켜 본다 (선수 이름·다른 번호를 가리지 않게)
-      const tries: [number, number][] = [];
-      for (const t of [0.6, 0.75, 0.45, 0.9, 0.3]) for (const side of [0, 7, -7, 12, -12]) tries.push([t, side]);
+      // 화살표를 따라, 안 되면 옆으로 비켜 본다. 다 겹치면 가장 덜 겹치는 곳 (선수 이름·상대·다른 번호를 가리지 않게)
       let best = { x: from.x + dx * 0.6, y: from.y + (dy * 0.6) / 1.5 };
-      for (const [t, side] of tries) {
-        const x = from.x + dx * t + (-dy / len) * side;
-        const y = from.y + (dy * t + (dx / len) * side) / 1.5;
-        if (x < 5 || x > 95 || y < 4 || y > 96) continue;
-        if (far(x, y)) {
-          best = { x, y };
-          break;
+      let bestRoom = -Infinity;
+      for (const t of [0.6, 0.75, 0.45, 0.9, 0.3, 1]) {
+        for (const side of [0, 7, -7, 12, -12, 17, -17]) {
+          const x = from.x + dx * t + (-dy / len) * side;
+          const y = from.y + (dy * t + (dx / len) * side) / 1.5;
+          if (x < 5 || x > 95 || y < 4 || y > 96) continue;
+          const r = room(x, y);
+          if (r > bestRoom) {
+            best = { x, y };
+            bestRoom = r;
+          }
+          if (r > 0) break;
         }
+        if (bestRoom > 0) break;
       }
       placed.push(best);
       return { o, no: i + 1, x: best.x, y: best.y };
