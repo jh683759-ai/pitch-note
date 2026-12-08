@@ -590,7 +590,8 @@ export function readExtras(v: unknown): Extras {
     }
     return out;
   };
-  const style = typeof o.style === "string" && COACH_STYLES.some((c) => c.id === o.style) ? o.style : null;
+  const sid = typeof o.style === "string" ? (COACH_MERGED[o.style] ?? o.style) : null;
+  const style = sid && COACH_STYLES.some((c) => c.id === sid) ? sid : null;
   const f = o.forms && typeof o.forms === "object" ? (o.forms as Record<string, unknown>) : {};
   const sp = o.spacing && typeof o.spacing === "object" ? (o.spacing as Record<string, unknown>) : {};
   // 예전 저장값 narrow: {defend: true}
@@ -745,7 +746,7 @@ export type CardKind = "build" | "wide" | "direct" | "block" | "press" | "5s" | 
 //   https://www.premierleague.com/news/4243787
 // - 안첼로티: Sky Sports(공 없을 때 좁고 단단하게는 양보 없음, 공 있을 때는 선수 창의성에 맡김)
 //   https://www.skysports.com/football/news/11095/13144511/how-ancelotti-bucked-the-trend-to-become-europe-s-most-successful-coach
-export const COACH_STYLES: CoachStyle[] = [
+const ALL_COACH_STYLES: CoachStyle[] = [
   {
     id: "simeone",
     coach: "시메오네",
@@ -911,6 +912,12 @@ export const COACH_STYLES: CoachStyle[] = [
   },
 ];
 
+/**
+ * 정현님 12/8: 겹치는 감독 정리 → 5명. 무리뉴는 시메오네(좁게 막고 역습)와 같은 유형, 안첼로티는 판에 그릴 고유한 틀이 약해서 뺀다.
+ * 예전에 저장된 판은 가장 가까운 감독으로 읽는다 (안첼로티 레알의 측면 1:1·안으로 치고 들어오기 → 퍼거슨형).
+ */
+export const COACH_MERGED: Record<string, string> = { mourinho: "simeone", ancelotti: "ferguson" };
+export const COACH_STYLES: CoachStyle[] = ALL_COACH_STYLES.filter((c) => !(c.id in COACH_MERGED));
 export const coachStyle = (id: string | null | undefined) => COACH_STYLES.find((c) => c.id === id) ?? null;
 
 // ----- 전술 카드 -----
