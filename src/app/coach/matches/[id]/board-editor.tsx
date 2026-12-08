@@ -530,23 +530,30 @@ export function BoardEditor({
           ];
         })
       : [];
+  // 슛 단계는 '패스'가 아니라 슛으로 적고 맨 앞에 둔다 (12/8 맥 전수 점검: 슛 943장면이 '패스만 했어요'로 나옴)
+  const shotStep = !oppSim && built > 0 && !!ball[built] && !!ball[built - 1] && ball[built].y <= 4;
+  const shotLine = shotStep
+    ? [{ slot: -1, text: `${cellName(ball[built - 1])}에서 슛`, why: prevWhy?.why ?? "골문 앞이 열렸으니 바로 슛" }]
+    : [];
   // 아무도 안 움직이고 공만 옮긴 단계도 한 줄 (12/8)
   const lastWhy =
     built === 0
       ? prevWhy && flowHist.length
         ? [{ slot: -1, text: prevWhy.text, why: prevWhy.why }]
         : []
-      : lastWhy0.length || !ball[built] || !ball[built - 1]
-        ? lastWhy0
-        : [
-            {
-              slot: -1,
-              text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
-              why: oppSim
-                ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
-                : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
-            },
-          ];
+      : shotStep
+        ? [...shotLine, ...lastWhy0]
+        : lastWhy0.length || !ball[built] || !ball[built - 1]
+          ? lastWhy0
+          : [
+              {
+                slot: -1,
+                text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
+                why: oppSim
+                  ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
+                  : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
+              },
+            ];
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
