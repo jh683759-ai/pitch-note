@@ -727,6 +727,21 @@ export type CoachStyle = {
 /** 카드 종류. 인원마다 같은 종류가 있어서 감독 추천을 인원과 상관없이 고를 수 있다 */
 export type CardKind = "build" | "wide" | "direct" | "block" | "press" | "5s" | "recover" | "counter" | "keep";
 
+// 감독별 근거 (정현님 12/8: 공식·신뢰할 자료로 확인)
+// - 시메오네: UEFA 퍼포먼스 인사이트(25 아틀레티코, 수비-미드 간격 8m, 깊게 뺏어도 공을 잃지 않기)
+//   https://uefa.com/uefachampionsleague/news/0297-1d4cff4faf46-df5ce08baebd-1000--champions-league-performance-insights-how-clever-atletico
+// - 알론소: Bundesliga.com 전술 분석(수비 5-2-3, 공 있을 때 4-2-3-1, 빠른 공격수에게 곧게)
+//   https://www.bundesliga.com/en/bundesliga/news/tactics-how-xabi-alonso-s-bayer-leverkusen-neutralised-thomas-tuchel-s-bayern-munich-26233
+// - 펩: Coaches' Voice 포지셔널 플레이(칸마다 한 명, 윙어가 넓게, 높은 곳에서 되찾기)
+//   https://learning.coachesvoice.com/cv/positional-play-football-tactics-explained-guardiola-cruyff-manchester-city/
+// - 클롭: 리버풀 공식(높은 곳 뺏기 240회, 되찾고 빠른 득점, 풀백이 보조 플레이메이커)
+//   https://www.liverpoolfc.com/news/features/402474-liverpool-premier-league-champions-tactics
+// - 무리뉴: 본인 설명(인테르 09/10 — 한 덩어리로 좁게 막고, 상대 측면이 비운 공간을 4~5명으로 역습)
+//   https://www.calciomercato.com/en/news/mourinho-reveals-how-he-stopped-guardiola-and-messi-at-inter-86151
+// - 퍼거슨: 프리미어리그 공식 4-4-2 해설(측면 미드가 수비 줄 바깥으로 돌아 크로스, 풀백은 늦게 오버랩, 중간 블록 뒤 빠른 역습)
+//   https://www.premierleague.com/news/4243787
+// - 안첼로티: Sky Sports(공 없을 때 좁고 단단하게는 양보 없음, 공 있을 때는 선수 창의성에 맡김)
+//   https://www.skysports.com/football/news/11095/13144511/how-ancelotti-bucked-the-trend-to-become-europe-s-most-successful-coach
 export const COACH_STYLES: CoachStyle[] = [
   {
     id: "simeone",
@@ -858,7 +873,7 @@ export const COACH_STYLES: CoachStyle[] = [
     tags: ["wide", "counter", "direct"],
     concept: {
       attack: "측면으로 벌려 1:1과 크로스",
-      defend: "버티다가 측면으로 몰아낸다",
+      defend: "두 줄로 누르거나, 중간에서 기다렸다 뺏으면 바로 역습",
       transition: "뺏기면 빠르게 돌아와 버틴다",
       counter: "뺏으면 측면이 빠르게 치고 나간다",
     },
@@ -1898,12 +1913,13 @@ export type BuildOption = {
  */
 export const COACH_MOVES: Record<string, MoveKey[]> = {
   simeone: ["long", "farpost", "diag", "carry"],
-  alonso: ["overlap", "pivot3", "diag", "switch", "short"],
+  // 12/8 추가: 알론소 carry(비르츠가 미드 사이 공간으로 몰고 감, Bundesliga.com), 퍼거슨 carry(측면 1:1 돌파, PL 4-4-2 해설), 안첼로티 reset(역습이 안 되면 지킨다)
+  alonso: ["overlap", "pivot3", "diag", "switch", "short", "carry"],
   pep: ["short", "wall", "follow", "reset", "switch"],
   klopp: ["straight", "pivot3", "diag", "carry"],
   mourinho: ["short", "reset", "carry", "switch", "long"],
-  ferguson: ["overlap", "farpost", "cut", "switch", "diag"],
-  ancelotti: ["cut", "wall", "diag", "carry"],
+  ferguson: ["overlap", "farpost", "cut", "switch", "diag", "carry"],
+  ancelotti: ["cut", "wall", "diag", "carry", "reset"],
 };
 
 /** 이 감독다운 움직임인가 */
@@ -2128,13 +2144,34 @@ export function buildOptions(
     const inC = cellAtCR(H.col + inward(H), Math.min(GRID_ROWS, H.row + 1));
     if (inC && free(inC)) {
       const moves: Record<number, Move> = { [holder]: cellCenter(inC) };
-      const far = field.find((s) => Math.abs(c(s.slot).col - H.col) >= 2 && c(s.slot).row >= 3);
-      const fp = at2(cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS));
-      if (far && fp && free(cellOf(fp))) moves[far.slot] = fp;
+      // 먼 포스트는 슛이 도착할 때 같이 도착해야 한다 → 먼 포스트에 가장 가까운 앞쪽 선수(대개 피보). 픽소는 뒤에 남는다.
+      // 반대편 아라가 뒤에 있으면 끝까지 뛰지 않고 한 줄만 올라와 흘러나온 공을 노린다 (정현님 12/8)
+      // 근거: FIFA 25 여자 풋살 월드컵 '좋은 피보는 리바운드를 예측하고 박스와 먼 포스트를 책임진다'
+      //   https://www.fifatrainingcentre.com/en/game/tournaments/ffwwc/2025/the-pivot-a-teams-focal-point-for-progression.php
+      // 리바운드 훈련 '세 번째 선수는 슛이 도착할 때 먼 포스트에 도착' https://sportsessionplanner.com/s/0kff/3-Player-weave.html
+      const fpCell = cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS);
+      const fp = at2(fpCell);
+      const distFp = (s: Spot) => (fp ? Math.hypot(pos.get(s.slot)!.x - fp.x, pos.get(s.slot)!.y - fp.y) : 99);
+      const runner = field
+        .filter((s) => s.slot !== holder && s.position !== "FIXO" && Math.abs(c(s.slot).col - H.col) >= 1 && c(s.slot).row >= GRID_ROWS - 2)
+        .sort((a, z) => distFp(a) - distFp(z) + (a.position === "PIVO" ? -10 : 0) - (z.position === "PIVO" ? -10 : 0))[0];
+      let who = "";
+      if (runner && fp && (free(cellOf(fp)) || c(runner.slot).name === cellOf(fp).name)) {
+        if (c(runner.slot).name !== cellOf(fp).name) moves[runner.slot] = fp;
+        who = runner.position === "PIVO" ? "피보" : "아라";
+      }
+      const oppAla = field.find(
+        (s) => s.slot !== holder && s.slot !== runner?.slot && s.position === "ALA" && Math.abs(c(s.slot).col - H.col) >= 2,
+      );
+      if (oppAla && c(oppAla.slot).row < GRID_ROWS - 1) {
+        const up = cellAtCR(c(oppAla.slot).col, Math.min(GRID_ROWS - 1, c(oppAla.slot).row + 1));
+        const t = at2(up);
+        if (t && free(cellOf(t)) && !(fp && cellOf(t).name === cellOf(fp).name)) moves[oppAla.slot] = t;
+      }
       add({
         key: "cut",
         name: "1:1 안쪽으로",
-        how: "측면에서 안쪽으로 치고 들어가 슛 각도를 만든다. 반대편은 먼 포스트로",
+        how: `측면에서 안쪽으로 치고 들어가 슛 각도를 만든다.${who ? ` ${who}는 먼 포스트로,` : ""} 반대편 아라는 한 줄 올라와 흘러나온 공 자리`,
         ball: cellCenter(inC),
         moves,
         receiver: holder,
@@ -2172,6 +2209,39 @@ export function buildOptions(
 }
 
 /** 선택지로 한 단계 더하기. 안 움직이는 선수는 제자리, 픽소는 공이 세 줄 넘게 앞서면 한 줄 따라 올라간다 */
+/**
+ * 우리 선수 둘이 한 자리에 겹치지 않게 (정현님 12/8: 이름이 가려지지 않게). keep에 든 선수(공 가진·받는·압박하는 선수)는 그대로,
+ * 나머지는 가까운 빈 곳으로 조금 비킨다.
+ */
+export function spreadOurs(pos: Map<number, Move>, keep: Set<number>): Map<number, Move> {
+  const out = new Map<number, Move>();
+  const clash = (p: Move) => [...out.values()].some((q) => Math.hypot(p.x - q.x, (p.y - q.y) * 1.5) < 9);
+  const order = [...pos.keys()].sort((a, z) => Number(keep.has(z)) - Number(keep.has(a)) || a - z);
+  for (const slot of order) {
+    const p = pos.get(slot)!;
+    if (keep.has(slot) || !clash(p)) {
+      out.set(slot, p);
+      continue;
+    }
+    const tries = [
+      [0, 7],
+      [-11, 0],
+      [11, 0],
+      [0, -7],
+      [-11, 7],
+      [11, 7],
+      [-11, -7],
+      [11, -7],
+      [0, 14],
+      [-22, 0],
+      [22, 0],
+    ];
+    const t = tries.map(([dx, dy]) => ({ x: clampPct(p.x + dx), y: clampPct(p.y + dy) })).find((q) => !clash(q));
+    out.set(slot, t ?? p);
+  }
+  return out;
+}
+
 export function applyBuildOption(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[], o: BuildOption): Board {
   if (o.key === "shot") return addBuildStep(b, sit, view, { kind: "shot" });
   const n = builtSteps(b, sit);
@@ -2189,6 +2259,11 @@ export function applyBuildOption(b: Board, sit: Situation, view: { slot: number;
     }
     return p;
   };
+  const holdNow = ballHolder(view, b, sit);
+  const spread = spreadOurs(
+    new Map(b.spots.map((s) => [s.slot, next(s)])),
+    new Set([0, ...(o.receiver != null ? [o.receiver] : []), ...(holdNow != null ? [holdNow] : []), ...Object.keys(o.moves).map(Number)]),
+  );
   return {
     ...b,
     extras: { ...b.extras, ball: { ...b.extras.ball, [sit]: [...ball, o.ball] }, cards: { ...b.extras.cards, [sit]: undefined } },
@@ -2196,7 +2271,7 @@ export function applyBuildOption(b: Board, sit: Situation, view: { slot: number;
       const keep = s.moves.filter((m) => situationOf(m) !== sit);
       const mine = s.moves.filter((m) => situationOf(m) === sit);
       while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
-      const t = next(s);
+      const t = spread.get(s.slot) ?? next(s);
       return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
     }),
   };
@@ -2250,6 +2325,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     pivot3: "최전방이 내려와 받으면 2선이 그 뒤로 뛰어든다. 3번째 사람이 핵심",
     diag: "측면 높은 곳의 윙백에게 대각으로 넣어 앞을 보고 받게 한다",
     switch: "한쪽에 수를 모은 뒤 반대 윙백에게 넘겨 빈 쪽을 친다",
+    carry: "비르츠처럼 미드 사이 빈 공간이 보이면 직접 몰고 들어간다",
   },
   pep: {
     shot: "패스로 수비를 다 끌어낸 끝. 빈 곳이 보이면 그때 정확하게 넣는다",
@@ -2281,6 +2357,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     farpost: "측면에서 올리고 먼 골대에 들어간다. 맨유의 기본 공식",
     cut: "측면 선수가 안으로 치고 들어오면 수비가 따라와 바깥이 빈다",
     switch: "넓게 벌려 반대편 측면에 1:1을 만든다",
+    carry: "측면 선수는 수비 줄 바깥으로 직접 돌아 들어간다. 그다음 크로스",
   },
   ancelotti: {
     shot: "잘하는 선수가 편하게 받았다. 판단은 선수에게, 보이면 찬다",
@@ -2288,6 +2365,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     wall: "기술 좋은 둘이 짧게 주고받아 수비를 벗긴다",
     diag: "선수 판단을 믿고 앞을 보는 패스",
     carry: "자신 있는 선수는 몰고 가도 좋다",
+    reset: "빠르게 갈 수 없으면 서두르지 않고 지킨다. 그다음 잘하는 선수에게",
   },
 };
 
@@ -2797,6 +2875,11 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
     Object.values({ ...Object.fromEntries(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)])), ...o.ours }),
   );
   const ballTo = o.won ? o.ball : (opp.find((p) => near(p, o.ball)) ?? opp[o.opp.findIndex((p) => near(p, o.ball))] ?? o.ball);
+  // 압박하는 선수·뺏는 선수는 그대로, 나머지 우리 선수끼리 겹치면 비킨다
+  const spreadDef = spreadOurs(
+    new Map(b.spots.map((s) => [s.slot, o.ours[s.slot] ?? endPos(view, b, sit, s.slot, n)])),
+    new Set([0, o.main, ...b.spots.filter((s) => o.ours[s.slot] && near(o.ours[s.slot], ballTo)).map((s) => s.slot)]),
+  );
   return {
     ...b,
     extras: {
@@ -2809,7 +2892,7 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       const keep = s.moves.filter((m) => situationOf(m) !== sit);
       const mine = s.moves.filter((m) => situationOf(m) === sit);
       while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
-      const t = o.ours[s.slot] ?? endPos(view, b, sit, s.slot, n);
+      const t = spreadDef.get(s.slot) ?? o.ours[s.slot] ?? endPos(view, b, sit, s.slot, n);
       return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
     }),
   };
@@ -3053,4 +3136,23 @@ export function moveWhy(a: {
   if (toBall > 4) return "공 쪽으로 좁혀 가까운 패스 길을 막는다";
   if (wider > 6 && sideways) return "옆으로 벌려 측면 패스를 받을 상대를 지킨다";
   return "다음 패스를 받을 상대 앞에 선다";
+}
+
+/**
+ * 상대가 우리 골문 앞(1·2줄)까지 공을 가져오면 슛한다 → 우리 GK가 잡고 그 자리에서 공격 (정현님 12/8: 수비가 끝없이 이어지지 않게).
+ * 근거: FA 풋살 가이드 '역습은 공을 뺏어 골문으로 시도하는 것', FIFA '공격이 끝나면 수비하던 팀이 공격으로 바꾼다'.
+ * https://community.thefa.com/coaching/futsal/b/game-guide/posts/counter-attacking-in-futsal
+ * https://fifatrainingcentre.com/media/native/test/futsal_Defending%20counter-attacks%20as%20a%20team-ES.pdf
+ */
+export function oppShootsNow(b: Board, sit: Situation): boolean {
+  if (!isOppSim(sit) || builtSteps(b, sit) < 1) return false;
+  const last = b.extras.ball[sit]?.at(-1);
+  return !!last && last.y >= (100 * (GRID_ROWS - 2)) / GRID_ROWS;
+}
+
+/** 상대 슛을 우리 GK가 잡았다 → 지금 자리 그대로, GK 공으로 공격 시작 */
+export function gkSaveToAttack(b: Board, sit: Situation): Board {
+  const r = continueSim(b, sit, "attack");
+  const gk = r.extras.from?.attack?.[0];
+  return gk ? { ...r, extras: { ...r.extras, ball: { ...r.extras.ball, attack: [{ x: gk.x, y: gk.y }] } } } : r;
 }
