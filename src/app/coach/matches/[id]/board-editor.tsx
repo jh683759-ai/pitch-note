@@ -368,6 +368,12 @@ export function BoardEditor({
     : (focus ?? 1) > 1
       ? oppShift(opp, ballAt, sit, view.map(posAt))
       : keepApart(opp, [...view.map(posAt), ...(ballAt ? [ballAt] : [])]);
+  // 화면에 그릴 때만: 상대 ✕가 우리 선수 이름을 가리지 않게 비켜 그린다. 공 가진 상대는 공과 같이 그대로 (12/8 맥 화면 점검)
+  const oursShown = view.map((v) => endPos(view, bb, sit, v.slot, built));
+  const oppBallAt = oppSim ? storedBall.at(-1) : undefined;
+  const oppShow = keepApart(oppNow, oursShown, 20).map((o, i) =>
+    oppBallAt && Math.hypot(oppNow[i].x - oppBallAt.x, oppNow[i].y - oppBallAt.y) < 2 ? oppNow[i] : o,
+  );
   // 상대가 방금 어디로 움직였나 (빨간 화살표)
   const oppArrows =
     oppSim && built > 0
@@ -726,7 +732,7 @@ export function BoardEditor({
     const placed: { x: number; y: number }[] = [];
     const tokens: { x: number; y: number; r: number }[] = [
       ...view.map((v) => ({ ...endPos(view, bb, sit, v.slot, built), r: 12.5 })),
-      ...oppNow.map((o) => ({ ...o, r: 10.5 })),
+      ...oppShow.map((o) => ({ ...o, r: 10.5 })),
       ...(ballAt ? [{ x: ballAt.x + 8, y: ballAt.y + 4, r: 7 }] : []),
     ];
     // 가장 가까운 것과의 여유 (0보다 크면 안 겹친다)
@@ -1216,7 +1222,7 @@ export function BoardEditor({
                   labels
                   highlight={zone}
                 />
-                {oppNow.map((o, i) => (
+                {oppShow.map((o, i) => (
                   <span
                     key={`o${i}`}
                     aria-label={`상대 ${cellName(o)}`}

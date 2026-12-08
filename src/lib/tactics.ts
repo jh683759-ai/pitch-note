@@ -2116,7 +2116,9 @@ export function buildOptions(
     // 방금 반대 전환으로 받았으면 바로 다시 전환하지 않는다 (핑퐁 방지)
     const bp = b.extras.ball[sit] ?? [];
     const prev = bp.length >= 2 ? [cellOf(bp[bp.length - 2]), cellOf(bp[bp.length - 1])] : null;
-    const justSwitched = !!prev && Math.abs(prev[0].col - prev[1].col) === GRID_COLS - 1;
+    // 직전 패스가 반대쪽 절반에서 측면 끝으로 온 것도 전환으로 본다
+    const justSwitched =
+      !!prev && (prev[1].col === 0 || prev[1].col === GRID_COLS - 1) && prev[0].col < GRID_COLS / 2 !== prev[1].col < GRID_COLS / 2;
     const t = field.filter((s) => c(s.slot).col === farCol).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
     if (t && !justSwitched) {
       const up = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS - 1, c(t.slot).row + 1));
