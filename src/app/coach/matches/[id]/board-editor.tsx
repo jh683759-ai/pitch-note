@@ -142,6 +142,9 @@ export function BoardEditor({
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   // 한 흐름의 단계 번호: 상황이 바뀌거나 이어 가도 1부터 다시 세지 않는다 (정현님 12/8)
   const [flowBase, setFlowBase] = useState(0);
+  const [flowHist, setFlowHist] = useState<{ board: Board; sit: Situation; flowBase: number; lastResult: string | null }[]>([]);
+  // 상황이 바뀐 순간(뺏음·GK 세이브)에는 바로 전 선택의 이유를 보여 준다
+  const [prevWhy, setPrevWhy] = useState<{ text: string; why: string } | null>(null);
   const [showPrev, setShowPrev] = useState(initialBoards.length === 0 && !!previous);
   const touched = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -470,17 +473,21 @@ export function BoardEditor({
       : [];
   // 아무도 안 움직이고 공만 옮긴 단계도 한 줄 (12/8)
   const lastWhy =
-    lastWhy0.length || built === 0 || !ball[built] || !ball[built - 1]
-      ? lastWhy0
-      : [
-          {
-            slot: -1,
-            text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
-            why: oppSim
-              ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
-              : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
-          },
-        ];
+    built === 0
+      ? prevWhy && flowHist.length
+        ? [{ slot: -1, text: prevWhy.text, why: prevWhy.why }]
+        : []
+      : lastWhy0.length || !ball[built] || !ball[built - 1]
+        ? lastWhy0
+        : [
+            {
+              slot: -1,
+              text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
+              why: oppSim
+                ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
+                : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
+            },
+          ];
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
@@ -600,7 +607,6 @@ export function BoardEditor({
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [showWhy, setShowWhy] = useState(false);
   // 정현님 12/8: 흐름은 '이전 단계로' 한 단계씩 되돌릴 수 있다 (판 편집 되돌리기와 다름)
-  const [flowHist, setFlowHist] = useState<{ board: Board; sit: Situation; flowBase: number; lastResult: string | null }[]>([]);
   const snap = () => setFlowHist((h) => [...h.slice(-39), { board, sit, flowBase, lastResult }]);
   const stepBack = () => {
     const last = flowHist.at(-1);
@@ -615,6 +621,7 @@ export function BoardEditor({
   };
   const choose = (o: UiOpt) => {
     snap();
+    setPrevWhy({ text: `방금 ${o.name}`, why: o.coachWhy ?? o.why });
     // 수비에서 뺏으면 버튼 없이 바로 그 자리에서 공격 전환
     const next = o.apply(board);
     const toCounter = oppSim ? wonToCounter(next, simSit) : null;

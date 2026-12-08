@@ -2113,8 +2113,12 @@ export function buildOptions(
     // 12/8: 반대 '측면'(A↔D)으로만. FIFA '한쪽으로 끌어당긴 뒤 반대 측면의 빈 공간으로'
     //   https://fifatrainingcentre.com/en/game/game-analysis/in-possession/switch-of-play.php
     const farCol = H.col < GRID_COLS / 2 ? GRID_COLS - 1 : 0;
+    // 방금 반대 전환으로 받았으면 바로 다시 전환하지 않는다 (핑퐁 방지)
+    const bp = b.extras.ball[sit] ?? [];
+    const prev = bp.length >= 2 ? [cellOf(bp[bp.length - 2]), cellOf(bp[bp.length - 1])] : null;
+    const justSwitched = !!prev && Math.abs(prev[0].col - prev[1].col) === GRID_COLS - 1;
     const t = field.filter((s) => c(s.slot).col === farCol).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
-    if (t) {
+    if (t && !justSwitched) {
       const up = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS - 1, c(t.slot).row + 1));
       const to = up && free(up) ? cellCenter(up) : pos.get(t.slot)!;
       add({
@@ -2235,7 +2239,8 @@ export function buildOptions(
  */
 export function spreadOurs(pos: Map<number, Move>, keep: Set<number>): Map<number, Move> {
   const out = new Map<number, Move>();
-  const clash = (p: Move) => [...out.values()].some((q) => Math.hypot(p.x - q.x, (p.y - q.y) * 1.5) < 9);
+  // 화면에서 선수 원(지름 약 16%)이 겹치지 않을 만큼 (12/8 맥 화면 점검)
+  const clash = (p: Move) => [...out.values()].some((q) => Math.hypot(p.x - q.x, (p.y - q.y) * 1.5) < 15);
   const order = [...pos.keys()].sort((a, z) => Number(keep.has(z)) - Number(keep.has(a)) || a - z);
   for (const slot of order) {
     const p = pos.get(slot)!;
@@ -2244,17 +2249,17 @@ export function spreadOurs(pos: Map<number, Move>, keep: Set<number>): Map<numbe
       continue;
     }
     const tries = [
-      [0, 7],
-      [-11, 0],
-      [11, 0],
-      [0, -7],
-      [-11, 7],
-      [11, 7],
-      [-11, -7],
-      [11, -7],
-      [0, 14],
-      [-22, 0],
-      [22, 0],
+      [0, 10],
+      [-16, 0],
+      [16, 0],
+      [0, -10],
+      [-16, 10],
+      [16, 10],
+      [-16, -10],
+      [16, -10],
+      [0, 20],
+      [-32, 0],
+      [32, 0],
     ];
     const t = tries.map(([dx, dy]) => ({ x: clampPct(p.x + dx), y: clampPct(p.y + dy) })).find((q) => !clash(q));
     out.set(slot, t ?? p);
@@ -2802,7 +2807,11 @@ export function defendOptions(
       out.push({
         key: "trap",
         // 12/8: 실제로 구석(맨 앞·맨 뒤 줄)일 때만 '구석', 아니면 측면+하프라인을 같이 쓰는 '측면' 가두기
-        name: B.y < 25 || B.y > 75 ? "구석에 둘이 가두기" : "측면에 둘이 가두기",
+        name: (() => {
+          const ac = cellAt(a.x, a.y);
+          const side = ac.col === 0 || ac.col === GRID_COLS - 1;
+          return side && (ac.row === 1 || ac.row === GRID_ROWS) ? "구석에 둘이 가두기" : side ? "측면에 둘이 가두기" : "둘이 가두기";
+        })(),
         how: "한 명은 앞을, 한 명은 안쪽을 막아 줄 쪽으로 몰아넣는다",
         ours: { [p1.slot]: a, [p2.slot]: c },
         main: p1.slot,
