@@ -42,6 +42,8 @@ import {
   type Situation,
   moveSegments,
   moveWhy,
+  oppShootsNow,
+  gkSaveToAttack,
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
@@ -511,7 +513,14 @@ export function BoardEditor({
   // 정현님 12/7: 4단계에서 끝내지 않는다. 단계가 다 차면 지금 자리 그대로 이어 간다
   // (수비·수비 전환 → 공 뺏을 때까지 수비, 공격·공격 전환 → 슛하거나 뺏길 때까지 공격)
   const rollTo: Situation = oppSim ? "defend" : "attack";
-  const roll = atLimit && (oppSim ? won == null : holder0 != null && !shotDone);
+  // 정현님 12/8: 전환은 축구 기준으로 끝난다.
+  // 수비 전환: 바로 압박하는 시간(약 5초 ≈ 2단계)이 지나면 자리 잡은 수비로 (PL 공식: 압박이 안 되면 미드·로우 블록으로 빠르게 복귀)
+  //   https://www.premierleague.com/news/4244321
+  // 공격 전환: 수적 우위가 있을 때만 역습(FA 풋살: 역습은 2:1·3:2). 공을 뒤로 돌리거나 3단계 안에 슛이 안 나오면 공격(지공)으로
+  //   https://community.thefa.com/coaching/futsal/b/game-guide/posts/counter-attacking-in-futsal
+  const backPass = built > 0 && (storedBall[built]?.y ?? 0) > (storedBall[built - 1]?.y ?? 0) + 5;
+  const phaseOver = sit === "transition" ? built >= 2 : sit === "counter" ? built >= 3 || backPass : false;
+  const roll = (atLimit || phaseOver) && (oppSim ? won == null : holder0 != null && !shotDone);
   const simSit: Situation = roll ? rollTo : sit;
   const simB = roll ? continueSim(bb, sit, rollTo) : bb;
   const simView = roll ? flowView(simB, rollTo) : view;
@@ -570,7 +579,8 @@ export function BoardEditor({
   // 감독형이면 그 감독다운 것(+슛)만. 이 자리에서 하나도 없을 때만 기본 2개
   const coachOnly = allOptions.filter((o) => o.mine || o.key === "shot");
   const MAIN = 4 + (allOptions[0]?.key === "shot" ? 1 : 0);
-  const options = locked ? coachOnly : moreOpts ? allOptions : allOptions.slice(0, MAIN);
+  // 이 자리에서 감독 선택지가 하나도 없으면(막다른 곳) 기본 선택지 둘만 (흐름이 멈추지 않게)
+  const options = locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [showWhy, setShowWhy] = useState(false);
@@ -605,11 +615,27 @@ export function BoardEditor({
       setMoreOpts(false);
       return;
     }
+    // 상대가 우리 골문 앞까지 오면 슛 → GK가 잡고 바로 공격
+    if (oppSim && oppShootsNow(next, simSit)) {
+      update((b) => gkSaveToAttack(o.apply(b), simSit));
+      setFlowBase((f) => f + built + 1);
+      setSit("attack");
+      setLastResult(`${o.result ? `${o.result} ` : ""}상대가 골문 앞에서 슛, 우리 GK가 잡았어요. 바로 공격`);
+      setPick(null);
+      setMoreOpts(false);
+      return;
+    }
     if (roll) {
       setFlowBase((f) => f + built);
       setSit(simSit);
     }
-    setLastResult(o.result);
+    const phaseNote =
+      roll && sit === "transition"
+        ? " · 압박 시간이 지나 자리 잡은 수비로"
+        : roll && sit === "counter"
+          ? " · 역습이 멈춰 공격(지공)으로"
+          : "";
+    setLastResult(`${o.result ?? ""}${phaseNote}`.trim() || null);
     setPick(null);
     setMoreOpts(false);
   };
