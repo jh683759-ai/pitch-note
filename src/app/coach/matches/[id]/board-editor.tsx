@@ -137,8 +137,6 @@ export function BoardEditor({
   // 누른 칸 (공간 설명을 보여 준다)
   const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
-  // 되돌리기: 판을 바꾸기 직전 상태를 쌓아 둔다 (글자 입력은 빼고)
-  const [history, setHistory] = useState<{ boards: Board[]; active: number; flowBase: number }[]>([]);
   // 한 흐름의 단계 번호: 상황이 바뀌거나 이어 가도 1부터 다시 세지 않는다 (정현님 12/8)
   const [flowBase, setFlowBase] = useState(0);
   const [showPrev, setShowPrev] = useState(initialBoards.length === 0 && !!previous);
@@ -176,7 +174,6 @@ export function BoardEditor({
   const [showOthers, setShowOthers] = useState(false);
   /** 팀 스타일은 이 경기 모든 판에 같이. 고르면 지금 판을 그 감독 추천(포메이션·간격·상황별 전술)으로 채운다 */
   const setStyle = (id: string | null) => {
-    remember();
     setBoards((bs) => bs.map((b, i) => (id && i === active ? applyCoachShape(b, id) : { ...b, extras: { ...b.extras, style: id } })));
     setSel(null);
     setArrowMode(false);
@@ -194,29 +191,12 @@ export function BoardEditor({
     if (touched.current) onChange(boards);
   }, [boards, onChange]);
 
-  const remember = () => setHistory((h) => [...h.slice(-29), { boards, active, flowBase }]);
-  const undo = () => {
-    const last = history.at(-1);
-    if (!last) return;
-    setHistory((h) => h.slice(0, -1));
-    setBoards(last.boards);
-    setFlowBase(last.flowBase);
-    const nextActive = Math.min(last.active, last.boards.length - 1);
-    setActive(nextActive);
-    // 같은 판이면 고르던 자리는 그대로 (화살표를 하나 지우고 바로 이어 그리기)
-    if (nextActive !== active) setSel(null);
-    setArrowMode(false);
-    touch();
-  };
-
-  /** record=false: 글자 입력처럼 한 글자마다 되돌리기에 쌓을 필요 없는 것 */
-  const update = (fn: (b: Board) => Board, record = true) => {
-    if (record) remember();
+  const update = (fn: (b: Board) => Board) => {
     setBoards((bs) => bs.map((b, i) => (i === active ? fn(b) : b)));
     touch();
   };
-  const setSpot = (slot: number, patch: Partial<Spot>, record = true) =>
-    update((b) => ({ ...b, spots: b.spots.map((s) => (s.slot === slot ? { ...s, ...patch } : s)) }), record);
+  const setSpot = (slot: number, patch: Partial<Spot>) =>
+    update((b) => ({ ...b, spots: b.spots.map((s) => (s.slot === slot ? { ...s, ...patch } : s)) }));
 
   /** 선수를 자리에 놓는다. 이미 다른 자리에 있으면 그 자리와 바꾼다. */
   const assign = (playerId: string, slot: number) =>
@@ -436,7 +416,6 @@ export function BoardEditor({
   const addBoard = () => {
     if (boards.length >= MAX_BOARDS) return;
     const copy = { ...board, title: nextTitle, quarter: nextQ, note: "", spots: board.spots.map((s) => ({ ...s })) };
-    remember();
     setBoards((bs) => [
       ...bs.map((b) => (!anyQuarter && b === board && b.title === "기본" ? { ...b, quarter: 1, title: quarterTitle(1) } : b)),
       copy,
@@ -447,7 +426,6 @@ export function BoardEditor({
   };
   const removeBoard = () => {
     if (boards.length <= 1) return;
-    remember();
     setBoards((bs) => bs.filter((_, i) => i !== active));
     setActive(Math.max(0, active - 1));
     setSel(null);
@@ -818,7 +796,6 @@ export function BoardEditor({
           <button
             type="button"
             onClick={() => {
-              remember();
               setBoards(previous.boards);
               setActive(0);
               setShowPrev(false);
@@ -866,22 +843,13 @@ export function BoardEditor({
         )}
       </div>
 
-      {/* 되돌리기: 방금 한 것(화살표·판 추가·포메이션·선수 놓기)을 바로 취소 */}
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={undo}
-          disabled={history.length === 0}
-          className="min-h-10 rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-30"
-        >
-          ↶ 되돌리기
-        </button>
-        {boards.length > 1 && (
+      {boards.length > 1 && (
+        <div className="flex justify-end">
           <button type="button" onClick={removeBoard} className="min-h-10 px-1 text-sm text-danger">
             &lsquo;{board.title || "기본"}&rsquo; 판 빼기
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* 우리 팀 스타일: 감독이 정한다. 고르면 맞는 전술 카드만 먼저 (핵심 세 줄만) */}
       <div className="rounded-xl border border-line p-3">
@@ -1059,7 +1027,7 @@ export function BoardEditor({
         </>
       )}
 
-      {/* 전술 카드: 컨셉을 보여 주는 패턴. 감독을 골랐으면 그 감독 추천 먼저, 나머지는 '다른 전술' (되돌리기로 취소) */}
+      {/* 전술 카드: 컨셉을 보여 주는 패턴. 감독을 골랐으면 그 감독 추천 먼저, 나머지는 '다른 전술' */}
       {locked ? null : picks.length + others.length > 0 ? (
         <div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1102,7 +1070,7 @@ export function BoardEditor({
           )}
           {card && (
             <p className="mt-1 text-xs text-muted">
-              <span className="font-semibold text-foreground">{card.name}</span> · {card.when}. 마음에 안 들면 되돌리기.
+              <span className="font-semibold text-foreground">{card.name}</span> · {card.when}.
             </p>
           )}
         </div>
@@ -1259,7 +1227,7 @@ export function BoardEditor({
             <input
               value={selSpot.role}
               maxLength={40}
-              onChange={(e) => setSpot(selSpot.slot, { role: e.target.value }, false)}
+              onChange={(e) => setSpot(selSpot.slot, { role: e.target.value })}
               placeholder="역할 (예: 킥인 전담, 상대 7번 마크)"
               className="input"
             />
@@ -1405,7 +1373,7 @@ export function BoardEditor({
           value={board.note}
           maxLength={500}
           rows={3}
-          onChange={(e) => update((b) => ({ ...b, note: e.target.value }), false)}
+          onChange={(e) => update((b) => ({ ...b, note: e.target.value }))}
           placeholder="예) 공 뺏기면 가까운 2명이 5초 압박, 나머지는 가운데 막기"
           className="input"
         />
@@ -1413,7 +1381,7 @@ export function BoardEditor({
           <input
             value={board.title}
             maxLength={20}
-            onChange={(e) => update((b) => ({ ...b, title: e.target.value }), false)}
+            onChange={(e) => update((b) => ({ ...b, title: e.target.value }))}
             aria-label="판 이름"
             className="input w-28 flex-none py-2"
           />
