@@ -791,6 +791,20 @@ export function BoardEditor({
         }
         if (bestRoom > 0) break;
       }
+      // 화살표가 짧거나(제자리 근처) 다 겹치면 공 가진 선수 둘레에서 빈 곳을 찾는다
+      if (bestRoom <= 0)
+        for (const d of [18, 24, 30])
+          for (let k = 0; k < 12; k++) {
+            const a = (Math.PI / 6) * k;
+            const x = from.x + Math.cos(a) * d;
+            const y = from.y + (Math.sin(a) * d) / 1.5;
+            if (x < 5 || x > 95 || y < 4 || y > 96) continue;
+            const r = room(x, y);
+            if (r > bestRoom) {
+              best = { x, y };
+              bestRoom = r;
+            }
+          }
       placed.push(best);
       return { o, no: i + 1, x: best.x, y: best.y };
     });
