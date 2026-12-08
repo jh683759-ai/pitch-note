@@ -479,7 +479,7 @@ export function BoardEditor({
     !style || !(mine || k === "shot")
       ? null
       : def
-        ? (COACH_DEF_WHY[style.id]?.[k as DefOption["key"]] ?? style.concept[sit])
+        ? (COACH_DEF_WHY[style.id]?.[k as DefOption["key"]] ?? style.concept[simSit])
         : (COACH_MOVE_WHY[style.id]?.[k as BuildOption["key"]] ?? COACH_WHY[style.id]);
   // 정현님 12/7: 4단계에서 끝내지 않는다. 단계가 다 차면 지금 자리 그대로 이어 간다
   // (수비·수비 전환 → 공 뺏을 때까지 수비, 공격·공격 전환 → 슛하거나 뺏길 때까지 공격)
@@ -658,7 +658,7 @@ export function BoardEditor({
       return { o, no: i + 1, x: best.x, y: best.y };
     });
   })();
-  const sitLabel = SITUATIONS.find((t) => t.key === sit)!.label;
+  const sitLabel = SITUATIONS.find((t) => t.key === simSit)!.label;
   const startText: Record<Situation, string> = {
     attack: "골키퍼가 공을 잡았어요. 옆 선택지에서 골라 만들어 가요",
     defend: "상대 골키퍼가 공을 잡았어요. 옆에서 우리 수비를 골라요",
@@ -723,7 +723,7 @@ export function BoardEditor({
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
           {style && !preview && (
             <p className="rounded-lg bg-pitch-soft/60 px-2 py-1.5 text-[11px] leading-snug">
-              <b className="text-pitch">★ {style.coach}형</b> {sit === "attack" ? COACH_WHY[style.id] : style.concept[sit]}
+              <b className="text-pitch">★ {style.coach}형</b> {simSit === "attack" ? COACH_WHY[style.id] : style.concept[simSit]}
             </p>
           )}
           <ol className="space-y-1.5">
@@ -944,8 +944,8 @@ export function BoardEditor({
             {SITUATIONS.map((t) => (
               <li
                 key={t.key}
-                aria-current={sit === t.key ? "step" : undefined}
-                className={`rounded-lg border px-1 py-1.5 text-center text-[12px] leading-tight ${sit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line text-muted"}`}
+                aria-current={simSit === t.key ? "step" : undefined}
+                className={`rounded-lg border px-1 py-1.5 text-center text-[12px] leading-tight ${simSit === t.key ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line text-muted"}`}
               >
                 <span
                   className="mr-1 inline-block h-2 w-2 rounded-full align-middle ring-1 ring-black/20"
@@ -955,14 +955,14 @@ export function BoardEditor({
               </li>
             ))}
           </ol>
-          <p className="-mt-2 text-xs text-muted">{SITUATION_HINT[sit]}</p>
+          <p className="-mt-2 text-xs text-muted">{SITUATION_HINT[simSit]}</p>
           {/* 우리 경기 컨셉: 패턴보다 먼저 이해할 핵심 한 줄 (정현님 12/4) */}
           {style ? (
             <div className="rounded-xl border-2 border-pitch px-3 py-2">
               <p className="text-xs text-muted">
-                우리 경기 컨셉 · {style.coach}형 {SITUATIONS.find((t) => t.key === sit)!.label}
+                우리 경기 컨셉 · {style.coach}형 {SITUATIONS.find((t) => t.key === simSit)!.label}
               </p>
-              <p className="font-semibold">{style.concept[sit]}</p>
+              <p className="font-semibold">{style.concept[simSit]}</p>
             </div>
           ) : (
             <p className="text-xs text-muted">
@@ -970,29 +970,30 @@ export function BoardEditor({
             </p>
           )}
 
-          {isTransition(sit) ? (
+          {isTransition(simSit) ? (
             /* 전환: 포메이션·간격은 따로 없다. 어떻게 플레이하나만 */
             <div className="rounded-xl bg-pitch-soft p-3 text-sm">
-              <p className="font-semibold text-pitch">{TRANSITION_GUIDE[sit as "transition" | "counter"].title}</p>
+              <p className="font-semibold text-pitch">{TRANSITION_GUIDE[simSit as "transition" | "counter"].title}</p>
               <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-                {(style ? style.guide[sit as "transition" | "counter"] : TRANSITION_GUIDE[sit as "transition" | "counter"].points).map(
-                  (t) => (
-                    <li key={t}>{t}</li>
-                  ),
-                )}
+                {(style
+                  ? style.guide[simSit as "transition" | "counter"]
+                  : TRANSITION_GUIDE[simSit as "transition" | "counter"].points
+                ).map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
               </ol>
               <p className="mt-1.5 text-xs text-muted">
-                {sit === "transition" ? "뺏긴" : "뺏은"} 그 순간 자리에서 이어져요. 옆 선택지로 다음 움직임을 골라요.
+                {simSit === "transition" ? "뺏긴" : "뺏은"} 그 순간 자리에서 이어져요. 옆 선택지로 다음 움직임을 골라요.
               </p>
             </div>
           ) : locked ? (
             <p className="rounded-xl bg-pitch-soft px-3 py-2 text-sm">
               <span className="font-semibold">
-                {sitLabel} 포메이션 {formationsFor(board.players).find((f) => f.key === formOf(board, sit))?.label ?? ""} · 간격{" "}
+                {sitLabel} 포메이션 {formationsFor(board.players).find((f) => f.key === formOf(board, simSit))?.label ?? ""} · 간격{" "}
                 {spacing.label}
               </span>
               <span className="block text-xs text-muted">
-                {style!.coach}형으로 고정 · <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(sit)]![spacing.key].good}
+                {style!.coach}형으로 고정 · <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(simSit)]![spacing.key].good}
               </span>
             </p>
           ) : (
@@ -1000,7 +1001,7 @@ export function BoardEditor({
               {/* 포메이션 (인원에 맞는 것만). 상황마다 따로: 공격과 수비 모양을 다르게 */}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm">
-                  <span className="font-semibold">{SITUATIONS.find((t) => t.key === sit)!.label} 포메이션</span>
+                  <span className="font-semibold">{SITUATIONS.find((t) => t.key === simSit)!.label} 포메이션</span>
                   <span className="text-xs text-muted"> · 상황마다 따로 정해요</span>
                 </span>
               </div>
@@ -1015,8 +1016,8 @@ export function BoardEditor({
                   ))}
                 </div>
                 <p className="mt-1 text-xs">
-                  <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(sit)]![spacing.key].good} ·{" "}
-                  <span className="text-danger">약한 점</span> {SPACING_TEXT[shapeSit(sit)]![spacing.key].risk}
+                  <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(simSit)]![spacing.key].good} ·{" "}
+                  <span className="text-danger">약한 점</span> {SPACING_TEXT[shapeSit(simSit)]![spacing.key].risk}
                 </p>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -1025,8 +1026,8 @@ export function BoardEditor({
                     key={f.key}
                     type="button"
                     onClick={() => setFormation(f.key)}
-                    aria-pressed={formOf(board, sit) === f.key}
-                    className={`min-h-12 rounded-xl border px-1 py-1 text-center ${formOf(board, sit) === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
+                    aria-pressed={formOf(board, simSit) === f.key}
+                    className={`min-h-12 rounded-xl border px-1 py-1 text-center ${formOf(board, simSit) === f.key ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"}`}
                   >
                     <span className="block font-bold tabular-nums">{f.label}</span>
                     <span className="block text-[11px] text-muted">{f.hint}</span>
@@ -1154,7 +1155,7 @@ export function BoardEditor({
                   ↺ 처음부터 다시
                 </button>
               )}
-              <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[sit]}</p>
+              <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
               {ball.length > 1 && (
                 <p className="mt-1 text-center text-xs text-muted tabular-nums">
                   공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}
@@ -1176,7 +1177,7 @@ export function BoardEditor({
           {!selSpot && (
             <section className="rounded-xl border border-line p-3">
               <h2 className="text-sm font-semibold">
-                포지션별 역할 · <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label}</span>
+                포지션별 역할 · <span className="text-muted">{SITUATIONS.find((t) => t.key === simSit)!.label}</span>
                 {style && <span className="ml-1 text-pitch">★ {style.coach}형</span>}
               </h2>
               <ul className="mt-2 space-y-3">
@@ -1191,7 +1192,7 @@ export function BoardEditor({
                         {p.label}
                         {names.length > 0 && <span className="ml-1 font-normal text-muted">{names.join(", ")}</span>}
                       </p>
-                      <PositionGuide position={p.value} sit={sit} coach={style?.id} />
+                      <PositionGuide position={p.value} sit={simSit} coach={style?.id} />
                     </li>
                   );
                 })}
@@ -1216,8 +1217,8 @@ export function BoardEditor({
                 </button>
               </div>
               <div className="rounded-lg bg-pitch-soft/60 px-3 py-2">
-                <p className="text-xs text-muted">{SITUATIONS.find((t) => t.key === sit)!.label}에서 할 일</p>
-                <PositionGuide position={selSpot.position} sit={sit} coach={style?.id} coachName={style?.coach} />
+                <p className="text-xs text-muted">{SITUATIONS.find((t) => t.key === simSit)!.label}에서 할 일</p>
+                <PositionGuide position={selSpot.position} sit={simSit} coach={style?.id} coachName={style?.coach} />
               </div>
               {selSpot.slot !== 0 && !locked && (
                 <div className="flex gap-1.5">
