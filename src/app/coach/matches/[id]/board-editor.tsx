@@ -138,7 +138,9 @@ export function BoardEditor({
   const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   // 되돌리기: 판을 바꾸기 직전 상태를 쌓아 둔다 (글자 입력은 빼고)
-  const [history, setHistory] = useState<{ boards: Board[]; active: number }[]>([]);
+  const [history, setHistory] = useState<{ boards: Board[]; active: number; flowBase: number }[]>([]);
+  // 한 흐름의 단계 번호: 상황이 바뀌거나 이어 가도 1부터 다시 세지 않는다 (정현님 12/8)
+  const [flowBase, setFlowBase] = useState(0);
   const [showPrev, setShowPrev] = useState(initialBoards.length === 0 && !!previous);
   const touched = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -192,12 +194,13 @@ export function BoardEditor({
     if (touched.current) onChange(boards);
   }, [boards, onChange]);
 
-  const remember = () => setHistory((h) => [...h.slice(-29), { boards, active }]);
+  const remember = () => setHistory((h) => [...h.slice(-29), { boards, active, flowBase }]);
   const undo = () => {
     const last = history.at(-1);
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
     setBoards(last.boards);
+    setFlowBase(last.flowBase);
     const nextActive = Math.min(last.active, last.boards.length - 1);
     setActive(nextActive);
     // 같은 판이면 고르던 자리는 그대로 (화살표를 하나 지우고 바로 이어 그리기)
@@ -356,7 +359,6 @@ export function BoardEditor({
   // ----- 지금까지 만든 단계: 지난 단계는 흐리게, 마지막 단계는 진하게, 선수는 끝난 자리에 -----
   const building = true;
   const built = builtSteps(bb, sit);
-  const steps = built;
   // 선수를 고르거나 화살표를 그릴 때는 그 상황 화살표를 다 보여 준다
   // 정현님 12/7: 선수·칸을 눌러도 지금 단계 그대로 (전으로 돌아가지 않게). 화살표를 직접 그릴 때만 다 보여 준다
   const focus = arrowMode ? null : built + 1;
@@ -402,7 +404,7 @@ export function BoardEditor({
       const nm = s.player_id ? (byId.get(s.player_id)?.name ?? positionLabel(s.position)) : positionLabel(s.position);
       parts.push(`${nm} ${cellName(m)}`);
     }
-    return `${n}/${steps} · ${parts.join(" · ")}`;
+    return `${flowBase + n}단계 · ${parts.join(" · ")}`;
   };
   const caption = building ? (built > 0 ? describe(built) : null) : focus != null ? describe(focus) : null;
 
@@ -574,13 +576,17 @@ export function BoardEditor({
       return (oppSim && wonToCounter(a, simSit)?.board) || a;
     });
     if (toCounter) {
+      setFlowBase((f) => f + built + 1);
       setSit("counter");
       setLastResult(`${o.result ?? ""} ${nameOf(toCounter.slot)} 뺏음. 바로 역습`.trim());
       setPick(null);
       setMoreOpts(false);
       return;
     }
-    if (roll) setSit(simSit);
+    if (roll) {
+      setFlowBase((f) => f + built);
+      setSit(simSit);
+    }
     setLastResult(o.result);
     setPick(null);
     setMoreOpts(false);
@@ -588,6 +594,7 @@ export function BoardEditor({
   // 한 흐름: 시작은 우리 GK 공 또는 상대 GK 공. 시작하면 네 상황 기록을 다 비운다
   const startFrom = (s: "attack" | "defend") => {
     update((b) => SITUATIONS.reduce((x, t) => resetSim(x, t.key), b));
+    setFlowBase(0);
     setSit(s);
     setSel(null);
     setArrowMode(false);
@@ -600,6 +607,7 @@ export function BoardEditor({
     const ours = nowOurs();
     const o = oppNow;
     update((b) => startCounterAt(b, ours, o, slot));
+    setFlowBase((f) => f + built);
     setSit("counter");
     setLastResult(`${nameOf(slot)} 뺏음. 바로 역습`);
     setPick(null);
@@ -617,6 +625,7 @@ export function BoardEditor({
     const ours = nowOurs();
     const o = oppNow;
     update((b) => startTransitionAt(b, ours, o, at));
+    setFlowBase((f) => f + built);
     setSit("transition");
     setLastResult(`${cellName(at)}에서 뺏김 (${nameOf(holder!)})`);
     setPick(null);
@@ -708,6 +717,7 @@ export function BoardEditor({
               type="button"
               onClick={() => {
                 update((b) => resetSim(b, "defend"));
+                setFlowBase((f) => f + built);
                 setSit("defend");
                 setLastResult("슛 뒤 상대 골킥. 이제 수비");
                 setPick(null);
@@ -882,14 +892,14 @@ export function BoardEditor({
         >
           <span className="text-sm">
             <span className="font-semibold">팀 스타일</span>
-            <span className="text-muted"> · {style ? `${style.coach}형` : "아직 안 정함"}</span>
+            <span className="text-muted"> · {style ? `${style.coach}형` : "감독을 먼저 골라요"}</span>
           </span>
           <span className="text-xs text-muted">{showStyle ? "접기" : "고르기"}</span>
         </button>
         {(showStyle || !style) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {COACH_STYLES.map((c) => (
-              <SmallChip key={c.id} on={style?.id === c.id} onClick={() => setStyle(style?.id === c.id ? null : c.id)}>
+              <SmallChip key={c.id} on={style?.id === c.id} onClick={() => style?.id !== c.id && setStyle(c.id)}>
                 {c.coach}
               </SmallChip>
             ))}
@@ -944,6 +954,13 @@ export function BoardEditor({
         <span className="text-xs text-muted">GK 포함</span>
       </div>
 
+      {/* 정현님 12/8: 감독을 반드시 고른다. 고르기 전에는 판을 보여 주지 않는다 (수동 설정 없음) */}
+      {!style ? (
+        <p className="rounded-xl bg-pitch-soft px-3 py-4 text-center text-sm">
+          위에서 감독을 고르면 포메이션·간격·전술이 그 감독형으로 정해지고 작전판이 열려요.
+        </p>
+      ) : (
+        <>
       {/* 정현님 12/4: 공격·수비를 나누지 않고 한 흐름으로. 뺏기면 수비 전환, 뺏으면 공격 전환으로 저절로 넘어간다 */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-sm font-semibold">경기 흐름</span>
@@ -1377,6 +1394,9 @@ export function BoardEditor({
           </span>
         </p>
       </section>
+
+        </>
+      )}
 
       {/* 작전 설명 + 판 설정 */}
       <section className="space-y-3 rounded-xl border border-line p-3">
