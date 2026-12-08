@@ -243,16 +243,22 @@ export function keepApart(opp: Move[], ours: Move[], min = 16): Move[] {
       return o;
     }
     let { x, y } = o;
-    // 우리 선수·공, 그리고 먼저 선 상대(GK 포함)와도 겹치지 않게
-    for (const p of [...ours, ...placed]) {
-      const dx = x - p.x;
-      const dy = (y - p.y) * 1.5;
-      const d = Math.hypot(dx, dy);
-      if (d >= min) continue;
-      // 같은 자리면 상대 골문 쪽(위)으로 비킨다
-      const [ux, uy] = d < 0.5 ? (p.y < 12 ? [1, 0] : [0, -1]) : [dx / d, dy / d];
-      x = clampPct(p.x + ux * min);
-      y = clampPct(p.y + (uy * min) / 1.5);
+    // 우리 선수·공, 그리고 먼저 선 상대(GK 포함)와도 겹치지 않게.
+    // 한 명을 피하다 다른 선수 위로 갈 수 있어서 몇 번 다시 본다 (정현님 12/8: 이름이 가려지지 않게)
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (const p of [...ours, ...placed]) {
+        const dx = x - p.x;
+        const dy = (y - p.y) * 1.5;
+        const d = Math.hypot(dx, dy);
+        if (d >= min - 0.01) continue;
+        // 같은 자리면 상대 골문 쪽(위)으로 비킨다
+        const [ux, uy] = d < 0.5 ? (p.y < 12 ? [1, 0] : [0, -1]) : [dx / d, dy / d];
+        x = clampPct(p.x + ux * min);
+        y = clampPct(p.y + (uy * min) / 1.5);
+        moved = true;
+      }
+      if (!moved) break;
     }
     placed.push({ x, y });
     return { x, y };
