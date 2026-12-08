@@ -356,7 +356,6 @@ export function BoardEditor({
   // ----- 지금까지 만든 단계: 지난 단계는 흐리게, 마지막 단계는 진하게, 선수는 끝난 자리에 -----
   const building = true;
   const built = builtSteps(bb, sit);
-  const steps = built;
   // 선수를 고르거나 화살표를 그릴 때는 그 상황 화살표를 다 보여 준다
   // 정현님 12/7: 선수·칸을 눌러도 지금 단계 그대로 (전으로 돌아가지 않게). 화살표를 직접 그릴 때만 다 보여 준다
   const focus = arrowMode ? null : built + 1;
@@ -402,7 +401,8 @@ export function BoardEditor({
       const nm = s.player_id ? (byId.get(s.player_id)?.name ?? positionLabel(s.position)) : positionLabel(s.position);
       parts.push(`${nm} ${cellName(m)}`);
     }
-    return `${n}/${steps} · ${parts.join(" · ")}`;
+    // 정현님 12/8: 단계 제한이 없어져서 "n/m" 단계 번호는 빼고 방금 일어난 일만
+    return parts.join(" · ");
   };
   const caption = building ? (built > 0 ? describe(built) : null) : focus != null ? describe(focus) : null;
 
