@@ -382,11 +382,29 @@ export function BoardEditor({
     const cost = (q: Move, o: Move, gk: boolean) =>
       tokens.reduce((t, k) => t + Math.max(0, k.r + 10.5 - Math.hypot(q.x - k.x, (q.y - k.y) * 1.5)) ** 2, 0) +
       Math.hypot(q.x - o.x, (q.y - o.y) * 1.5) * (gk ? 1.2 : 0.4);
-    // 공 가진 상대는 자리 고정이라 먼저 놓는다 (나머지가 그 자리를 피하게)
+    // 공 가진 상대는 먼저, 조금만(공과 같이) 비켜 놓는다. 우리 압박 선수가 바로 앞에 붙어 있어 겹치던 18건 (12/8 맥 전수 점검)
     const holds = (o: Move) => !!oppBallAt && Math.hypot(o.x - oppBallAt.x, o.y - oppBallAt.y) < 2;
-    for (const o of oppNow) if (holds(o)) tokens.push({ ...o, r: 10.5 });
+    const shown = new Map<number, Move>();
+    oppNow.forEach((o, i) => {
+      if (!holds(o)) return;
+      let best = o;
+      let bc = cost(o, o, false);
+      for (const d of [3, 5, 7, 9])
+        for (let k = 0; k < 12; k++) {
+          const a = (Math.PI / 6) * k;
+          const q = { x: Math.min(95, Math.max(5, o.x + Math.cos(a) * d)), y: Math.min(95, Math.max(5, o.y + (Math.sin(a) * d) / 1.5)) };
+          const qc = cost(q, o, false) + Math.hypot(q.x - o.x, (q.y - o.y) * 1.5) * 1.5;
+          if (qc < bc) {
+            bc = qc;
+            best = q;
+          }
+        }
+      shown.set(i, best);
+      tokens.push({ ...best, r: 10.5 });
+    });
     return oppNow.map((o, i) => {
-      if (holds(o)) return o;
+      const h = shown.get(i);
+      if (h) return h;
       let best = o;
       let bc = cost(o, o, i === 0);
       for (const d of [6, 11, 16, 21, 26])
@@ -402,6 +420,12 @@ export function BoardEditor({
       tokens.push({ ...best, r: 10.5 });
       return best;
     });
+  })();
+  // 공 가진 상대를 비켜 그렸으면 공도 같이 옮겨 그린다
+  const ballShow = (() => {
+    if (!ballAt || !oppBallAt || Math.hypot(ballAt.x - oppBallAt.x, ballAt.y - oppBallAt.y) > 2) return ballAt;
+    const i = oppNow.findIndex((o) => Math.hypot(o.x - oppBallAt.x, o.y - oppBallAt.y) < 2);
+    return i < 0 ? ballAt : { x: ballAt.x + oppShow[i].x - oppNow[i].x, y: ballAt.y + oppShow[i].y - oppNow[i].y };
   })();
   // 상대가 방금 어디로 움직였나 (빨간 화살표)
   const oppArrows =
@@ -764,7 +788,7 @@ export function BoardEditor({
     const tokens: { x: number; y: number; r: number }[] = [
       ...view.map((v) => ({ ...endPos(view, bb, sit, v.slot, built), r: 12.5 })),
       ...oppShow.map((o) => ({ ...o, r: 10.5 })),
-      ...(ballAt ? [{ x: ballAt.x + 8, y: ballAt.y + 4, r: 7 }] : []),
+      ...(ballShow ? [{ x: ballShow.x + 8, y: ballShow.y + 4, r: 7 }] : []),
     ];
     // 가장 가까운 것과의 여유 (0보다 크면 안 겹친다)
     const room = (x: number, y: number) =>
@@ -1294,9 +1318,9 @@ export function BoardEditor({
                   </button>
                 ))}
                 {/* 공은 발밑 오른쪽 아래로 살짝 (이름을 가리지 않게) */}
-                {ballAt && (
+                {ballShow && (
                   <BallMark
-                    at={{ x: Math.min(97, ballAt.x + 8), y: Math.min(98, ballAt.y + 4) }}
+                    at={{ x: Math.min(97, ballShow.x + 8), y: Math.min(98, ballShow.y + 4) }}
                     className="transition-[left,top] duration-700 ease-in-out"
                   />
                 )}
