@@ -239,8 +239,11 @@ export function keepApart(opp: Move[], ours: Move[], min = 16): Move[] {
   const placed: Move[] = [];
   return opp.map((o, i) => {
     if (i === 0) {
-      placed.push(o);
-      return o;
+      // GK는 골문 앞에서 옆으로만 비킨다 (우리 선수 이름이 ✕에 가려지지 않게)
+      const hit = ours.find((p) => Math.hypot(o.x - p.x, (o.y - p.y) * 1.5) < min * 0.8);
+      const g = hit ? { x: Math.min(64, Math.max(36, hit.x + (o.x <= hit.x ? -min * 0.8 : min * 0.8))), y: o.y } : o;
+      placed.push(g);
+      return g;
     }
     let { x, y } = o;
     // 우리 선수·공, 그리고 먼저 선 상대(GK 포함)와도 겹치지 않게.
@@ -2107,9 +2110,12 @@ export function buildOptions(
   }
   // 반대 전환: 반대편 측면 동료에게 길게 (그쪽은 비어 있다), 받는 사람은 한 줄 올라가며 받는다
   if (!hIsGK) {
-    const t = field.filter((s) => Math.abs(c(s.slot).col - H.col) >= 2).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
+    // 12/8: 반대 '측면'(A↔D)으로만. FIFA '한쪽으로 끌어당긴 뒤 반대 측면의 빈 공간으로'
+    //   https://fifatrainingcentre.com/en/game/game-analysis/in-possession/switch-of-play.php
+    const farCol = H.col < GRID_COLS / 2 ? GRID_COLS - 1 : 0;
+    const t = field.filter((s) => c(s.slot).col === farCol).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
     if (t) {
-      const up = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS, c(t.slot).row + 1));
+      const up = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS - 1, c(t.slot).row + 1));
       const to = up && free(up) ? cellCenter(up) : pos.get(t.slot)!;
       add({
         key: "switch",
@@ -2123,7 +2129,13 @@ export function buildOptions(
   }
   // 뒤로 돌리기: 막히면 픽소·GK에게 돌려 다시 시작 (점유)
   if (!hIsGK) {
-    const t = b.spots.filter((s) => s.slot !== holder && c(s.slot).row < H.row).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
+    // 12/8: GK는 이번 공격에서 이미 공을 내줬으면 다시 받지 않는다 (풋살 Law 12: 자기 진영에서 동료가 일부러 준 공을 GK가 다시 만지면 간접 프리킥)
+    //   https://www.thefa.com/football-rules-governance/lawsandrules/laws/futsal/law-12---fouls-and-misconduct
+    const gp = pos.get(0);
+    const gkHadIt = !!gp && (b.extras.ball[sit] ?? []).some((p) => Math.hypot(p.x - gp.x, p.y - gp.y) < 6);
+    const t = b.spots
+      .filter((s) => s.slot !== holder && c(s.slot).row < H.row && !(s.slot === 0 && gkHadIt))
+      .sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
     if (t)
       add({
         key: "reset",
@@ -2789,7 +2801,8 @@ export function defendOptions(
       const c = { x: clampPct(B.x + inward * 10), y: clampPct(B.y - 2) };
       out.push({
         key: "trap",
-        name: "구석에 둘이 가두기",
+        // 12/8: 실제로 구석(맨 앞·맨 뒤 줄)일 때만 '구석', 아니면 측면+하프라인을 같이 쓰는 '측면' 가두기
+        name: B.y < 25 || B.y > 75 ? "구석에 둘이 가두기" : "측면에 둘이 가두기",
         how: "한 명은 앞을, 한 명은 안쪽을 막아 줄 쪽으로 몰아넣는다",
         ours: { [p1.slot]: a, [p2.slot]: c },
         main: p1.slot,

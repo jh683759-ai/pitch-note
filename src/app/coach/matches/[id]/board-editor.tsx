@@ -166,7 +166,8 @@ export function BoardEditor({
   const bb = withSimStart(board, sit, view);
   const opp = bb.extras.opp[sit]?.length ? bb.extras.opp[sit]! : autoOpp(board.players, sit);
   const storedBall = bb.extras.ball[sit]!;
-  const shotDone = (storedBall.at(-1)?.y ?? 100) <= 4;
+  // 12/8: 상대 공일 때 상대 GK 쪽으로 간 공은 슛이 아니라 백패스
+  const shotDone = !oppSim && (storedBall.at(-1)?.y ?? 100) <= 4;
   // 자동 슛은 미리 그리지 않는다 (슛은 직접 고른다)
   const ball = shotDone ? playBall(storedBall, view, sit, opp).path : storedBall;
   const shot = shotDone;
@@ -443,7 +444,7 @@ export function BoardEditor({
   };
   // 방금 단계에서 움직인 우리 선수마다 '왜 거기로' 한 줄 (정현님 12/8)
   const nameOfSpot = (sp: Spot) => (sp.player_id && byId.get(sp.player_id)?.name) || positionLabel(sp.position);
-  const lastWhy =
+  const lastWhy0 =
     built > 0
       ? view.flatMap((s) => {
           const seg = moveSegments(s, sit).find((a) => a.step === built);
@@ -467,6 +468,19 @@ export function BoardEditor({
           ];
         })
       : [];
+  // 아무도 안 움직이고 공만 옮긴 단계도 한 줄 (12/8)
+  const lastWhy =
+    lastWhy0.length || built === 0 || !ball[built] || !ball[built - 1]
+      ? lastWhy0
+      : [
+          {
+            slot: -1,
+            text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
+            why: oppSim
+              ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
+              : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
+          },
+        ];
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
