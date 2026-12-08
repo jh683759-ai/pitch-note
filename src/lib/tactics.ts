@@ -3001,3 +3001,39 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
     },
   },
 };
+
+/**
+ * 방금 단계에서 이 선수가 왜 거기로 움직였나 한 줄 (정현님 12/8: 다른 선수 움직임도 이유가 보이게).
+ * 화살표 모양(어디서 어디로, 공은 어디서 어디로)만 보고 정한다. y는 위(0)가 상대 골문.
+ */
+export function moveWhy(a: {
+  ourBall: boolean;
+  position: Position;
+  from: Move;
+  to: Move;
+  ballFrom?: Move | null;
+  ballTo?: Move | null;
+}): string {
+  const { ourBall, position, from, to, ballFrom, ballTo } = a;
+  const d = (p: Move, q: Move) => Math.hypot(p.x - q.x, p.y - q.y);
+  const close = (p: Move, q?: Move | null) => !!q && d(p, q) < 8;
+  const toBall = ballTo ? d(from, ballTo) - d(to, ballTo) : 0;
+  const back = to.y - from.y; // +면 우리 골문 쪽
+  const wider = Math.abs(to.x - 50) - Math.abs(from.x - 50);
+  if (position === "GK") return ourBall ? "앞으로 나와 뒤로 돌릴 패스를 받아 준다" : "공 쪽으로 옮겨 가까운 골대를 막는다";
+  if (ourBall) {
+    if (close(from, ballFrom) && close(to, ballTo)) return "공을 몰고 간다. 앞 칸이 비어 있어서 직접 들고 간다";
+    if (close(to, ballTo)) return "패스를 받는 자리. 수비 사이 빈 곳으로 들어가 공을 받는다";
+    if (to.y <= 12 && ballTo && Math.abs(to.x - ballTo.x) >= 25) return "먼 포스트로. 슛이 막혀 흘러나오거나 낮은 패스가 오면 마무리";
+    if (back > 6) return "뒤로 받친다. 뺏겨도 바로 역습을 막고, 다시 돌릴 패스 길이 된다";
+    if (wider > 6) return "넓게 벌린다. 상대 수비 사이가 벌어져 가운데가 열린다";
+    if (to.y < from.y - 6 && toBall <= 4) return "앞으로 뛰어 수비를 끌고 간다. 그 자리가 비어 동료가 쓴다";
+    if (toBall > 4) return "공 가까이 와서 다음 패스 길을 하나 더 만든다";
+    return "옆으로 옮겨 패스 길을 연다";
+  }
+  if (ballTo && d(to, ballTo) < 14) return "공 가진 상대에게 붙어 앞을 막는다";
+  if (back > 6) return "뒤로 물러나 골문 앞과 뒷공간을 지킨다";
+  if (toBall > 4) return "공 쪽으로 좁혀 가까운 패스 길을 막는다";
+  if (wider > 6) return "옆으로 벌려 측면 패스를 받을 상대를 지킨다";
+  return "다음 패스를 받을 상대 앞에 선다";
+}

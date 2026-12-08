@@ -41,6 +41,7 @@ import {
   type Move,
   type Situation,
   moveSegments,
+  moveWhy,
   QUARTERS,
   quarterTitle,
   ROLE_PRESETS,
@@ -176,6 +177,7 @@ export function BoardEditor({
   const setStyle = (id: string | null) => {
     setBoards((bs) => bs.map((b, i) => (id && i === active ? applyCoachShape(b, id) : { ...b, extras: { ...b.extras, style: id } })));
     setSel(null);
+    setFlowHist([]);
     setArrowMode(false);
     setShowStyle(false);
     touch();
@@ -437,6 +439,31 @@ export function BoardEditor({
     const p = s.player_id ? byId.get(s.player_id) : undefined;
     return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
   };
+  // 방금 단계에서 움직인 우리 선수마다 '왜 거기로' 한 줄 (정현님 12/8)
+  const nameOfSpot = (sp: Spot) => (sp.player_id && byId.get(sp.player_id)?.name) || positionLabel(sp.position);
+  const lastWhy =
+    built > 0
+      ? view.flatMap((s) => {
+          const seg = moveSegments(s, sit).find((a) => a.step === built);
+          if (!seg) return [];
+          const spot = board.spots[s.slot];
+          const to = { x: seg.ax, y: seg.ay };
+          return [
+            {
+              slot: s.slot,
+              text: `${nameOfSpot(spot)} ${cellName({ x: seg.x, y: seg.y })}→${cellName(to)}`,
+              why: moveWhy({
+                ourBall: !oppSim,
+                position: spot.position,
+                from: { x: seg.x, y: seg.y },
+                to,
+                ballFrom: ball[built - 1] ?? null,
+                ballTo: ball[built] ?? null,
+              }),
+            },
+          ];
+        })
+      : [];
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
@@ -546,7 +573,23 @@ export function BoardEditor({
   const options = locked ? coachOnly : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [showWhy, setShowWhy] = useState(false);
+  // 정현님 12/8: 흐름은 '이전 단계로' 한 단계씩 되돌릴 수 있다 (판 편집 되돌리기와 다름)
+  const [flowHist, setFlowHist] = useState<{ board: Board; sit: Situation; flowBase: number; lastResult: string | null }[]>([]);
+  const snap = () => setFlowHist((h) => [...h.slice(-39), { board, sit, flowBase, lastResult }]);
+  const stepBack = () => {
+    const last = flowHist.at(-1);
+    if (!last) return;
+    setFlowHist((h) => h.slice(0, -1));
+    update(() => last.board);
+    setSit(last.sit);
+    setFlowBase(last.flowBase);
+    setLastResult(last.lastResult);
+    setPick(null);
+    setMoreOpts(false);
+  };
   const choose = (o: UiOpt) => {
+    snap();
     // 수비에서 뺏으면 버튼 없이 바로 그 자리에서 공격 전환
     const next = o.apply(board);
     const toCounter = oppSim ? wonToCounter(next, simSit) : null;
@@ -572,6 +615,7 @@ export function BoardEditor({
   };
   // 한 흐름: 시작은 우리 GK 공 또는 상대 GK 공. 시작하면 네 상황 기록을 다 비운다
   const startFrom = (s: "attack" | "defend") => {
+    setFlowHist([]);
     update((b) => SITUATIONS.reduce((x, t) => resetSim(x, t.key), b));
     setFlowBase(0);
     setSit(s);
@@ -583,6 +627,7 @@ export function BoardEditor({
   const restart = () => startFrom(oppSim ? "defend" : "attack");
   // 수비하다 뺏으면 공격 전환으로 이어서 (뺏은 선수부터)
   const continueCounter = (slot: number) => {
+    snap();
     const ours = nowOurs();
     const o = oppNow;
     update((b) => startCounterAt(b, ours, o, slot));
@@ -600,6 +645,7 @@ export function BoardEditor({
   // 공격하다 지금 공 가진 자리에서 뺏기면 → 수비 전환으로 (그 자리에서 시작)
   const loseHere = () => {
     if (!holderAt) return;
+    snap();
     const at = holderAt;
     const ours = nowOurs();
     const o = oppNow;
@@ -670,9 +716,16 @@ export function BoardEditor({
       {lastResult && <p className="rounded-lg bg-card px-2 py-1.5 text-xs">{lastResult}</p>}
       <p className="text-sm font-semibold">{title}</p>
       {children}
-      <button type="button" onClick={restart} className="min-h-10 w-full rounded-lg border border-line text-sm">
-        처음부터 다시
-      </button>
+      <div className="flex gap-1.5">
+        {flowHist.length > 0 && (
+          <button type="button" onClick={stepBack} className="min-h-10 flex-1 rounded-lg border border-line text-sm">
+            ← 이전 단계로
+          </button>
+        )}
+        <button type="button" onClick={restart} className="min-h-10 flex-1 rounded-lg border border-line text-sm">
+          처음부터 다시
+        </button>
+      </div>
     </div>
   );
   const buildPanel = (
@@ -695,6 +748,7 @@ export function BoardEditor({
             <button
               type="button"
               onClick={() => {
+                snap();
                 update((b) => resetSim(b, "defend"));
                 setFlowBase((f) => f + built);
                 setSit("defend");
@@ -827,6 +881,7 @@ export function BoardEditor({
             type="button"
             onClick={() => {
               setActive(i);
+              setFlowHist([]);
               setSel(null);
               setArrowMode(false);
             }}
@@ -1150,12 +1205,35 @@ export function BoardEditor({
                   </button>
                 ))}
               </div>
-              {built > 0 && (
-                <button type="button" onClick={restart} className="mt-2 min-h-10 rounded-lg border border-line px-2.5 text-xs">
-                  ↺ 처음부터 다시
-                </button>
+              {(built > 0 || flowHist.length > 0) && (
+                <div className="mt-2 flex gap-1.5">
+                  {flowHist.length > 0 && (
+                    <button type="button" onClick={stepBack} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
+                      ← 이전 단계로
+                    </button>
+                  )}
+                  <button type="button" onClick={restart} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
+                    ↺ 처음부터 다시
+                  </button>
+                </div>
               )}
               <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
+              {lastWhy.length > 0 && (
+                <div className="mt-1">
+                  <button type="button" onClick={() => setShowWhy((v) => !v)} className="min-h-10 text-xs text-pitch underline">
+                    {showWhy ? "움직임 설명 접기" : "왜 이렇게 움직였나요?"}
+                  </button>
+                  {showWhy && (
+                    <ul className="space-y-1 text-xs">
+                      {lastWhy.map((w) => (
+                        <li key={w.slot}>
+                          <b>{w.text}</b> · {w.why}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
               {ball.length > 1 && (
                 <p className="mt-1 text-center text-xs text-muted tabular-nums">
                   공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}
@@ -1217,6 +1295,11 @@ export function BoardEditor({
                 </button>
               </div>
               <div className="rounded-lg bg-pitch-soft/60 px-3 py-2">
+                {lastWhy.find((w) => w.slot === selSpot.slot) && (
+                  <p className="mb-1 rounded-lg bg-pitch-soft px-2 py-1 text-xs">
+                    <b>방금 {lastWhy.find((w) => w.slot === selSpot.slot)!.text}</b> · {lastWhy.find((w) => w.slot === selSpot.slot)!.why}
+                  </p>
+                )}
                 <p className="text-xs text-muted">{SITUATIONS.find((t) => t.key === simSit)!.label}에서 할 일</p>
                 <PositionGuide position={selSpot.position} sit={simSit} coach={style?.id} coachName={style?.coach} />
               </div>
