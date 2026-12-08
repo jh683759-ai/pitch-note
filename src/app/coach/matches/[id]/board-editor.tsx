@@ -142,7 +142,9 @@ export function BoardEditor({
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   // 한 흐름의 단계 번호: 상황이 바뀌거나 이어 가도 1부터 다시 세지 않는다 (정현님 12/8)
   const [flowBase, setFlowBase] = useState(0);
-  const [flowHist, setFlowHist] = useState<{ board: Board; sit: Situation; flowBase: number; lastResult: string | null }[]>([]);
+  const [flowHist, setFlowHist] = useState<
+    { board: Board; sit: Situation; flowBase: number; lastResult: string | null; prevWhy: { text: string; why: string } | null }[]
+  >([]);
   // 상황이 바뀐 순간(뺏음·GK 세이브)에는 바로 전 선택의 이유를 보여 준다
   const [prevWhy, setPrevWhy] = useState<{ text: string; why: string } | null>(null);
   const [showPrev, setShowPrev] = useState(initialBoards.length === 0 && !!previous);
@@ -640,7 +642,7 @@ export function BoardEditor({
   const [lastResult, setLastResult] = useState<string | null>(null);
   const [showWhy, setShowWhy] = useState(false);
   // 정현님 12/8: 흐름은 '이전 단계로' 한 단계씩 되돌릴 수 있다 (판 편집 되돌리기와 다름)
-  const snap = () => setFlowHist((h) => [...h.slice(-39), { board, sit, flowBase, lastResult }]);
+  const snap = () => setFlowHist((h) => [...h.slice(-39), { board, sit, flowBase, lastResult, prevWhy }]);
   const stepBack = () => {
     const last = flowHist.at(-1);
     if (!last) return;
@@ -649,6 +651,8 @@ export function BoardEditor({
     setSit(last.sit);
     setFlowBase(last.flowBase);
     setLastResult(last.lastResult);
+    // 그 단계의 '왜'도 같이 되돌린다 (12/8: 이전 단계로 갔다 오면 설명이 비던 문제)
+    setPrevWhy(last.prevWhy);
     setPick(null);
     setMoreOpts(false);
   };
