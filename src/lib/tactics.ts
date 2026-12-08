@@ -76,6 +76,8 @@ export type Extras = {
   oppPath?: Partial<Record<Situation, Move[][]>>;
   /** 흐름에서 넘어온 상황의 시작 자리 (슬롯 순서). 뺏고 뺏긴 그 자리에서 이어 간다 */
   from?: Partial<Record<Situation, Move[]>>;
+  /** 흐름에서 넘어오기 직전 마지막 패스 (두 점). 넘어오자마자 같은 전환을 또 하지 않게 */
+  prevPass?: BySit;
 };
 
 /** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
@@ -628,6 +630,7 @@ export function readExtras(v: unknown): Extras {
     cards,
     oppPath,
     from: bySit(o.from, MAX_PLAYERS),
+    prevPass: bySit(o.prevPass, 2),
   };
 }
 
@@ -2121,7 +2124,9 @@ export function buildOptions(
     //   https://fifatrainingcentre.com/en/game/game-analysis/in-possession/switch-of-play.php
     const farCol = H.col < GRID_COLS / 2 ? GRID_COLS - 1 : 0;
     // 방금 반대 전환으로 받았으면 바로 다시 전환하지 않는다 (핑퐁 방지)
-    const bp = b.extras.ball[sit] ?? [];
+    // 상황이 막 넘어왔으면 넘어오기 직전 패스로 본다 (12/8: 전환 두 번 연속 29건)
+    const bp0 = b.extras.ball[sit] ?? [];
+    const bp = bp0.length >= 2 ? bp0 : (b.extras.prevPass?.[sit] ?? []);
     const prev = bp.length >= 2 ? [cellOf(bp[bp.length - 2]), cellOf(bp[bp.length - 1])] : null;
     // 직전 패스가 반대쪽 절반에서 측면 끝으로 온 것도 전환으로 본다
     const justSwitched =
@@ -2615,11 +2620,13 @@ export function resetSim(b: Board, sit: Situation): Board {
   delete oppPath[sit];
   const from = { ...b.extras.from };
   delete from[sit];
+  const prevPass = { ...b.extras.prevPass };
+  delete prevPass[sit];
   const opp = { ...b.extras.opp };
   if (isOppSim(sit) || b.extras.from?.[sit]) delete opp[sit];
   return {
     ...b,
-    extras: { ...b.extras, ball, oppPath, opp, from, cards: { ...b.extras.cards, [sit]: undefined } },
+    extras: { ...b.extras, ball, oppPath, opp, from, prevPass, cards: { ...b.extras.cards, [sit]: undefined } },
     spots: b.spots.map((s) => ({ ...s, moves: s.moves.filter((m) => situationOf(m) !== sit) })),
   };
 }
@@ -2640,7 +2647,8 @@ export function continueSim(b: Board, sit: Situation, to: Situation = "defend"):
   const ours: Move[] = [];
   for (const s of b.spots) ours[s.slot] = endPos(view, b, sit, s.slot, n);
   const opp = oppAt(b, sit, n);
-  const last = b.extras.ball[sit]?.at(-1);
+  const bl = b.extras.ball[sit] ?? [];
+  const last = bl.at(-1);
   const r = resetSim(resetSim(b, sit), to);
   return {
     ...r,
@@ -2649,6 +2657,7 @@ export function continueSim(b: Board, sit: Situation, to: Situation = "defend"):
       from: { ...r.extras.from, [to]: ours },
       opp: { ...r.extras.opp, [to]: opp },
       ball: { ...r.extras.ball, [to]: last ? [last] : [] },
+      prevPass: { ...r.extras.prevPass, [to]: bl.length >= 2 ? bl.slice(-2) : [] },
     },
   };
 }
