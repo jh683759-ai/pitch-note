@@ -1,10 +1,11 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { bodyLabel, partLabel, watchList } from "@/lib/conditioning";
 import { loadCheckins, loadSetPlays } from "@/lib/conditioning-data";
 import { loadActivePlayers } from "../load";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
+import { SetPlaysForm } from "../../set-plays/set-plays-form";
+import { readExtras } from "@/lib/tactics";
 
 /**
  * 경기 전 탭 아래: 조심할 선수(지난 경기 컨디션 체크) → 세트피스 약속 → 10분 워밍업.
@@ -12,7 +13,7 @@ import { SetPlaysList } from "@/components/set-plays-list";
  */
 export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoach: boolean }) {
   const supabase = await createClient();
-  const [plays, last] = await Promise.all([
+  const [plays, last, styleRes] = await Promise.all([
     loadSetPlays(),
     isCoach
       ? supabase
@@ -24,7 +25,10 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
           .limit(1)
           .maybeSingle()
       : null,
+    // 이 경기 작전판에서 고른 축구 유형 → 세트피스 추천 약속 칩에 표시 (감독만 보인다, RLS)
+    isCoach ? supabase.from("tactic_boards").select("extras").eq("match_id", matchId).order("sort_order").limit(1).maybeSingle() : null,
   ]);
+  const styleId = readExtras(styleRes?.data?.extras).style ?? null;
   const lastMatch = last?.data ?? null;
   const [checkins, players] = lastMatch ? await Promise.all([loadCheckins(lastMatch.id), loadActivePlayers()]) : [[], []];
   const name = new Map(players.map((p) => [p.id, p.name]));
@@ -55,18 +59,16 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
       )}
 
       <section className="card p-4">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-semibold">세트피스 약속</h2>
-          {isCoach && (
-            <Link href={`/coach/set-plays?back=/coach/matches/${matchId}`} className={`min-h-10 content-center px-1 text-sm ${plays.length ? "text-muted" : "font-semibold text-pitch"}`}>
-              {plays.length ? "고치기" : "정하기"} →
-            </Link>
-          )}
-        </div>
-        {plays.length === 0 ? (
-          <p className="text-sm text-muted">
-            킥인 공격 하나, 코너 수비 하나만 정해도 충분해요. 경기 전 1분 같이 확인하고, 득점 유형 &lsquo;킥인/코너&rsquo;로 효과를 봐요.
-          </p>
+        <h2 className="mb-2 font-semibold">세트피스 약속</h2>
+        {isCoach ? (
+          // 감독: 작전판처럼 펼쳐 두고 그 자리에서 고친다 (정현님 12/9)
+          <SetPlaysForm
+            inline
+            styleId={styleId}
+            initial={plays.map(({ situation, side, title, steps, board }) => ({ situation, side, title, steps, board }))}
+          />
+        ) : plays.length === 0 ? (
+          <p className="text-sm text-muted">아직 정한 약속이 없어요.</p>
         ) : (
           <SetPlaysList plays={plays} />
         )}

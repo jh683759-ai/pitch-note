@@ -4,19 +4,26 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role";
 import { SIDES, SITUATIONS } from "@/lib/conditioning";
+import { readSetBoard, type SetBoard } from "@/lib/set-play-board";
 
-export type SetPlayInput = { situation: string; side: string; title: string; steps: string[] };
+export type SetPlayInput = { situation: string; side: string; title: string; steps: string[]; board: SetBoard };
 
 /** 세트피스 약속 통째로 저장 (최대 4개) */
 export async function saveSetPlays(plays: SetPlayInput[]): Promise<{ error: string | null }> {
   if ((await getRole()) !== "coach") return { error: "감독만 할 수 있어요." };
   const clean = plays
-    .map((p) => ({
-      situation: SITUATIONS.some((x) => x.value === p.situation) ? p.situation : "kick_in",
-      side: SIDES.some((x) => x.value === p.side) ? p.side : "attack",
-      title: p.title.trim().slice(0, 30),
-      steps: p.steps.map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 4),
-    }))
+    .map((p) => {
+      const situation = SITUATIONS.some((x) => x.value === p.situation) ? p.situation : "kick_in";
+      const side = SIDES.some((x) => x.value === p.side) ? p.side : "attack";
+      return {
+        situation,
+        side,
+        title: p.title.trim().slice(0, 30),
+        steps: p.steps.map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 4),
+        // 판: 좌표를 코트 안으로, 모르는 값은 버린다
+        board: readSetBoard(p.board, situation, side),
+      };
+    })
     .filter((p) => p.title || p.steps.length);
   if (clean.length > 4) return { error: "약속은 4개까지예요. 2개면 충분해요." };
   if (clean.some((p) => !p.title)) return { error: "약속마다 이름을 적어 주세요." };

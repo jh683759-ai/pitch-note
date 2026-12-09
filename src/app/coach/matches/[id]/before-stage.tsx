@@ -9,14 +9,14 @@ import { loadBoardEditor } from "./board-data";
 import { PlanForm } from "./plan-form";
 
 /**
- * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대·자료·포지션.
+ * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대 메모.
  * 감독은 경기 전에 이 화면에서 바로 고친다. 기록원과 끝난 경기는 읽기만.
  */
 export async function BeforeStage({ match, notes, isCoach }: { match: Match; notes: MatchNote[]; isCoach: boolean }) {
   // 계획은 경기 전에만 고친다. 끝난 경기는 그때 계획을 읽기만.
   const editable = isCoach && match.status === "scheduled";
   const supabase = await createClient();
-  const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, libraryRes, prevRes] = await Promise.all([
+  const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, prevRes] = await Promise.all([
     loadActivePlayers(),
     supabase.from("match_rsvp").select("player_id, answer, answered_by").eq("match_id", match.id),
     // 감독만 보인다 (RLS)
@@ -27,14 +27,11 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     supabase
       .from("tactic_boards")
       .select(
-        "title, visibility, note, formation, extras, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)",
+        "title, visibility, note, formation, extras, tactic_board_spots(slot, position, player_id, sub_player_ids, role, x, y, arrow_x, arrow_y, moves)",
       )
       .eq("match_id", match.id)
       .order("sort_order"),
-    // 아래 둘은 감독이 계획을 고칠 때만 쓴다
-    editable
-      ? supabase.from("resources").select("id, title").eq("is_archived", false).order("created_at", { ascending: false }).limit(30)
-      : null,
+    // 감독이 계획을 고칠 때만 쓴다
     // 지난 경기 '다음 경기 포인트'를 가져와 시작점으로
     editable
       ? supabase
@@ -85,10 +82,11 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
   const nogo = new Set((rsvpRes.data ?? []).filter((r) => r.answer === "no").map((r) => r.player_id));
   const boardSpots: DrawSpot[] = (firstBoard?.tactic_board_spots ?? [])
     .sort((a, b) => a.slot - b.slot)
-    .map(({ moves, ...s }) => ({
+    .map(({ moves, sub_player_ids, ...s }) => ({
       ...s,
       moves: readMoves(moves, s.arrow_x, s.arrow_y),
       name: s.player_id ? (name.get(s.player_id) ?? null) : null,
+      more: (sub_player_ids ?? []).map((id) => name.get(id)).filter((n): n is string => !!n),
       jersey: s.player_id ? (jersey.get(s.player_id) ?? null) : null,
       warn: !!s.player_id && nogo.has(s.player_id),
     }));
@@ -122,7 +120,6 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
       />
       <div className="min-w-0 flex-1 space-y-2 text-sm">
         <p className="text-xs text-muted">{boards.map((b) => `${b.title}${b.visibility === "coach" ? "(감독만)" : ""}`).join(" · ")}</p>
-        {firstBoard.note && <p className="line-clamp-3">{firstBoard.note}</p>}
         <RoleList spots={boardSpots} />
       </div>
     </div>
@@ -145,11 +142,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
         initialPoints={points.map((n) => n.body)}
         lastFocus={lastFocus}
         initialScout={scout.map((n) => ({ body: n.body, visibility: n.visibility === "team" ? "team" : "coach" }))}
-        resources={(libraryRes?.data ?? []).map((r) => ({ id: r.id, title: r.title }))}
         initialResourceIds={resources.map((r) => r.id)}
-        players={players
-          .filter((p) => p.membership === "regular")
-          .map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
         initialLineup={lineup}
         attendance={attendance}
         boardEditor={editor}

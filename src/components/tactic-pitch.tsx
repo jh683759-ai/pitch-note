@@ -157,6 +157,15 @@ export function TokenFace({ s, selected = false, small = false }: { s: DrawSpot;
           {s.warn ? " (못 가요)" : ""}
         </span>
       )}
+      {/* 같은 자리를 함께 맡는 선수: 이름 줄줄이 (정현님 12/9) */}
+      {s.more?.map((n) => (
+        <span
+          key={n}
+          className={`max-w-[5.5rem] truncate px-1 leading-tight text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)] ${small ? "text-[9px]" : "text-[11px]"}`}
+        >
+          {n}
+        </span>
+      ))}
     </span>
   );
 }

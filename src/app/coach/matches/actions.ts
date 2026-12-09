@@ -305,6 +305,8 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
         // 같은 선수가 두 자리에 있으면 앞자리만 남긴다
         const pid = s.player_id && !seen.has(s.player_id) ? s.player_id : null;
         if (pid) seen.add(pid);
+        // 함께 맡는 선수도 판 전체에서 한 번만, 10명까지
+        const subs = (s.subs ?? []).filter((id) => /^[0-9a-f-]{36}$/i.test(id) && !seen.has(id) && !!seen.add(id)).slice(0, 10);
         const moves = (s.moves ?? [])
           .map((m) => ({ x: pct(m.x), y: pct(m.y), sit: situationOf(m), ...(m.chain ? { chain: true } : {}) }))
           .filter((m): m is { x: number; y: number; sit: ReturnType<typeof situationOf>; chain?: boolean } => m.x != null && m.y != null)
@@ -314,6 +316,7 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
           slot,
           position: positions.includes(s.position) ? s.position : slot === 0 ? "GK" : "ALA",
           player_id: pid,
+          sub_player_ids: subs,
           role: s.role.trim().slice(0, 40),
           x: pct(s.x) ?? 50,
           y: pct(s.y) ?? 50,
