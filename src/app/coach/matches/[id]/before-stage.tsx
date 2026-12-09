@@ -9,14 +9,14 @@ import { loadBoardEditor } from "./board-data";
 import { PlanForm } from "./plan-form";
 
 /**
- * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대·자료·포지션.
+ * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대 메모.
  * 감독은 경기 전에 이 화면에서 바로 고친다. 기록원과 끝난 경기는 읽기만.
  */
 export async function BeforeStage({ match, notes, isCoach }: { match: Match; notes: MatchNote[]; isCoach: boolean }) {
   // 계획은 경기 전에만 고친다. 끝난 경기는 그때 계획을 읽기만.
   const editable = isCoach && match.status === "scheduled";
   const supabase = await createClient();
-  const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, libraryRes, prevRes] = await Promise.all([
+  const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, prevRes] = await Promise.all([
     loadActivePlayers(),
     supabase.from("match_rsvp").select("player_id, answer, answered_by").eq("match_id", match.id),
     // 감독만 보인다 (RLS)
@@ -31,10 +31,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
       )
       .eq("match_id", match.id)
       .order("sort_order"),
-    // 아래 둘은 감독이 계획을 고칠 때만 쓴다
-    editable
-      ? supabase.from("resources").select("id, title").eq("is_archived", false).order("created_at", { ascending: false }).limit(30)
-      : null,
+    // 감독이 계획을 고칠 때만 쓴다
     // 지난 경기 '다음 경기 포인트'를 가져와 시작점으로
     editable
       ? supabase
@@ -145,11 +142,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
         initialPoints={points.map((n) => n.body)}
         lastFocus={lastFocus}
         initialScout={scout.map((n) => ({ body: n.body, visibility: n.visibility === "team" ? "team" : "coach" }))}
-        resources={(libraryRes?.data ?? []).map((r) => ({ id: r.id, title: r.title }))}
         initialResourceIds={resources.map((r) => r.id)}
-        players={players
-          .filter((p) => p.membership === "regular")
-          .map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, main: p.main_position }))}
         initialLineup={lineup}
         attendance={attendance}
         boardEditor={editor}

@@ -443,22 +443,6 @@ export function BoardEditor({
   };
   const caption = building ? (built > 0 ? describe(built) : null) : focus != null ? describe(focus) : null;
 
-  const fillFromPlan = () =>
-    update((b) => {
-      const used = new Set(b.spots.flatMap(membersOf));
-      const pool = sorted.filter((p) => p.planned && p.rsvp !== "no").sort((a, c) => (a.squad ?? 9) - (c.squad ?? 9));
-      return {
-        ...b,
-        spots: b.spots.map((s) => {
-          if (s.player_id) return s;
-          const p = pool.find((x) => x.planned === s.position && !used.has(x.id));
-          if (!p) return s;
-          used.add(p.id);
-          return { ...s, player_id: p.id };
-        }),
-      };
-    });
-
   // 쿼터를 안 쓴 판(예전 '기본')만 있으면 그 판을 1쿼터로 보고 이어간다
   const anyQuarter = boards.some((b) => b.quarter);
   const lastQ = anyQuarter ? Math.max(...boards.map((b) => b.quarter ?? 0)) : 1;
@@ -551,7 +535,6 @@ export function BoardEditor({
   const passes = passSegments(ball)
     .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))
     .filter((p) => focus == null || p.step === built);
-  const hasPlanned = roster.some((p) => p.planned);
 
   // ----- 선택해서 만들기 -----
   const nameOf = (slot: number) => {
@@ -1414,11 +1397,6 @@ export function BoardEditor({
           <section className="rounded-xl border border-line p-3">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="font-semibold">선수</h2>
-              {hasPlanned && (
-                <button type="button" onClick={fillFromPlan} className="min-h-10 px-1 text-sm text-pitch underline">
-                  예상 포지션대로 채우기
-                </button>
-              )}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {sorted.map((p) => {
