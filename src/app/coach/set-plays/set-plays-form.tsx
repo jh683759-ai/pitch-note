@@ -4,37 +4,72 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ErrorBox, StickyActions, TapChip } from "../matches/ui";
 import { SIDES, SITUATIONS } from "@/lib/conditioning";
+import { COACH_STYLES } from "@/lib/tactics";
+import { defaultSetBoard, sameBoard, SET_TEMPLATES, type SetBoard } from "@/lib/set-play-board";
+import { SetPlayPitchEditor } from "@/components/set-play-pitch";
 import { saveSetPlays, type SetPlayInput } from "./actions";
 
-const EMPTY: SetPlayInput[] = [
-  { situation: "kick_in", side: "attack", title: "", steps: ["", "", ""] },
-  { situation: "corner", side: "defense", title: "", steps: ["", "", ""] },
-];
+/** 화면에서만: base = '처음 자리로' 눌렀을 때 돌아갈 판 (추천 약속이면 그 판, 아니면 상황별 기본) */
+type Item = SetPlayInput & { base: SetBoard };
+
+const blank = (situation: string, side: string): Item => {
+  const b = defaultSetBoard(situation, side);
+  return { situation, side, title: "", steps: ["", "", ""], board: b, base: b };
+};
+const EMPTY: Item[] = [blank("kick_in", "attack"), blank("corner", "defense")];
+const pad = (steps: string[]) => [...steps, "", "", ""].slice(0, Math.max(3, steps.length));
 
 /**
  * 약속마다: 상황(킥인·코너·프리킥) × 공격/수비 → 이름 → 순서 최대 4줄.
  * inline: 경기 전 카드 안에 펼쳐 둔다 (정현님 12/9, 작전판처럼). 저장 버튼은 카드 안, 고쳤을 때만.
  */
-export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInput[]; inline?: boolean }) {
+export function SetPlaysForm({
+  initial,
+  inline = false,
+  styleId = null,
+}: {
+  initial: SetPlayInput[];
+  inline?: boolean;
+  /** 이 경기 작전판에서 고른 축구 유형 (추천 약속 칩에 표시) */
+  styleId?: string | null;
+}) {
   const router = useRouter();
-  const [plays, setPlays] = useState<SetPlayInput[]>(() =>
-    (initial.length ? initial : EMPTY).map((p) => ({ ...p, steps: [...p.steps, "", "", ""].slice(0, Math.max(3, p.steps.length)) })),
+  const [plays, setPlays] = useState<Item[]>(() =>
+    initial.length ? initial.map((p) => ({ ...p, steps: pad(p.steps), base: defaultSetBoard(p.situation, p.side) })) : EMPTY,
   );
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pending, start] = useTransition();
 
-  const change = (f: (ps: SetPlayInput[]) => SetPlayInput[]) => {
+  const change = (f: (ps: Item[]) => Item[]) => {
     setSaved(false);
     setDirty(true);
     setPlays(f);
   };
-  const update = (i: number, patch: Partial<SetPlayInput>) => change((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const update = (i: number, patch: Partial<Item>) => change((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  /** 상황·공격/수비를 바꾸면: 판을 아직 안 건드렸으면 그 상황의 기본 자리로 */
+  const setKind = (i: number, patch: { situation?: string; side?: string }) =>
+    change((ps) =>
+      ps.map((p, j) => {
+        if (j !== i) return p;
+        const n = { ...p, ...patch };
+        const d = defaultSetBoard(n.situation, n.side);
+        return sameBoard(p.board, p.base) ? { ...n, board: d, base: d } : { ...n, base: d };
+      }),
+    );
+  /** 축구 유형 추천 약속으로 채우기 (정현님 12/9: 세트피스도 고른 유형에 맞게) */
+  const applyStyle = (id: string) => {
+    const t = SET_TEMPLATES[id];
+    if (!t) return;
+    const filled = plays.some((p) => p.title.trim() || p.steps.some((x) => x.trim()));
+    if (filled && !window.confirm("지금 적은 약속을 이 유형의 추천 약속으로 바꿀까요?")) return;
+    change(() => t.map((x) => ({ ...x, steps: pad(x.steps), base: x.board })));
+  };
 
   const save = () =>
     start(async () => {
-      const r = await saveSetPlays(plays);
+      const r = await saveSetPlays(plays.map(({ base: _base, ...p }) => p));
       setError(r.error);
       if (!r.error) {
         setSaved(true);
@@ -45,6 +80,23 @@ export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInpu
 
   return (
     <div className={inline ? "space-y-3" : "space-y-4"}>
+      {/* 축구 유형별 추천 약속: 누르면 판·순서까지 채운다 */}
+      <div>
+        <p className="mb-1.5 text-xs text-muted">축구 유형에 맞는 추천 약속</p>
+        <div className="flex flex-wrap gap-1.5">
+          {COACH_STYLES.filter((c) => SET_TEMPLATES[c.id]).map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => applyStyle(c.id)}
+              className={`min-h-10 rounded-lg border px-2.5 text-xs ${c.id === styleId ? "border-pitch font-semibold text-pitch" : "border-line text-muted"}`}
+            >
+              {c.kind}
+              {c.id === styleId && " ★"}
+            </button>
+          ))}
+        </div>
+      </div>
       {plays.map((p, i) => (
         <section key={i} className={inline ? "space-y-3 rounded-xl border border-line p-3" : "card space-y-3 p-4"}>
           <div className="flex items-center justify-between">
@@ -59,7 +111,7 @@ export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInpu
           </div>
           <div className="grid grid-cols-3 gap-2">
             {SITUATIONS.map((s) => (
-              <TapChip key={s.value} selected={p.situation === s.value} onClick={() => update(i, { situation: s.value })}>
+              <TapChip key={s.value} selected={p.situation === s.value} onClick={() => setKind(i, { situation: s.value })}>
                 {s.label}
               </TapChip>
             ))}
@@ -70,7 +122,7 @@ export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInpu
                 key={s.value}
                 selected={p.side === s.value}
                 tone={s.value === "defense" ? "danger" : "pitch"}
-                onClick={() => update(i, { side: s.value })}
+                onClick={() => setKind(i, { side: s.value })}
               >
                 {s.value === "attack" ? "우리 공 · 공격" : "상대 공 · 수비"}
               </TapChip>
@@ -86,6 +138,8 @@ export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInpu
               className="input"
             />
           </label>
+          {/* 세트피스 판: 누가 어디서 어디로 (정현님 12/9) */}
+          <SetPlayPitchEditor board={p.board} steps={p.steps} onChange={(board) => update(i, { board })} onReset={() => update(i, { board: p.base })} />
           <fieldset>
             <legend className="mb-1 text-sm font-semibold">순서</legend>
             <div className="space-y-2">
@@ -124,7 +178,7 @@ export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInpu
       {plays.length < 4 && (
         <button
           type="button"
-          onClick={() => change((ps) => [...ps, { situation: "kick_in", side: "attack", title: "", steps: ["", "", ""] }])}
+          onClick={() => change((ps) => [...ps, blank("kick_in", "attack")])}
           className="btn-ghost w-full"
         >
           + 약속 추가

@@ -1074,6 +1074,17 @@ await as("authenticated", COACH, async () => {
   await rejects(q(`select save_set_plays($1::jsonb)`, [JSON.stringify([{ ...plays[0], steps: [] }])]), /check/, "순서는 한 줄 이상");
   assert.equal((await q(`select * from set_plays`)).length, 2);
   ok("실패하면 원래 약속이 그대로 남는다");
+
+  // 세트피스 판
+  const f0 = { ball: { x: 3, y: 40 }, spots: [{ x: 50, y: 92 }, { x: 6, y: 42 }, { x: 30, y: 34 }, { x: 72, y: 38 }, { x: 40, y: 22 }] };
+  const board = { frames: [f0, { ...f0, ball: { x: 44, y: 18 } }, f0, f0, f0] };
+  await q(`select save_set_plays($1::jsonb)`, [JSON.stringify([{ ...plays[0], board }, { ...plays[1], board: "bad" }])]);
+  const boards = await q(`select board from set_plays order by sort_order`);
+  assert.deepEqual(boards.map((x) => x.board), [board, {}]);
+  ok("약속마다 단계별 판(공·다섯 자리, 단계 5개)을 저장한다 (모양이 틀리면 빈 판)");
+  const huge = { ball: { x: 1, y: 1 }, spots: Array(5).fill({ x: 1, y: 1, note: "x".repeat(500) }) };
+  await rejects(q(`select save_set_plays($1::jsonb)`, [JSON.stringify([{ ...plays[0], board: huge }])]), /check/, "판은 2000자까지");
+  await q(`select save_set_plays($1::jsonb)`, [JSON.stringify(plays)]);
 });
 
 await as("authenticated", PL, async () => {

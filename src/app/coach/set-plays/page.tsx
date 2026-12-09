@@ -17,7 +17,7 @@ export default async function SetPlaysPage({ searchParams }: { searchParams: Pro
           킥인 공격 하나, 코너 수비 하나면 충분해요. 순서는 짧게 2~3줄. 경기 전 탭과 선수 화면에 같이 떠요.
         </p>
       </div>
-      <SetPlaysForm initial={plays.map(({ situation, side, title, steps }) => ({ situation, side, title, steps }))} />
+      <SetPlaysForm initial={plays.map(({ situation, side, title, steps, board }) => ({ situation, side, title, steps, board }))} />
     </main>
   );
 }

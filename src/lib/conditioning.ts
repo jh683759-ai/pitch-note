@@ -1,3 +1,4 @@
+import type { SetBoard } from "./set-play-board";
 /**
  * 프로 구단 운영을 아마추어 크기로.
  *  - 경기 전 10분 부상 예방 워밍업 (FIFA 11+를 줄인 판)
@@ -78,7 +79,8 @@ export const SIDES: { value: Side; label: string }[] = [
 export const playTag = (s: string, d: string) =>
   `${SITUATIONS.find((x) => x.value === s)?.label ?? s} ${SIDES.find((x) => x.value === d)?.label ?? d}`;
 
-export type SetPlay = { id: string; situation: Situation; side: Side; title: string; steps: string[] };
+/** board: 세트피스 판 (읽을 때 빈 판은 상황별 기본 자리로 채운다) */
+export type SetPlay = { id: string; situation: Situation; side: Side; title: string; steps: string[]; board: SetBoard };
 
 export type CheckinRow = { player_id: string; rpe: number; minutes: number | null; body: Body; sore_parts: string[] };
 

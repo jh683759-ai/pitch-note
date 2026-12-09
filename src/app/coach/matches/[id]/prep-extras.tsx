@@ -5,14 +5,15 @@ import { loadActivePlayers } from "../load";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
 import { SetPlaysForm } from "../../set-plays/set-plays-form";
+import { readExtras } from "@/lib/tactics";
 
 /**
  * 경기 전 탭 아래: 조심할 선수(지난 경기 컨디션 체크) → 세트피스 약속 → 10분 워밍업.
  * 화면엔 '지금 할 일'만: 조심할 선수는 최대 2명.
  */
-export async function PrepExtras({ isCoach }: { isCoach: boolean }) {
+export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoach: boolean }) {
   const supabase = await createClient();
-  const [plays, last] = await Promise.all([
+  const [plays, last, styleRes] = await Promise.all([
     loadSetPlays(),
     isCoach
       ? supabase
@@ -24,7 +25,10 @@ export async function PrepExtras({ isCoach }: { isCoach: boolean }) {
           .limit(1)
           .maybeSingle()
       : null,
+    // 이 경기 작전판에서 고른 축구 유형 → 세트피스 추천 약속 칩에 표시 (감독만 보인다, RLS)
+    isCoach ? supabase.from("tactic_boards").select("extras").eq("match_id", matchId).order("sort_order").limit(1).maybeSingle() : null,
   ]);
+  const styleId = readExtras(styleRes?.data?.extras).style ?? null;
   const lastMatch = last?.data ?? null;
   const [checkins, players] = lastMatch ? await Promise.all([loadCheckins(lastMatch.id), loadActivePlayers()]) : [[], []];
   const name = new Map(players.map((p) => [p.id, p.name]));
@@ -58,7 +62,11 @@ export async function PrepExtras({ isCoach }: { isCoach: boolean }) {
         <h2 className="mb-2 font-semibold">세트피스 약속</h2>
         {isCoach ? (
           // 감독: 작전판처럼 펼쳐 두고 그 자리에서 고친다 (정현님 12/9)
-          <SetPlaysForm inline initial={plays.map(({ situation, side, title, steps }) => ({ situation, side, title, steps }))} />
+          <SetPlaysForm
+            inline
+            styleId={styleId}
+            initial={plays.map(({ situation, side, title, steps, board }) => ({ situation, side, title, steps, board }))}
+          />
         ) : plays.length === 0 ? (
           <p className="text-sm text-muted">아직 정한 약속이 없어요.</p>
         ) : (

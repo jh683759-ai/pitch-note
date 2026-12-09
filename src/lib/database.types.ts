@@ -927,6 +927,7 @@ export type Database = {
       };
       set_plays: {
         Row: {
+          board: Json;
           created_at: string;
           id: string;
           side: string;
@@ -938,6 +939,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          board?: Json;
           created_at?: string;
           id?: string;
           side: string;
@@ -948,6 +950,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          board?: Json;
           created_at?: string;
           id?: string;
           side?: string;
