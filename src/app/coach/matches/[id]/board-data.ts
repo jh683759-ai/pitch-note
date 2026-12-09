@@ -6,7 +6,7 @@ import type { loadActivePlayers } from "../load";
 import type { BoardPrevious, RosterPlayer } from "./board-editor";
 
 const BOARD_COLS =
-  "match_id, title, players, quarter, formation, note, visibility, sort_order, extras, tactic_board_spots(slot, position, player_id, role, x, y, arrow_x, arrow_y, moves)";
+  "match_id, title, players, quarter, formation, note, visibility, sort_order, extras, tactic_board_spots(slot, position, player_id, sub_player_ids, role, x, y, arrow_x, arrow_y, moves)";
 
 type Row = {
   title: string;
@@ -21,6 +21,7 @@ type Row = {
     slot: number;
     position: string;
     player_id: string | null;
+    sub_player_ids: string[];
     role: string | null;
     x: number;
     y: number;
@@ -42,13 +43,14 @@ function toBoard(r: Row, keep?: Set<string>): Board {
     spots: [...r.tactic_board_spots]
       .sort((a, b) => a.slot - b.slot)
       .map(
-        ({ arrow_x, arrow_y, moves, ...s }): Spot => ({
+        ({ arrow_x, arrow_y, moves, sub_player_ids, ...s }): Spot => ({
           ...s,
           moves: readMoves(moves, arrow_x, arrow_y),
           position: s.position as Position,
           role: s.role ?? "",
           // 지난 경기 판을 가져올 때 지금 명단에 없는 선수는 빈자리로
           player_id: s.player_id && (!keep || keep.has(s.player_id)) ? s.player_id : null,
+          subs: (sub_player_ids ?? []).filter((id) => !keep || keep.has(id)),
         }),
       ),
   };

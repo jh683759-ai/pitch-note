@@ -570,6 +570,7 @@ export type Database = {
           position: string;
           role: string | null;
           slot: number;
+          sub_player_ids: string[];
           x: number;
           y: number;
         };
@@ -583,6 +584,7 @@ export type Database = {
           position: string;
           role?: string | null;
           slot: number;
+          sub_player_ids?: string[];
           x: number;
           y: number;
         };
@@ -595,6 +597,7 @@ export type Database = {
           position?: string;
           role?: string | null;
           slot?: number;
+          sub_player_ids?: string[];
           x?: number;
           y?: number;
         };

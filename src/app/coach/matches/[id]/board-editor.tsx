@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { POSITIONS, positionLabel, type Position } from "@/lib/players";
+import { positionLabel } from "@/lib/players";
 import {
   BOARD_TITLES,
-  COMMON_ROLES,
   defaultFormation,
   emptyBoard,
   formationsFor,
@@ -13,7 +12,6 @@ import {
   MIN_PLAYERS,
   presetSpots,
   cellAt,
-  cellCenter,
   cellName,
   MAX_MOVES,
   situationOf,
@@ -21,7 +19,6 @@ import {
   cardsFor,
   oppShift,
   keepApart,
-  ourBall,
   autoOpp,
   playBall,
   formOf,
@@ -46,7 +43,6 @@ import {
   gkSaveToAttack,
   QUARTERS,
   quarterTitle,
-  ROLE_PRESETS,
   buildOptions,
   applyBuildOption,
   isCoachMove,
@@ -71,13 +67,10 @@ import {
   isCoachDef,
   DEF_WHY,
   COACH_DEF_WHY,
-  COACH_ROLE,
   oppAt,
   simWon,
   type DefOption,
   applyCoachShape,
-  POSITION_GUIDE,
-  POSITION_LABELS,
   zoneInfo,
   type Cell,
   type Board,
@@ -108,7 +101,7 @@ const MOVE_PX = 6;
 const RSVP_ORDER = { yes: 0, null: 1, no: 2 } as const;
 
 /**
- * 작전판 편집. 지금 상황(누가 오는지) → 판 위에 선수 놓기 → 역할 → 작전 설명.
+ * 작전판 편집. 지금 상황(누가 오는지) → 판 위에 선수 놓기 → 역할.
  * 선수 칩을 끌어 자리에 놓거나, 자리를 누르고 선수를 누른다. 자리는 고정 (포메이션으로만 바꾼다).
  * 경기 전 화면의 작전판 카드 안에 열린다. 저장은 화면 아래 '저장' 하나로 계획과 함께 한다.
  */
@@ -127,9 +120,7 @@ export function BoardEditor({
   const [boards, setBoards] = useState<Board[]>(initialBoards.length ? initialBoards : [{ ...emptyBoard(quarterTitle(1)), quarter: 1 }]);
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
-  const [arrowMode, setArrowMode] = useState(false);
   // 움직임 그리기: 선수 자리에서 출발(false) / 앞 화살표 끝에서 이어서(true)
-  const [chainMode, setChainMode] = useState(false);
   // 넘겨 보는 단계 (1부터). '전체'를 켜면 화살표를 한 번에
   // 미리 보는 선택지
   const [pick, setPick] = useState<string | null>(null);
@@ -156,15 +147,17 @@ export function BoardEditor({
   const board = boards[active];
   const byId = new Map(roster.map((p) => [p.id, p]));
   const sorted = [...roster].sort((a, b) => RSVP_ORDER[`${a.rsvp}`] - RSVP_ORDER[`${b.rsvp}`] || (a.jersey ?? 999) - (b.jersey ?? 999));
-  const placed = new Set(board.spots.map((s) => s.player_id).filter(Boolean));
+  // 자리마다 선수 여러 명 (첫 선수 player_id + 함께 맡는 subs). 정현님 12/9
+  const membersOf = (s: Spot) => [...(s.player_id ? [s.player_id] : []), ...(s.subs ?? [])];
+  const placed = new Set(board.spots.flatMap(membersOf));
+  const filled = board.spots.filter((s) => s.player_id).length;
   const going = roster.filter((p) => p.rsvp === "yes").length;
-  const noGo = board.spots.filter((s) => s.player_id && byId.get(s.player_id)?.rsvp === "no");
+  const noGo = board.spots.flatMap(membersOf).filter((id) => byId.get(id)?.rsvp === "no");
   const selSpot = sel != null ? board.spots[sel] : null;
   // 지금 상황의 자리 (수비·전환 포메이션, 간격 좁게)
   const view = flowView(board, sit);
   const viewOf = (slot: number) => view.find((v) => v.slot === slot) ?? board.spots[slot];
   const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
-  const selMoves = selSpot ? ofSit(selSpot.moves) : [];
   // 공·상대는 자동: 카드로 정한 것이 있으면 그것, 없으면 기본 배치·자동 경로 (정현님 12/4)
   // 정현님 12/4: 공격은 GK 공, 수비는 상대 GK 공, 수비 전환은 상대가 막 뺏은 순간, 공격 전환은 우리가 막 뺏은 순간에서 시작
   const oppSim = isOppSim(sit);
@@ -186,7 +179,6 @@ export function BoardEditor({
     setBoards((bs) => bs.map((b, i) => (id && i === active ? applyCoachShape(b, id) : { ...b, extras: { ...b.extras, style: id } })));
     setSel(null);
     setFlowHist([]);
-    setArrowMode(false);
     setShowStyle(false);
     touch();
   };
@@ -206,23 +198,30 @@ export function BoardEditor({
     setBoards((bs) => bs.map((b, i) => (i === active ? fn(b) : b)));
     touch();
   };
-  const setSpot = (slot: number, patch: Partial<Spot>) =>
-    update((b) => ({ ...b, spots: b.spots.map((s) => (s.slot === slot ? { ...s, ...patch } : s)) }));
 
-  /** 선수를 자리에 놓는다. 이미 다른 자리에 있으면 그 자리와 바꾼다. */
+  /** 자리에서 선수를 뺀다. 첫 선수를 빼면 함께 맡던 다음 선수가 첫 선수가 된다. */
+  const without = (s: Spot, playerId: string): Spot => {
+    if (s.player_id === playerId) {
+      const [next = null, ...rest] = s.subs ?? [];
+      return { ...s, player_id: next, subs: rest };
+    }
+    return s.subs?.includes(playerId) ? { ...s, subs: s.subs.filter((id) => id !== playerId) } : s;
+  };
+  /**
+   * 선수를 자리에 놓는다. 다른 자리에 있었으면 거기서 빼고,
+   * 놓을 자리에 이미 선수가 있으면 그 자리를 함께 맡는 선수로 더한다 (정현님 12/9: 한 포지션에 여러 명).
+   */
   const assign = (playerId: string, slot: number) =>
-    update((b) => {
-      const from = b.spots.find((s) => s.player_id === playerId);
-      const target = b.spots.find((s) => s.slot === slot);
-      return {
-        ...b,
-        spots: b.spots.map((s) => {
-          if (s.slot === slot) return { ...s, player_id: playerId };
-          if (from && s.slot === from.slot) return { ...s, player_id: target?.player_id ?? null };
-          return s;
-        }),
-      };
-    });
+    update((b) => ({
+      ...b,
+      spots: b.spots.map((s0) => {
+        if (s0.slot === slot && membersOf(s0).includes(playerId)) return s0;
+        const s = without(s0, playerId);
+        if (s.slot !== slot) return s;
+        return s.player_id ? { ...s, subs: [...(s.subs ?? []), playerId] } : { ...s, player_id: playerId };
+      }),
+    }));
+  const unassign = (playerId: string) => update((b) => ({ ...b, spots: b.spots.map((s) => without(s, playerId)) }));
 
   const pct = (cx: number, cy: number) => {
     const r = pitchRef.current!.getBoundingClientRect();
@@ -265,7 +264,6 @@ export function BoardEditor({
     setGhost(null);
     if (!d) return;
     if (d.kind === "token") {
-      setArrowMode(false);
       setSel((cur) => (cur === d.slot ? null : d.slot));
       const t = viewOf(d.slot);
       if (t) setZone(cellAt(t.x, t.y));
@@ -283,7 +281,7 @@ export function BoardEditor({
       return;
     }
     // 그냥 누름
-    const onBoard = board.spots.find((s) => s.player_id === p.id);
+    const onBoard = board.spots.find((s) => membersOf(s).includes(p.id));
     if (sel != null) {
       assign(p.id, sel);
     } else if (onBoard) {
@@ -302,14 +300,6 @@ export function BoardEditor({
     const p = pct(e.clientX, e.clientY);
     const cell = cellAt(p.x, p.y);
     setZone(cell);
-    if (arrowMode && sel != null) {
-      // 누를 때마다 그 칸 가운데로 한 칸씩 이어서. 마지막 칸이면 끝낸다
-      const all = board.spots[sel].moves;
-      const n = ofSit(all).length;
-      if (n < MAX_MOVES) setSpot(sel, { moves: [...all, { ...cellCenter(cell), sit, ...(chainMode && n > 0 ? { chain: true } : {}) }] });
-      if (n + 1 >= MAX_MOVES) setArrowMode(false);
-      return;
-    }
     setSel(null);
   };
 
@@ -330,13 +320,11 @@ export function BoardEditor({
       return b.extras.style ? applyCoachShape(next, b.extras.style) : next;
     });
     setSel(null);
-    setArrowMode(false);
   };
 
   /** 지금 상황(공격·수비·전환)의 포메이션만 바꾼다. 그 상황 움직임·공만 새로 */
   const setFormation = (f: Formation) => {
     update((b) => withFormation(b, sit, f));
-    setArrowMode(false);
   };
   const spacing = SPACINGS.find((t) => t.key === (board.extras.spacing?.[sit] ?? "normal"))!;
   const setSpacing = (k: Spacing) =>
@@ -350,9 +338,8 @@ export function BoardEditor({
   // ----- 지금까지 만든 단계: 지난 단계는 흐리게, 마지막 단계는 진하게, 선수는 끝난 자리에 -----
   const building = true;
   const built = builtSteps(bb, sit);
-  // 선수를 고르거나 화살표를 그릴 때는 그 상황 화살표를 다 보여 준다
-  // 정현님 12/7: 선수·칸을 눌러도 지금 단계 그대로 (전으로 돌아가지 않게). 화살표를 직접 그릴 때만 다 보여 준다
-  const focus = arrowMode ? null : built + 1;
+  // 정현님 12/7: 선수·칸을 눌러도 지금 단계 그대로 (전으로 돌아가지 않게)
+  const focus = built + 1;
   const posAt = (s: Spot) => {
     const ms = ofSit(s.moves);
     if (focus == null || ms.length === 0) return s;
@@ -458,7 +445,7 @@ export function BoardEditor({
 
   const fillFromPlan = () =>
     update((b) => {
-      const used = new Set(b.spots.map((s) => s.player_id).filter(Boolean));
+      const used = new Set(b.spots.flatMap(membersOf));
       const pool = sorted.filter((p) => p.planned && p.rsvp !== "no").sort((a, c) => (a.squad ?? 9) - (c.squad ?? 9));
       return {
         ...b,
@@ -502,7 +489,8 @@ export function BoardEditor({
 
   const draw = (s: Spot): DrawSpot => {
     const p = s.player_id ? byId.get(s.player_id) : undefined;
-    return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, warn: p?.rsvp === "no" };
+    const more = (s.subs ?? []).map((id) => byId.get(id)?.name).filter((n): n is string => !!n);
+    return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, more, warn: p?.rsvp === "no" };
   };
   // 방금 단계에서 움직인 우리 선수마다 '왜 거기로' 한 줄 (정현님 12/8)
   const nameOfSpot = (sp: Spot) => (sp.player_id && byId.get(sp.player_id)?.name) || positionLabel(sp.position);
@@ -736,7 +724,6 @@ export function BoardEditor({
     setFlowBase(0);
     setSit(s);
     setSel(null);
-    setArrowMode(false);
     setLastResult(null);
     setPick(null);
   };
@@ -903,6 +890,15 @@ export function BoardEditor({
         )
       ) : (
         <>
+          {/* 정현님 12/9: 이전 단계로는 상황이 끝나기 전에도 어느 단계에서든 (선택지 바로 위) */}
+          <button
+            type="button"
+            onClick={stepBack}
+            disabled={flowHist.length === 0}
+            className="min-h-10 w-full rounded-lg border border-line text-xs disabled:opacity-40"
+          >
+            ← 이전 단계로
+          </button>
           {oppSim ? (
             <p className="text-xs">
               <span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-500 align-middle" />
@@ -917,7 +913,7 @@ export function BoardEditor({
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
           {style && !preview && (
             <p className="rounded-lg bg-pitch-soft/60 px-2 py-1.5 text-[11px] leading-snug">
-              <b className="text-pitch">★ {style.coach}형</b> {simSit === "attack" ? COACH_WHY[style.id] : style.concept[simSit]}
+              <b className="text-pitch">★ {style.kind}</b> {simSit === "attack" ? COACH_WHY[style.id] : style.concept[simSit]}
             </p>
           )}
           <ol className="space-y-1.5">
@@ -950,7 +946,7 @@ export function BoardEditor({
                       </p>
                       {o.coachWhy && style && (
                         <p>
-                          <b className="text-pitch">{style.coach}형인 이유</b> {o.coachWhy}
+                          <b className="text-pitch">{style.kind}인 이유</b> {o.coachWhy}
                         </p>
                       )}
                       <button
@@ -1008,7 +1004,8 @@ export function BoardEditor({
         <span className="font-semibold">갈게요 {going}명</span>
         <span className="text-muted">
           {" "}
-          · 이 판에 {placed.size}/{board.players}명
+          · 이 판에 {filled}/{board.players}자리
+          {placed.size > filled && ` · 함께 ${placed.size - filled}명`}
         </span>
         {noGo.length > 0 && <span className="text-danger"> · 못 간다는 선수 {noGo.length}명이 판에 있어요</span>}
       </p>
@@ -1023,7 +1020,6 @@ export function BoardEditor({
               setActive(i);
               setFlowHist([]);
               setSel(null);
-              setArrowMode(false);
             }}
             aria-pressed={i === active}
             className={`min-h-10 rounded-lg border px-3 text-sm ${i === active ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line bg-card"}`}
@@ -1056,7 +1052,7 @@ export function BoardEditor({
         >
           <span className="text-sm">
             <span className="font-semibold">팀 스타일</span>
-            <span className="text-muted"> · {style ? `${style.coach}형` : "감독을 먼저 골라요"}</span>
+            <span className="text-muted"> · {style ? style.kind : "축구 유형을 먼저 골라요"}</span>
           </span>
           <span className="text-xs text-muted">{showStyle ? "접기" : "고르기"}</span>
         </button>
@@ -1064,13 +1060,14 @@ export function BoardEditor({
           <div className="mt-2 flex flex-wrap gap-1.5">
             {COACH_STYLES.map((c) => (
               <SmallChip key={c.id} on={style?.id === c.id} onClick={() => style?.id !== c.id && setStyle(c.id)}>
-                {c.coach}
+                {c.kind}
               </SmallChip>
             ))}
           </div>
         )}
         {style && (
           <div className="mt-2 space-y-0.5 text-sm">
+            <p className="text-xs text-muted">대표 감독 · {style.coach}</p>
             <p className="font-semibold">{style.idea}</p>
             <p>
               <span className="mr-1 text-xs text-muted">{style.team}</span>
@@ -1085,7 +1082,7 @@ export function BoardEditor({
               {style.amateur}
             </p>
             <p className="pt-1 text-xs text-muted">
-              포메이션·간격·선택지는 {style.coach}형으로 고정이에요. 바꾸려면 위에서 다른 감독을 골라요.
+              포메이션·간격·선택지는 {style.kind}에 맞춰 고정이에요. 바꾸려면 위에서 다른 유형을 골라요.
             </p>
           </div>
         )}
@@ -1121,7 +1118,7 @@ export function BoardEditor({
       {/* 정현님 12/8: 감독을 반드시 고른다. 고르기 전에는 판을 보여 주지 않는다 (수동 설정 없음) */}
       {!style ? (
         <p className="rounded-xl bg-pitch-soft px-3 py-4 text-center text-sm">
-          위에서 감독을 고르면 포메이션·간격·전술이 그 감독형으로 정해지고 작전판이 열려요.
+          위에서 축구 유형을 고르면 포메이션·간격·전술이 그 유형으로 정해지고 작전판이 열려요.
         </p>
       ) : (
         <>
@@ -1155,7 +1152,7 @@ export function BoardEditor({
           {style ? (
             <div className="rounded-xl border-2 border-pitch px-3 py-2">
               <p className="text-xs text-muted">
-                우리 경기 컨셉 · {style.coach}형 {SITUATIONS.find((t) => t.key === simSit)!.label}
+                우리 경기 컨셉 · {style.kind} {SITUATIONS.find((t) => t.key === simSit)!.label}
               </p>
               <p className="font-semibold">{style.concept[simSit]}</p>
             </div>
@@ -1188,7 +1185,7 @@ export function BoardEditor({
                 {spacing.label}
               </span>
               <span className="block text-xs text-muted">
-                {style!.coach}형으로 고정 · <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(simSit)]![spacing.key].good}
+                {style!.kind}로 고정 · <span className="text-pitch">좋은 점</span> {SPACING_TEXT[shapeSit(simSit)]![spacing.key].good}
               </span>
             </p>
           ) : (
@@ -1244,7 +1241,6 @@ export function BoardEditor({
                     onClick={() => {
                       update((b) => applyTacticCard(b, c));
                       setSel(null);
-                      setArrowMode(false);
                     }}
                   >
                     {c.name}
@@ -1265,7 +1261,6 @@ export function BoardEditor({
                       onClick={() => {
                         update((b) => applyTacticCard(b, c));
                         setSel(null);
-                        setArrowMode(false);
                       }}
                     >
                       {c.name}
@@ -1289,7 +1284,7 @@ export function BoardEditor({
               <div
                 ref={pitchRef}
                 onClick={onPitchClick}
-                className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d] ${arrowMode ? "cursor-crosshair ring-4 ring-yellow-400" : ""}`}
+                className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d]`}
               >
                 <PitchLines
                   arrows={[...arrows, ...oppArrows, ...ghostRuns]}
@@ -1380,166 +1375,39 @@ export function BoardEditor({
                   {shot && " → 슛"}
                 </p>
               )}
-              {arrowMode && (
-                <p className="mt-1 text-center text-xs font-semibold text-pitch">
-                  {chainMode ? "누를 때마다 앞 화살표 끝에서 이어져요" : "누를 때마다 선수 자리에서 화살표가 나가요"} (최대 {MAX_MOVES}개)
-                </p>
-              )}
               {zone && <ZoneCard cell={zone} />}
             </div>
             {/* 선택지: 공 가진 선수 → 실제 2~3인 움직임. 번호를 누르면 판에 미리 보기 */}
             {buildPanel}
           </div>
 
-          {/* 포지션별 옵션: 지금 상황에서 각 자리가 할 일 (정현님 12/4). 자리를 누르면 그 자리만 크게 */}
-          {!selSpot && (
-            <section className="rounded-xl border border-line p-3">
-              <h2 className="text-sm font-semibold">
-                포지션별 역할 · <span className="text-muted">{SITUATIONS.find((t) => t.key === simSit)!.label}</span>
-                {style && <span className="ml-1 text-pitch">★ {style.coach}형</span>}
-              </h2>
-              <ul className="mt-2 space-y-3">
-                {POSITIONS.filter((p) => board.spots.some((s) => s.position === p.value)).map((p) => {
-                  const names = board.spots
-                    .filter((s) => s.position === p.value && s.player_id)
-                    .map((s) => byId.get(s.player_id!)?.name)
-                    .filter(Boolean);
-                  return (
-                    <li key={p.value}>
-                      <p className="text-sm font-semibold">
-                        {p.label}
-                        {names.length > 0 && <span className="ml-1 font-normal text-muted">{names.join(", ")}</span>}
-                      </p>
-                      <PositionGuide position={p.value} sit={simSit} coach={style?.id} />
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {/* 고른 자리: 선수·역할·움직임 */}
+          {/* 고른 자리: 이름 넣기·빼기만 (역할·움직임 카드는 12/9 뺌). 한 자리에 여러 명 */}
           {selSpot ? (
-            <section className="space-y-3 rounded-xl border border-line p-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold">
-                  {positionLabel(selSpot.position)} 자리 ·{" "}
-                  {selSpot.player_id ? (
-                    (byId.get(selSpot.player_id)?.name ?? "?")
-                  ) : (
-                    <span className="text-muted">아래에서 선수를 누르세요</span>
-                  )}
-                </h2>
-                <button type="button" onClick={() => setSel(null)} className="min-h-10 px-1 text-sm text-muted">
-                  닫기
-                </button>
-              </div>
-              <div className="rounded-lg bg-pitch-soft/60 px-3 py-2">
-                {lastWhy.find((w) => w.slot === selSpot.slot) && (
-                  <p className="mb-1 rounded-lg bg-pitch-soft px-2 py-1 text-xs">
-                    <b>방금 {lastWhy.find((w) => w.slot === selSpot.slot)!.text}</b> · {lastWhy.find((w) => w.slot === selSpot.slot)!.why}
-                  </p>
-                )}
-                <p className="text-xs text-muted">{SITUATIONS.find((t) => t.key === simSit)!.label}에서 할 일</p>
-                <PositionGuide position={selSpot.position} sit={simSit} coach={style?.id} coachName={style?.coach} />
-              </div>
-              {selSpot.slot !== 0 && !locked && (
-                <div className="flex gap-1.5">
-                  {POSITIONS.filter((p) => p.value !== "GK").map((p) => (
-                    <SmallChip
-                      key={p.value}
-                      on={selSpot.position === p.value}
-                      onClick={() => setSpot(selSpot.slot, { position: p.value as Position })}
+            <div className="space-y-1.5 text-sm">
+              <p>
+                <span className="font-semibold">{positionLabel(selSpot.position)} 자리</span>{" "}
+                <span className="text-muted">
+                  · {membersOf(selSpot).length ? "아래에서 선수를 더 누르면 함께 맡아요" : "아래에서 선수를 누르세요"}
+                </span>
+              </p>
+              {membersOf(selSpot).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {membersOf(selSpot).map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => unassign(id)}
+                      aria-label={`${byId.get(id)?.name ?? "선수"} 빼기`}
+                      className="min-h-10 rounded-lg border border-pitch bg-pitch-soft px-2.5 text-sm text-pitch"
                     >
-                      {p.label}
-                    </SmallChip>
+                      {byId.get(id)?.name ?? "?"} <span className="text-muted">✕</span>
+                    </button>
                   ))}
                 </div>
               )}
-              <div>
-                <input
-                  value={selSpot.role}
-                  maxLength={40}
-                  onChange={(e) => setSpot(selSpot.slot, { role: e.target.value })}
-                  placeholder="역할 (예: 킥인 전담, 상대 7번 마크)"
-                  className="input"
-                />
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {[...ROLE_PRESETS[selSpot.position], ...COMMON_ROLES].map((r) => (
-                    <SmallChip key={r} on={selSpot.role === r} onClick={() => setSpot(selSpot.slot, { role: selSpot.role === r ? "" : r })}>
-                      {r}
-                    </SmallChip>
-                  ))}
-                </div>
-              </div>
-              {selMoves.length > 0 && (
-                <p className="text-sm">
-                  <span className="text-muted">{SITUATIONS.find((t) => t.key === sit)!.label} </span>
-                  <span className="font-semibold tabular-nums">
-                    {cellAt(viewOf(selSpot.slot).x, viewOf(selSpot.slot).y).name}
-                    {selMoves.map((m, i) => `${m.chain && i ? " → " : i ? " · ↗ " : " ↗ "}${cellName(m)}`).join("")}
-                  </span>
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {locked ? null : arrowMode ? (
-                  <button
-                    type="button"
-                    onClick={() => setArrowMode(false)}
-                    className="min-h-10 rounded-lg border border-yellow-500 bg-yellow-400 px-3 text-sm font-semibold text-black"
-                  >
-                    움직임 다 그렸어요
-                  </button>
-                ) : (
-                  <>
-                    {(selMoves.length > 0 ? [false, true] : [false]).map((chain) => (
-                      <button
-                        key={String(chain)}
-                        type="button"
-                        onClick={() => {
-                          // 휴대폰에선 코트가 위로 밀려 있으니 그릴 수 있게 코트를 보여 준다
-                          pitchRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                          setChainMode(chain);
-                          setArrowMode(true);
-                        }}
-                        disabled={selMoves.length >= MAX_MOVES}
-                        className="min-h-10 rounded-lg border border-line px-3 text-sm disabled:opacity-40"
-                      >
-                        {chain
-                          ? "→ 이어서"
-                          : `↗ ${selMoves.length ? "자리에서" : `${SITUATIONS.find((t) => t.key === sit)!.label} 움직임`}`}{" "}
-                        ({selMoves.length}/{MAX_MOVES})
-                      </button>
-                    ))}
-                  </>
-                )}
-                {selMoves.length > 0 && !locked && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSpot(selSpot.slot, { moves: selSpot.moves.filter((m) => situationOf(m) !== sit) });
-                      setArrowMode(false);
-                    }}
-                    className="min-h-10 rounded-lg border border-line px-3 text-sm text-muted"
-                  >
-                    움직임 지우기
-                  </button>
-                )}
-                {selSpot.player_id && (
-                  <button
-                    type="button"
-                    onClick={() => setSpot(selSpot.slot, { player_id: null })}
-                    className="min-h-10 rounded-lg border border-line px-3 text-sm text-muted"
-                  >
-                    선수 빼기
-                  </button>
-                )}
-              </div>
-            </section>
+            </div>
           ) : (
-            <p className="text-center text-xs text-muted">
-              선수를 끌어 자리에 놓거나, 자리를 누른 뒤 선수를 누르세요. 자리 모양은 위 포메이션으로 바꿔요.
-            </p>
+            <p className="text-center text-xs text-muted">선수를 끌어 자리에 놓거나, 자리를 누른 뒤 선수를 누르세요. 한 자리에 여러 명 넣을 수 있어요.</p>
           )}
 
           {/* 선수 (갈게요 → 미응답 → 못 가요) */}
@@ -1600,45 +1468,6 @@ export function BoardEditor({
         </>
       )}
 
-      {/* 작전 설명 + 판 설정 */}
-      <section className="space-y-3 rounded-xl border border-line p-3">
-        <h2 className="font-semibold">작전 설명</h2>
-        <textarea
-          value={board.note}
-          maxLength={500}
-          rows={3}
-          onChange={(e) => update((b) => ({ ...b, note: e.target.value }))}
-          placeholder="예) 공 뺏기면 가까운 2명이 5초 압박, 나머지는 가운데 막기"
-          className="input"
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            value={board.title}
-            maxLength={20}
-            onChange={(e) => update((b) => ({ ...b, title: e.target.value }))}
-            aria-label="판 이름"
-            className="input w-28 flex-none py-2"
-          />
-          {BOARD_TITLES.filter((t) => t !== board.title)
-            .slice(0, 4)
-            .map((t) => (
-              <SmallChip key={t} on={false} onClick={() => update((b) => ({ ...b, title: t }))}>
-                {t}
-              </SmallChip>
-            ))}
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => update((b) => ({ ...b, visibility: b.visibility === "team" ? "coach" : "team" }))}
-            aria-pressed={board.visibility === "team"}
-            className={`min-h-10 rounded-lg border px-3 text-sm ${board.visibility === "team" ? "border-pitch font-semibold text-pitch" : "border-line text-muted"}`}
-          >
-            {board.visibility === "team" ? "팀 공개 (선수 다음 경기 카드에 보여요)" : "감독만 (구상 중)"}
-          </button>
-        </div>
-      </section>
-
       {ghost && (
         <span
           className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-[120%] rounded-full bg-pitch px-3 py-1.5 text-sm font-semibold text-white shadow-lg dark:text-black"
@@ -1689,31 +1518,3 @@ function ZoneCard({ cell }: { cell: Cell }) {
   );
 }
 
-/** 한 포지션의 옵션. 감독을 골랐으면 그 감독형 한두 줄만, 아니면 기본 세 줄: 움직임 · 패스(막기) · 드리블(뺏으면) */
-function PositionGuide({ position, sit, coach, coachName }: { position: Position; sit: Situation; coach?: string; coachName?: string }) {
-  // 감독을 골랐으면 그 감독형 역할 한두 줄로 바꾼다 (정현님 12/7)
-  const lines = coach ? COACH_ROLE[coach]?.[position]?.[sit] : undefined;
-  if (lines?.length)
-    return (
-      <div className="mt-1 text-xs">
-        {coachName && <p className="font-semibold text-pitch">★ {coachName}형</p>}
-        <ul className="mt-0.5 space-y-0.5">
-          {lines.map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-        </ul>
-      </div>
-    );
-  const g = POSITION_GUIDE[position][sit];
-  const [l1, l2, l3] = POSITION_LABELS[ourBall(sit) ? "ours" : "theirs"];
-  return (
-    <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-      <dt className="font-semibold text-pitch">{l1}</dt>
-      <dd>{g.move}</dd>
-      <dt className="font-semibold text-pitch">{l2}</dt>
-      <dd>{g.ball}</dd>
-      <dt className="font-semibold text-pitch">{l3}</dt>
-      <dd>{g.extra}</dd>
-    </dl>
-  );
-}

@@ -71,7 +71,6 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
                 <div className="mt-2 flex gap-3">
                   <TacticPitch spots={b.spots} small className="w-32 shrink-0" />
                   <div className="min-w-0 flex-1 space-y-2">
-                    {b.note && <p className="text-sm">{b.note}</p>}
                     <RoleList spots={b.spots} />
                   </div>
                 </div>

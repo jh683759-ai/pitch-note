@@ -946,6 +946,17 @@ const tb = await as("authenticated", COACH, async () => {
   const [ex2] = await q(`select extras from tactic_boards where match_id = $1`, [m.id]);
   assert.deepEqual(ex2.extras, {});
   ok("판마다 공·상대·팀 스타일을 저장한다 (모양이 틀리면 빈 값)");
+
+  // 한 자리에 선수 여러 명 (교체 로테이션)
+  const withSubs = (sub) => [{ ...boards[0], spots: spots(PP.D, PP.E).map((sp) => (sp.slot === 2 ? { ...sp, sub_player_ids: sub } : sp)) }];
+  await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(withSubs([PP.C, PP.B]))]);
+  const subRows = await q(`select s.slot, s.sub_player_ids from tactic_board_spots s join tactic_boards b on b.id = s.board_id where b.match_id = $1 order by s.slot`, [m.id]);
+  assert.deepEqual(subRows.find((r) => r.slot === 2).sub_player_ids, [PP.C, PP.B]);
+  assert.deepEqual(subRows.find((r) => r.slot === 1).sub_player_ids, []);
+  ok("한 자리에 선수를 여러 명 저장한다 (순서대로, 안 보내면 빈 목록)");
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(withSubs([PP.D]))]), /두 번/, "다른 자리의 선수를 함께 맡는 선수로 또 넣을 수 없다");
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(withSubs([PP.C, PP.C]))]), /두 번/, "함께 맡는 선수 목록 안에서도 한 번만");
+  await rejects(q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(withSubs(Array(11).fill(PP.C)))]), /check|두 번/, "함께 맡는 선수는 10명까지");
   await q(`select save_tactic_boards($1, $2::jsonb)`, [m.id, JSON.stringify(boards)]);
   return { id: m.id };
 });
@@ -972,6 +983,22 @@ await as("authenticated", PL, async () => {
   assert.equal(json.includes("비밀"), false);
   assert.equal(json.includes(PP.E), false);
   ok("선수 '다음 경기' 카드: 팀 공개 판만, 내 자리 표시, 다른 선수 id 없음");
+});
+
+// 함께 맡는 선수도 '내 자리'로 본다
+await as("authenticated", COACH, () =>
+  q(`select save_tactic_boards($1, $2::jsonb)`, [
+    tb.id,
+    JSON.stringify([{ title: "기본", formation: "1-2-1", visibility: "team", spots: spots(null, PP.E).map((sp) => (sp.slot === 2 ? { ...sp, sub_player_ids: [PP.D, PP.C] } : sp)) }]),
+  ]),
+);
+await as("authenticated", PL, async () => {
+  const [{ n }] = await q(`select my_next_match() as n`);
+  const s2 = n.boards[0].spots.find((s) => s.slot === 2);
+  assert.deepEqual([s2.name, s2.more, s2.me], ["E", ["D", "C"], true]);
+  assert.equal(n.boards[0].spots.filter((s) => s.me).length, 1);
+  assert.deepEqual(n.boards[0].spots.find((s) => s.slot === 4).more, []);
+  ok("선수 카드: 한 자리의 다른 선수 이름(more), 그 안에 있어도 내 자리");
 });
 
 await as("anon", null, async () => {

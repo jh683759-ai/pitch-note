@@ -11,20 +11,26 @@ const EMPTY: SetPlayInput[] = [
   { situation: "corner", side: "defense", title: "", steps: ["", "", ""] },
 ];
 
-/** 약속마다: 상황(킥인·코너·프리킥) × 공격/수비 → 이름 → 순서 최대 4줄 */
-export function SetPlaysForm({ initial }: { initial: SetPlayInput[] }) {
+/**
+ * 약속마다: 상황(킥인·코너·프리킥) × 공격/수비 → 이름 → 순서 최대 4줄.
+ * inline: 경기 전 카드 안에 펼쳐 둔다 (정현님 12/9, 작전판처럼). 저장 버튼은 카드 안, 고쳤을 때만.
+ */
+export function SetPlaysForm({ initial, inline = false }: { initial: SetPlayInput[]; inline?: boolean }) {
   const router = useRouter();
   const [plays, setPlays] = useState<SetPlayInput[]>(() =>
     (initial.length ? initial : EMPTY).map((p) => ({ ...p, steps: [...p.steps, "", "", ""].slice(0, Math.max(3, p.steps.length)) })),
   );
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [pending, start] = useTransition();
 
-  const update = (i: number, patch: Partial<SetPlayInput>) => {
+  const change = (f: (ps: SetPlayInput[]) => SetPlayInput[]) => {
     setSaved(false);
-    setPlays((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+    setDirty(true);
+    setPlays(f);
   };
+  const update = (i: number, patch: Partial<SetPlayInput>) => change((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
 
   const save = () =>
     start(async () => {
@@ -32,19 +38,20 @@ export function SetPlaysForm({ initial }: { initial: SetPlayInput[] }) {
       setError(r.error);
       if (!r.error) {
         setSaved(true);
+        setDirty(false);
         router.refresh();
       }
     });
 
   return (
-    <div className="space-y-4">
+    <div className={inline ? "space-y-3" : "space-y-4"}>
       {plays.map((p, i) => (
-        <section key={i} className="card space-y-3 p-4">
+        <section key={i} className={inline ? "space-y-3 rounded-xl border border-line p-3" : "card space-y-3 p-4"}>
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">약속 {i + 1}</h2>
             <button
               type="button"
-              onClick={() => setPlays((ps) => ps.filter((_, j) => j !== i))}
+              onClick={() => change((ps) => ps.filter((_, j) => j !== i))}
               className="min-h-10 px-1 text-sm text-muted"
             >
               빼기
@@ -117,18 +124,26 @@ export function SetPlaysForm({ initial }: { initial: SetPlayInput[] }) {
       {plays.length < 4 && (
         <button
           type="button"
-          onClick={() => setPlays((ps) => [...ps, { situation: "kick_in", side: "attack", title: "", steps: ["", "", ""] }])}
+          onClick={() => change((ps) => [...ps, { situation: "kick_in", side: "attack", title: "", steps: ["", "", ""] }])}
           className="btn-ghost w-full"
         >
           + 약속 추가
         </button>
       )}
       <ErrorBox error={error} />
-      <StickyActions>
-        <button type="button" onClick={save} disabled={pending} className="btn-primary flex-1">
-          {pending ? "저장 중…" : saved ? "저장했어요" : "저장"}
-        </button>
-      </StickyActions>
+      {inline ? (
+        (dirty || pending || saved) && (
+          <button type="button" onClick={save} disabled={pending || !dirty} className="btn-primary w-full">
+            {pending ? "저장 중…" : saved && !dirty ? "약속 저장했어요" : "세트피스 약속 저장"}
+          </button>
+        )
+      ) : (
+        <StickyActions>
+          <button type="button" onClick={save} disabled={pending} className="btn-primary flex-1">
+            {pending ? "저장 중…" : saved ? "저장했어요" : "저장"}
+          </button>
+        </StickyActions>
+      )}
     </div>
   );
 }

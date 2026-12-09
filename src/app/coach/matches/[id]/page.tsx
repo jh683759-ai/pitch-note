@@ -102,7 +102,7 @@ export default async function MatchPage({
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
           {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
-          {scheduled && <PrepExtras matchId={id} isCoach={isCoach} />}
+          {scheduled && <PrepExtras isCoach={isCoach} />}
         </>
       )}
 

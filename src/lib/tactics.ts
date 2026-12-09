@@ -37,6 +37,8 @@ export type Spot = {
   slot: number; // 0 = GK
   position: Position;
   player_id: string | null;
+  /** 같은 자리를 함께 맡는 선수들 (player_id 다음 순서, 교체 로테이션). 정현님 12/9 */
+  subs?: string[];
   role: string;
   x: number;
   y: number;
@@ -318,6 +320,8 @@ export type DrawSpot = {
   moves?: Move[];
   name: string | null;
   jersey: number | null;
+  /** 같은 자리를 함께 맡는 선수 이름 (첫 선수 name 다음) */
+  more?: string[];
   me?: boolean;
   warn?: boolean; // 못 가요라고 답한 선수
 };
@@ -533,7 +537,7 @@ export const BOARD_TITLES = ["기본", "킥인", "코너", "수비", "2조", "5:
 export function presetSpots(f: Formation, keep: Spot[] = []): Spot[] {
   return layout(f).map(([position, x, y], slot) => {
     const prev = keep.find((s) => s.slot === slot);
-    return { slot, position, x, y, player_id: prev?.player_id ?? null, role: prev?.role ?? "", moves: [] };
+    return { slot, position, x, y, player_id: prev?.player_id ?? null, subs: prev?.subs ?? [], role: prev?.role ?? "", moves: [] };
   });
 }
 
@@ -710,6 +714,9 @@ export const TAG_LABEL: Record<CardTag, string> = {
 
 export type CoachStyle = {
   id: string;
+  /** 축구 유형 이름. 칩·설명은 감독 이름 대신 이걸로 (정현님 12/9) */
+  kind: string;
+  /** 대표 감독 (한 줄로만 보여 준다) */
   coach: string;
   team: string;
   /** 한 줄 철학 */
@@ -752,7 +759,8 @@ export type CardKind = "build" | "wide" | "direct" | "block" | "press" | "5s" | 
 const ALL_COACH_STYLES: CoachStyle[] = [
   {
     id: "simeone",
-    coach: "시메오네",
+    kind: "실리 축구",
+    coach: "시메오네·무리뉴",
     team: "아틀레티코 15/16",
     idea: "적게 주고 먼저 넣기 (실리)",
     teamNote: "먼저 넣은 30경기 중 26경기 안 짐, 무실점 24/38 (StatsBomb 15/16 분석)",
@@ -778,6 +786,7 @@ const ALL_COACH_STYLES: CoachStyle[] = [
   },
   {
     id: "alonso",
+    kind: "압박형 점유 축구",
     coach: "알론소",
     team: "레버쿠젠 23/24",
     idea: "공을 갖고, 뺏기면 5초 안에 되찾기",
@@ -800,7 +809,8 @@ const ALL_COACH_STYLES: CoachStyle[] = [
   },
   {
     id: "pep",
-    coach: "펩",
+    kind: "점유 축구",
+    coach: "펩 과르디올라",
     team: "바르셀로나·맨시티",
     idea: "자리로 공을 지킨다 (점유·포지셔널)",
     teamNote: "17/18 맨시티: 리그 18연승, 첼시전 한 경기 패스 902개 성공 (FourFourTwo)",
@@ -826,6 +836,7 @@ const ALL_COACH_STYLES: CoachStyle[] = [
   },
   {
     id: "klopp",
+    kind: "게겐프레싱",
     coach: "클롭",
     team: "도르트문트·리버풀",
     idea: "압박이 최고의 플레이메이커 (게겐프레싱)",
@@ -848,6 +859,7 @@ const ALL_COACH_STYLES: CoachStyle[] = [
   },
   {
     id: "mourinho",
+    kind: "실리 축구",
     coach: "무리뉴",
     team: "포르투·첼시·인테르",
     idea: "상대 장점을 지우고 전환으로 이긴다",
@@ -870,7 +882,8 @@ const ALL_COACH_STYLES: CoachStyle[] = [
   },
   {
     id: "ferguson",
-    coach: "퍼거슨",
+    kind: "측면 축구",
+    coach: "퍼거슨·안첼로티",
     team: "맨체스터 유나이티드",
     idea: "측면으로 빠르게, 끝까지 공격",
     teamNote:
@@ -893,6 +906,7 @@ const ALL_COACH_STYLES: CoachStyle[] = [
   },
   {
     id: "ancelotti",
+    kind: "측면 축구",
     coach: "안첼로티",
     team: "밀란·레알 마드리드",
     idea: "선수에게 맞춘 단순한 틀",
