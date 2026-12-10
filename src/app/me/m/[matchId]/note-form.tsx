@@ -11,9 +11,13 @@ export function NoteForm({ matchId, initial }: { matchId: string; initial: Playe
   const first = (kind: PlayerNote["kind"]) => initial.find((n) => n.kind === kind)?.body ?? "";
   const [good, setGood] = useState(first("good"));
   const [improve, setImprove] = useState(first("improve"));
+  // 정현님 12/10: 처음엔 한 칸, '+ 포인트 추가'로 늘린다 (감독 경기 포인트와 같게, 최대 MAX_MY_FOCUS)
   const [focus, setFocus] = useState(() => {
-    const f = initial.filter((n) => n.kind === "next_focus").map((n) => n.body);
-    return [...f, ...Array(MAX_MY_FOCUS).fill("")].slice(0, MAX_MY_FOCUS);
+    const f = initial
+      .filter((n) => n.kind === "next_focus" && n.body.trim())
+      .map((n) => n.body)
+      .slice(0, MAX_MY_FOCUS);
+    return f.length ? f : [""];
   });
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -44,7 +48,7 @@ export function NoteForm({ matchId, initial }: { matchId: string; initial: Playe
       <Field label="아쉬운 점" value={improve} onChange={(v) => (setImprove(v), touch())} placeholder="예) 슈팅 전에 고개를 못 들었다" />
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">다음 경기 내 포인트</legend>
-        <p className="mb-2 text-xs text-muted">1~3개만. 내 페이지 맨 위에 떠요.</p>
+        <p className="mb-2 text-xs text-muted">하나면 충분하고 3개까지. 내 페이지 맨 위에 떠요.</p>
         <div className="space-y-2">
           {focus.map((f, i) => (
             <div key={i} className="flex items-center gap-2">
@@ -59,6 +63,11 @@ export function NoteForm({ matchId, initial }: { matchId: string; initial: Playe
             </div>
           ))}
         </div>
+        {focus.length < MAX_MY_FOCUS && (
+          <button type="button" onClick={() => (setFocus((prev) => [...prev, ""]), touch())} className="min-h-10 text-sm text-muted">
+            + 포인트 추가
+          </button>
+        )}
       </fieldset>
       <ErrorBox error={error} />
       <button type="button" disabled={pending} onClick={onSave} className="btn-primary w-full">
