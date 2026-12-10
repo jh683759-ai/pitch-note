@@ -1,7 +1,7 @@
 import type { Position } from "@/lib/players";
 
 /**
- * 작전판. 인원은 경기마다 다르다 (GK 포함 3~11명, 기본 풋살 5명).
+ * 작전판. 인원은 경기마다 다르다 (GK 포함 5~11명, 기본 풋살 5명).
  * 좌표는 코트 기준 % — x: 왼쪽 0 → 오른쪽 100, y: 상대 골문 0 → 우리 골문 100 (위로 공격).
  * 포메이션은 뒤에서 앞으로 줄마다 필드 인원 ('1-2-1', '2-3-1'). 합 = 인원 - 1.
  */
@@ -476,7 +476,8 @@ type Preset = { label: string; hint: string; spots: [Position, number, number][]
 
 const GK: [Position, number, number] = ["GK", 50, 92];
 
-export const MIN_PLAYERS = 3;
+/** 정현님 12/10: 작전판 인원은 5~11명 (감독·선수 화면 모두). DB 검사는 3~11 그대로, 운영에 5명 미만 판 없음 */
+export const MIN_PLAYERS = 5;
 export const MAX_PLAYERS = 11;
 export const DEFAULT_PLAYERS = 5;
 

@@ -16,7 +16,7 @@ export async function setTeamStyle(style: string | null, players?: number): Prom
   const id = style == null ? null : normStyle(style);
   if (style != null && !id) return { error: "모르는 축구 유형이에요." };
   const supabase = await createClient();
-  // 인원도 같이 (정현님 12/10). 3~11명만
+  // 인원도 같이 (정현님 12/10). 5~11명만
   const n = players != null && Number.isInteger(players) && players >= MIN_PLAYERS && players <= MAX_PLAYERS ? players : null;
   const { error } = n != null ? await supabase.rpc("set_team_settings", { p_style: id, p_players: n }) : await supabase.rpc("set_team_style", { p_style: id });
   if (error) return { error: "저장하지 못했어요. (팀 설정 표가 아직 없으면 마이그레이션을 먼저 적용해야 해요)" };
