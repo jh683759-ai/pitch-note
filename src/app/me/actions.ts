@@ -65,8 +65,11 @@ export async function setMyRsvp(matchId: string, answer: "yes" | "no"): Promise<
   const supabase = await createClient();
   const { data: pid } = await supabase.rpc("my_player_id");
   if (!pid) return { error: "선수 계정만 응답할 수 있어요." };
+  // 경기 당일에는 못 바꾼다 (정현님 12/10, DB rsvp_open도 같은 규칙)
+  const { data: m } = await supabase.from("matches").select("played_on").eq("id", matchId).maybeSingle();
+  if (m && m.played_on <= todayKst()) return { error: "경기 당일에는 바꿀 수 없어요. 감독님께 말해 주세요." };
   const { error } = await supabase.from("match_rsvp").upsert({ match_id: matchId, player_id: pid, answer });
-  if (error) return { error: "저장하지 못했어요. 경기가 이미 끝났을 수 있어요." };
+  if (error) return { error: "저장하지 못했어요. 경기 당일이거나 이미 끝난 경기예요." };
   revalidatePath("/me", "layout");
   return { error: null };
 }

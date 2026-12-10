@@ -716,7 +716,7 @@ await as("anon", null, async () => {
 console.log("다가오는 경기 준비");
 const nm = await as("authenticated", COACH, async () => {
   await q(`update members set status = 'recorder', approved_at = now(), approved_by = $2 where user_id = $1`, [REC, COACH]);
-  const [m] = await q(`insert into matches (season_id, played_on, kickoff_time, opponent, venue, status) values ($1, '2027-01-10', '14:00', '다음상대', '교회 앞', 'scheduled') returning id`, [ids.season]);
+  const [m] = await q(`insert into matches (season_id, played_on, kickoff_time, opponent, venue, status) values ($1, '2099-01-10', '14:00', '다음상대', '교회 앞', 'scheduled') returning id`, [ids.season]);
   ok("감독은 스코어 없이 예정 경기를 만든다");
   await q(`select save_match_plan($1, $2::jsonb, $3::jsonb, $4::uuid[], $5::jsonb)`, [
     m.id,
@@ -766,6 +766,24 @@ await as("authenticated", PL, async () => {
   assert.equal(after.my_rsvp.answer, "yes");
   assert.equal(after.going, 1);
   ok("선수는 자기 참석만 응답·변경한다");
+});
+
+// 경기 당일에는 선수가 응답을 못 바꾼다 (12/10). 감독은 대신 누를 수 있다
+const today = await as("authenticated", COACH, async () => {
+  const [m] = await q(
+    `insert into matches (season_id, played_on, opponent, status) values ($1, (now() at time zone 'Asia/Seoul')::date, '오늘상대', 'scheduled') returning id`,
+    [ids.season],
+  );
+  return m;
+});
+await as("authenticated", PL, async () => {
+  await rejects(q(`insert into match_rsvp (match_id, player_id, answer) values ($1, $2, 'yes')`, [today.id, PP.D]), /row-level security/, "경기 당일에는 선수가 응답하지 못한다");
+});
+await as("authenticated", COACH, async () => {
+  await q(`insert into match_rsvp (match_id, player_id, answer) values ($1, $2, 'yes')`, [today.id, PP.D]);
+  await q(`delete from match_rsvp where match_id = $1`, [today.id]);
+  await q(`delete from matches where id = $1`, [today.id]);
+  ok("경기 당일 응답은 감독만 바꾼다");
 });
 
 await as("authenticated", PL2, async () => {
