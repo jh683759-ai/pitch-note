@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { COACH_MERGED, coachStyle } from "@/lib/tactics";
+import { COACH_MERGED, coachStyle, DEFAULT_PLAYERS, MAX_PLAYERS, MIN_PLAYERS } from "@/lib/tactics";
 
 // 서버 전용: 팀 설정 (정현님 12/10: 축구 유형은 팀에 하나, 홈에서 고른다)
 
@@ -26,4 +26,12 @@ export const loadTeamStyle = cache(async (): Promise<string | null> => {
     if (st) return st;
   }
   return null;
+});
+
+/** 우리 팀 기본 인원 (GK 포함). 없으면(또는 열이 아직 없으면) 5명 */
+export const loadTeamPlayers = cache(async (): Promise<number> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("team_settings").select("players").maybeSingle();
+  const n = !error ? data?.players : null;
+  return typeof n === "number" && n >= MIN_PLAYERS && n <= MAX_PLAYERS ? n : DEFAULT_PLAYERS;
 });

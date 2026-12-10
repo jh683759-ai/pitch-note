@@ -2,20 +2,36 @@
 
 import { useMemo } from "react";
 import { BoardEditor } from "@/app/coach/matches/[id]/board-editor";
-import { applyCoachShape, coachStyle, emptyBoard } from "@/lib/tactics";
+import { applyCoachShape, coachStyle, DEFAULT_PLAYERS, emptyBoard } from "@/lib/tactics";
 
 /**
  * 우리 팀 축구 유형 시뮬레이션 (정현님 12/10: 홈에서 감독이, 선수는 언제든 돌려 본다).
  * 작전판의 시뮬레이션 모드: 이름 없이 자리만, 저장 없이. 인원은 그 자리에서 바꿔 볼 수 있다.
  */
-export function StyleSim({ styleId }: { styleId: string }) {
-  const initial = useMemo(() => [applyCoachShape(emptyBoard("우리 팀"), styleId)], [styleId]);
+export function StyleSim({
+  styleId,
+  players = DEFAULT_PLAYERS,
+  onPlayers,
+}: {
+  styleId: string;
+  /** 시작 인원 (팀 기본 인원) */
+  players?: number;
+  /** 인원을 바꾸면 알린다 (홈에서 팀 인원으로 저장할 때) */
+  onPlayers?: (n: number) => void;
+}) {
+  const initial = useMemo(() => [applyCoachShape(emptyBoard("우리 팀", players), styleId)], [styleId, players]);
   if (!coachStyle(styleId)) return null;
-  // 유형이 바뀌면 처음부터 (key)
-  return <BoardEditor key={styleId} mode="sim" teamStyle={styleId} initialBoards={initial} onChange={noop} />;
+  // 유형·시작 인원이 바뀌면 처음부터 (key)
+  return (
+    <BoardEditor
+      key={`${styleId}-${players}`}
+      mode="sim"
+      teamStyle={styleId}
+      initialBoards={initial}
+      onChange={(bs) => onPlayers?.(bs[0]?.players ?? players)}
+    />
+  );
 }
-
-const noop = () => {};
 
 /** 유형 설명 (대표 감독·핵심·이런 팀에·따라 하기). 홈·선수 화면 공용 */
 export function StyleSummary({ styleId }: { styleId: string }) {

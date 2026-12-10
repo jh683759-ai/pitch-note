@@ -965,6 +965,7 @@ export type Database = {
       team_settings: {
         Row: {
           id: boolean;
+          players: number | null;
           style: string | null;
           updated_at: string;
           updated_by: string | null;
@@ -972,12 +973,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           id?: boolean;
+          players?: number | null;
           style?: string | null;
           updated_at?: string;
           updated_by?: string | null;
         };
         Update: {
           id?: boolean;
+          players?: number | null;
           style?: string | null;
           updated_at?: string;
           updated_by?: string | null;
@@ -1263,6 +1266,7 @@ export type Database = {
       };
       save_set_plays: { Args: { p_plays: Json }; Returns: undefined };
       set_team_style: { Args: { p_style: string | null }; Returns: undefined };
+      set_team_settings: { Args: { p_style: string | null; p_players: number | null }; Returns: undefined };
       today_kst: { Args: Record<PropertyKey, never>; Returns: string };
       my_prep: { Args: Record<PropertyKey, never>; Returns: Json };
       my_next_match: { Args: Record<PropertyKey, never>; Returns: Json };

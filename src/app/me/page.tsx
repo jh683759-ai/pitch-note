@@ -13,7 +13,7 @@ import { CheckinCard } from "./checkin-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
 import { StyleSim, StyleSummary } from "@/components/style-sim";
-import { loadTeamStyle } from "@/lib/team";
+import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 import { coachStyle } from "@/lib/tactics";
 
 export const metadata = { title: "내 기록 · pitch-note" };
@@ -69,7 +69,7 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
           </h2>
           <StyleSummary styleId={teamStyle} />
           <p className="text-xs text-muted">우리 공·상대 공으로 시작해서 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.</p>
-          <StyleSim styleId={teamStyle} />
+          <StyleSim styleId={teamStyle} players={await loadTeamPlayers()} />
         </section>
       )}
 

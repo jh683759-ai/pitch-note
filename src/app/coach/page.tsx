@@ -16,7 +16,7 @@ import {
 import { sharePath, siteUrl } from "@/lib/site";
 import { ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
-import { loadTeamStyle } from "@/lib/team";
+import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 import { TeamStyleCard } from "./team-style-card";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
 import { GuideCard, GuideCardSkeleton } from "./guide-card";
@@ -49,7 +49,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
     </Suspense>
   ) : null;
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
-  const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} /> : null;
+  const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
   }

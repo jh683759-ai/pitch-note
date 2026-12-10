@@ -10,24 +10,28 @@ import { setTeamStyle } from "./team-style";
  * 홈: 우리 팀 축구 유형 (정현님 12/10). 감독이 여기서 하나 고르면 경기 작전판 포메이션·세트피스 약속·선수 화면 시뮬레이션이 따라간다.
  * 아래에서 바로 시뮬레이션해 본다.
  */
-export function TeamStyleCard({ styleId }: { styleId: string | null }) {
+export function TeamStyleCard({ styleId, players }: { styleId: string | null; players: number }) {
   const router = useRouter();
   // 저장된 팀 유형 / 지금 골라 보는 유형 (정현님 12/10: 칩은 골라 보기만, 저장 버튼으로 바꾼다)
   const [saved, setSaved] = useState(styleId);
   const [draft, setDraft] = useState(styleId);
+  // 인원도 같이 저장 (정현님 12/10). 아래 시뮬레이션에서 바꾼다
+  const [savedPlayers, setSavedPlayers] = useState(players);
+  const [draftPlayers, setDraftPlayers] = useState(players);
   const [open, setOpen] = useState(!styleId);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [pending, start] = useTransition();
   const cur = coachStyle(draft);
-  const changed = draft !== saved;
+  const changed = draft !== saved || draftPlayers !== savedPlayers;
 
   const save = () =>
     start(async () => {
-      const r = await setTeamStyle(draft);
+      const r = await setTeamStyle(draft, draftPlayers);
       if (r.error) return setError(r.error);
       setError(null);
       setSaved(draft);
+      setSavedPlayers(draftPlayers);
       setDone(true);
       setOpen(false);
       router.refresh();
@@ -38,7 +42,11 @@ export function TeamStyleCard({ styleId }: { styleId: string | null }) {
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">
           우리 팀 축구 유형
-          {cur && <span className="ml-1.5 font-normal text-pitch">{cur.kind}</span>}
+          {cur && (
+            <span className="ml-1.5 font-normal text-pitch">
+              {cur.kind} · {draftPlayers}명
+            </span>
+          )}
           {changed && <span className="ml-1.5 text-xs font-normal text-muted">(저장 전)</span>}
         </h2>
         {saved && !changed && (
@@ -68,12 +76,19 @@ export function TeamStyleCard({ styleId }: { styleId: string | null }) {
       {changed && (
         <div className="flex gap-2">
           {saved && (
-            <button type="button" onClick={() => setDraft(saved)} className="btn-ghost flex-1">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(saved);
+                setDraftPlayers(savedPlayers);
+              }}
+              className="btn-ghost flex-1"
+            >
               취소
             </button>
           )}
           <button type="button" disabled={pending || !draft} onClick={save} className="btn-primary flex-1">
-            {pending ? "저장 중…" : "이 유형으로 저장"}
+            {pending ? "저장 중…" : `이 유형·${draftPlayers}명으로 저장`}
           </button>
         </div>
       )}
@@ -82,8 +97,18 @@ export function TeamStyleCard({ styleId }: { styleId: string | null }) {
       {cur ? (
         <>
           <StyleSummary styleId={cur.id} />
-          <p className="text-xs text-muted">경기 작전판 포메이션·세트피스 약속이 이 유형으로 정해지고, 선수들도 내 기록에서 아래 시뮬레이션을 볼 수 있어요.</p>
-          <StyleSim styleId={cur.id} />
+          <p className="text-xs text-muted">
+            경기 작전판 포메이션·세트피스 약속이 이 유형으로 정해지고, 선수들도 내 기록에서 아래 시뮬레이션을 볼 수 있어요. 인원은 새 경기 작전판의
+            기본 인원이 돼요.
+          </p>
+          <StyleSim
+            styleId={cur.id}
+            players={draftPlayers}
+            onPlayers={(n) => {
+              setDraftPlayers(n);
+              setDone(false);
+            }}
+          />
         </>
       ) : (
         <p className="text-sm text-muted">하나 골라 보고 저장하면 경기 작전판·세트피스 약속·선수 화면이 이 유형을 따라가요.</p>

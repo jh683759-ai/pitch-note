@@ -10,6 +10,7 @@ import {
   MAX_BOARDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  DEFAULT_PLAYERS,
   presetSpots,
   cellName,
   MAX_MOVES,
@@ -111,6 +112,7 @@ export function BoardEditor({
   onChange,
   mode = "match",
   teamStyle = null,
+  teamPlayers = DEFAULT_PLAYERS,
 }: {
   initialBoards: Board[];
   roster?: RosterPlayer[];
@@ -120,11 +122,13 @@ export function BoardEditor({
   mode?: "match" | "sim";
   /** 팀 축구 유형 (홈에서 고른 것). 판의 포메이션·간격·선택지가 이 유형으로 정해진다 */
   teamStyle?: string | null;
+  /** 팀 기본 인원 (홈에서 저장). 새 판은 이 인원으로 시작한다 */
+  teamPlayers?: number;
 }) {
   const sim = mode === "sim";
   // 판 유형이 팀 유형과 다르면 팀 유형 모양으로 맞춘다 (선수 자리는 그대로)
   const [boards, setBoards] = useState<Board[]>(() => {
-    const bs = initialBoards.length ? initialBoards : [{ ...emptyBoard(quarterTitle(1)), quarter: 1 }];
+    const bs = initialBoards.length ? initialBoards : [{ ...emptyBoard(quarterTitle(1), teamPlayers), quarter: 1 }];
     return teamStyle ? bs.map((b) => (b.extras.style === teamStyle ? b : applyCoachShape(b, teamStyle))) : bs;
   });
   const [active, setActive] = useState(0);
