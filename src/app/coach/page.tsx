@@ -14,8 +14,10 @@ import {
   type FinishedMatch,
 } from "@/lib/dashboard";
 import { sharePath, siteUrl } from "@/lib/site";
-import { ShareLinkControls } from "./share/share-controls";
+import { CopyButton, ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
+import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
+import { TeamStyleCard } from "./team-style-card";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
 import { GuideCard, GuideCardSkeleton } from "./guide-card";
 
@@ -47,6 +49,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
     </Suspense>
   ) : null;
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
+  const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
   }
@@ -57,13 +60,15 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
   const players = playersRes.data ?? [];
   const name = new Map(players.map((p) => [p.id, p.name]));
   const shareToken = shareRes.data?.[0]?.token ?? null;
-  const shareUrl = shareToken ? `${await siteUrl()}${sharePath(shareToken)}` : null;
+  const site = await siteUrl();
+  const shareUrl = shareToken ? `${site}${sharePath(shareToken)}` : null;
 
   if (all.length === 0) {
     return (
       <main className="space-y-3 pt-4">
         <Today />
         <UpcomingStrip isCoach={isCoach}>{upcoming?.points.length ? <Points points={upcoming.points} note="이번 경기 계획" /> : null}</UpcomingStrip>
+        {teamStyleCard}
         <div className="card p-6 text-center">
           <p className="font-medium">첫 경기를 기록하면 여기에 지금 상황과 다음 할 일이 떠요</p>
           <p className="mt-1 text-sm text-muted">경기 후 5분이면 돼요. 출석 → 골·실점 → 메모 순서예요.</p>
@@ -72,7 +77,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
           </Link>
         </div>
         {guide}
-        {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} />}
+        {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} site={site} />}
       </main>
     );
   }
@@ -152,6 +157,9 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
           <Points points={focus} note={`${formatMatchDate(latest.played_on)} ${latest.opponent}전에서 정한 것${upcoming && isCoach ? " · 계획에서 가져올 수 있어요" : ""}`} />
         ) : null}
       </UpcomingStrip>
+
+      {/* 우리 팀 축구 유형 + 시뮬레이션 (정현님 12/10: 유형은 홈에서 팀에 하나) */}
+      {teamStyleCard}
 
       {/* 2. 신호: 켜진 것만. 없으면 조용히 한 줄 */}
       {absent.length + causes.length > 0 ? (
@@ -241,7 +249,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
         </section>
       )}
 
-      {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} />}
+      {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} site={site} />}
     </main>
   );
 }
@@ -302,9 +310,19 @@ function RecordChip({ n, label, tone }: { n: number; label: string; tone: "win" 
 }
 
 /** 한 번 설정하면 끝나는 것들은 목록 두 줄로. 승인 대기가 있을 때만 눈에 띄게. */
-function SettingsList({ pending, shareUrl }: { pending: number; shareUrl: string | null }) {
+function SettingsList({ pending, shareUrl, site }: { pending: number; shareUrl: string | null; site: string }) {
   return (
     <section className="card divide-y divide-line">
+      {/* 정현님 12/10: 선수는 계정으로 (다음 경기 작전판·세트피스·이름 넣은 시뮬레이션은 내 기록에서만 보인다) */}
+      <div className="space-y-2 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <span className="flex-1">선수 가입 링크</span>
+          <CopyButton text={`${site}/signup`} label="복사" className="btn-ghost min-h-10 px-3 text-sm" />
+        </div>
+        <p className="text-xs text-muted">
+          단톡방에 보내면 선수가 가입 신청 → 팀원 관리에서 승인. 그다음부터 내 기록에서 다음 경기 작전판·세트피스·시뮬레이션을 보고 참가 응답을 눌러요.
+        </p>
+      </div>
       <Link href="/coach/team" className="flex min-h-12 items-center gap-3 px-4">
         <span className="flex-1">팀원 관리</span>
         <span className={`text-sm ${pending > 0 ? "font-semibold text-pitch" : "text-muted"}`}>
@@ -313,14 +331,14 @@ function SettingsList({ pending, shareUrl }: { pending: number; shareUrl: string
       </Link>
       <details className="group">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 [&::-webkit-details-marker]:hidden">
-          <span className="flex-1">선수용 공유 링크</span>
+          <span className="flex-1">로그인 없이 보는 링크 (경기 결과만)</span>
           <span className={`text-sm ${shareUrl ? "text-muted" : "font-semibold text-pitch"}`}>
             {shareUrl ? "복사·관리" : "만들기"} <span className="inline-block transition group-open:rotate-90">›</span>
           </span>
         </summary>
         <div className="px-4 pb-4">
           <p className="mb-3 text-xs text-muted">
-            로그인 없이 볼 수 있어요. 경기 결과, MVP, &lsquo;팀 공개&rsquo; 메모, 다음 경기 포인트, 그리고 선수마다 본인 기록만 보여요.
+            가입 안 한 사람에게 보낼 때만. 경기 결과, MVP, &lsquo;팀 공개&rsquo; 메모, 다음 경기 포인트, 선수별 기록만 보여요. 작전판·세트피스는 안 보여요.
           </p>
           <ShareLinkControls url={shareUrl} />
         </div>

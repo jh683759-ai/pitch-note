@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role";
+import { saveStyleSetPlays } from "@/lib/team-set-plays";
+import { loadTeamStyle } from "@/lib/team";
 import {
   friendlyMatchError,
   MAX_NEXT_FOCUS,
@@ -59,8 +61,8 @@ export async function createMatch(_prev: ActionResult, form: FormData): Promise<
   if (error) return { error: friendlyMatchError(error) };
 
   refresh();
-  // 1단계 출석부터 바로
-  redirect(`/coach/matches/${data.id}/attendance?new=1`);
+  // 경기 화면 「출석 체크」 칩부터 (정현님 12/10: 등록하고 들어가면 경기 후가 아니라 처음 단계로)
+  redirect(`/coach/matches/${data.id}?new=1`);
 }
 
 export async function updateMatch(id: string, _prev: ActionResult, form: FormData): Promise<ActionResult> {
@@ -110,7 +112,12 @@ export async function setScore(id: string, our: number, their: number): Promise<
 // ---------------------------------------------------------------------------
 // 출석
 // ---------------------------------------------------------------------------
-export async function saveAttendance(matchId: string, rows: { player_id: string; status: AttendanceStatus }[]): Promise<ActionResult> {
+/** stay = 경기 중 탭에 펼쳐 둔 폼에서 저장 (화면을 옮기지 않는다, 정현님 12/10) */
+export async function saveAttendance(
+  matchId: string,
+  rows: { player_id: string; status: AttendanceStatus }[],
+  stay = false,
+): Promise<ActionResult> {
   if (!rows.some((r) => r.status === "played")) return { error: "출전한 선수를 한 명 이상 골라주세요." };
 
   const supabase = await createClient();
@@ -118,6 +125,7 @@ export async function saveAttendance(matchId: string, rows: { player_id: string;
   if (error) return { error: friendlyMatchError(error) };
 
   refresh(matchId);
+  if (stay) return { error: null };
   redirect(`/coach/matches/${matchId}`);
 }
 
@@ -152,7 +160,8 @@ export async function saveGoalEvent(
   matchId: string,
   eventId: string | null,
   input: GoalEventInput,
-  next: "match" | "another",
+  /** stay = 경기 중 탭에 펼쳐 둔 폼 (화면을 옮기지 않는다) */
+  next: "match" | "another" | "stay",
 ): Promise<ActionResult> {
   if (input.onCourt.length > MAX_ON_COURT) return { error: `코트 위 필드 플레이어는 ${MAX_ON_COURT}명까지예요.` };
   if (input.side === "for" && input.scorerId && input.scorerId === input.assistId) {
@@ -177,6 +186,7 @@ export async function saveGoalEvent(
   if (error) return { error: friendlyMatchError(error) };
 
   refresh(matchId);
+  if (next === "stay") return { error: null };
   if (next === "another") redirect(`/coach/matches/${matchId}/events/new?side=${input.side}&saved=1`);
   redirect(`/coach/matches/${matchId}`);
 }
@@ -195,7 +205,13 @@ export async function deleteGoalEvent(matchId: string, eventId: string): Promise
 // ---------------------------------------------------------------------------
 export type ReviewNoteInput = { kind: ReviewKind; body: string; visibility: Visibility };
 
-export async function saveReview(matchId: string, notes: ReviewNoteInput[], mvpPlayerId: string | null): Promise<ActionResult> {
+/** stay = 경기 후 탭에 펼쳐 둔 폼에서 저장 (화면을 옮기지 않는다, 정현님 12/10) */
+export async function saveReview(
+  matchId: string,
+  notes: ReviewNoteInput[],
+  mvpPlayerId: string | null,
+  stay = false,
+): Promise<ActionResult> {
   const filled = notes.filter((n) => n.body.trim());
   if (filled.filter((n) => n.kind === "next_focus").length > MAX_NEXT_FOCUS) {
     return { error: `다음 경기 포인트는 ${MAX_NEXT_FOCUS}개까지예요.` };
@@ -211,6 +227,7 @@ export async function saveReview(matchId: string, notes: ReviewNoteInput[], mvpP
   if (error) return { error: friendlyMatchError(error) };
 
   refresh(matchId);
+  if (stay) return { error: null };
   redirect(`/coach/matches/${matchId}`);
 }
 
@@ -332,18 +349,60 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_tactic_boards", { p_match_id: matchId, p_boards: clean });
   if (error) return { error: friendlyMatchError(error) };
+  // 세트피스 약속 = 팀 축구 유형 약속, 인원·선수 이름은 이 경기 첫 작전판 (정현님 12/10)
+  const setErr = await saveStyleSetPlays(supabase, await loadTeamStyle(), clean[0]);
   refresh(matchId);
-  return { error: null };
+  return { error: setErr };
 }
 
 /** 감독이 대신 참석 응답 (계정 없는 선수, 단톡방으로 답한 선수). answer=null이면 응답 지우기 */
 export async function setRsvpForPlayer(matchId: string, playerId: string, answer: RsvpAnswer | null): Promise<ActionResult> {
   if ((await getRole()) !== "coach") return { error: "감독만 대신 응답할 수 있어요." };
   const supabase = await createClient();
+  // 정현님 12/10: 경기를 시작한 뒤에는 경기 전 탭 출석 체크가 실제 출석이다 (경기 중 탭에 출석 카드가 없다).
+  // 출석을 먼저 바꾸고(골 기록에 있는 선수는 출전에서 못 뺀다), 되면 참석 응답도 바꾼다
+  const { data: m } = await supabase.from("matches").select("status").eq("id", matchId).maybeSingle();
+  if (m?.status === "finished") {
+    const [{ data: att }, { data: p }] = await Promise.all([
+      supabase.from("match_attendance").select("player_id, status").eq("match_id", matchId),
+      supabase.from("players").select("membership").eq("id", playerId).maybeSingle(),
+    ]);
+    const rows = (att ?? []).filter((r) => r.player_id !== playerId).map((r) => ({ player_id: r.player_id, status: r.status }));
+    // 갈게요 = 출전, 못 가요·응답 지움 = 고정 멤버는 불참, 용병은 명단에서 뺀다
+    if (answer === "yes") rows.push({ player_id: playerId, status: "played" });
+    else if (p?.membership !== "guest") rows.push({ player_id: playerId, status: "absent" });
+    const { error: attErr } = await supabase.rpc("set_attendance", { p_match_id: matchId, p_rows: rows });
+    if (attErr) return { error: friendlyMatchError(attErr) };
+  }
   const { error } = answer
     ? await supabase.from("match_rsvp").upsert({ match_id: matchId, player_id: playerId, answer })
     : await supabase.from("match_rsvp").delete().eq("match_id", matchId).eq("player_id", playerId);
   if (error) return { error: friendlyMatchError(error) };
+  refresh(matchId);
+  return { error: null };
+}
+
+/**
+ * 시작한 경기의 출석 체크: 한 사람의 출석(출전·벤치·불참)을 바로 바꾼다 (정현님 12/10: 벤치도 출석 체크에서).
+ * null = 선택 해제 → 고정 멤버는 불참, 용병은 명단에서 뺀다. 참석 응답도 맞춘다 (출전·벤치 = 갈게요, 불참 = 못 가요).
+ * 골·실점 기록에 있는 선수는 출전에서 못 뺀다 (set_attendance가 막는다).
+ */
+export async function setAttendanceFor(matchId: string, playerId: string, status: AttendanceStatus | null): Promise<ActionResult> {
+  if ((await getRole()) !== "coach") return { error: "감독만 바꿀 수 있어요." };
+  const supabase = await createClient();
+  const [{ data: att }, { data: p }] = await Promise.all([
+    supabase.from("match_attendance").select("player_id, status").eq("match_id", matchId),
+    supabase.from("players").select("membership").eq("id", playerId).maybeSingle(),
+  ]);
+  const rows = (att ?? []).filter((r) => r.player_id !== playerId).map((r) => ({ player_id: r.player_id, status: r.status }));
+  const guest = p?.membership === "guest";
+  const next: AttendanceStatus | null = status ?? (guest ? null : "absent");
+  if (next) rows.push({ player_id: playerId, status: next });
+  const { error } = await supabase.rpc("set_attendance", { p_match_id: matchId, p_rows: rows });
+  if (error) return { error: friendlyMatchError(error) };
+  await (next
+    ? supabase.from("match_rsvp").upsert({ match_id: matchId, player_id: playerId, answer: next === "absent" ? "no" : "yes" })
+    : supabase.from("match_rsvp").delete().eq("match_id", matchId).eq("player_id", playerId));
   refresh(matchId);
   return { error: null };
 }
@@ -357,7 +416,85 @@ export async function finishMatch(matchId: string): Promise<ActionResult> {
     .eq("id", matchId)
     .eq("status", "scheduled");
   if (error) return { error: friendlyMatchError(error) };
+  await attendanceFromRsvp(supabase, matchId);
+  // 시작했으면 출석 체크·경기 전은 지난 단계 (다음에 열면 경기 중부터)
+  await advanceProgress(supabase, matchId, 2);
   refresh(matchId);
   revalidatePath("/coach");
-  redirect(`/coach/matches/${matchId}/attendance?new=1`);
+  // 정현님 12/10: 출석은 참석 응답으로 자동, 경기 중 탭에는 골·실점이 바로 (출석은 한 줄 요약 + 고치기)
+  redirect(`/coach/matches/${matchId}?t=during`);
+}
+
+/** 경기 화면 단계: 0 출석 체크 → 1 경기 전 → 2 경기 중 → 3 경기 후 (matches.progress = 완료한 단계 수) */
+const MATCH_STAGES = ["attendance", "before", "during", "after"] as const;
+
+/** 완료한 단계 수를 올린다 (내려가지 않는다). 열이 아직 없으면(마이그레이션 전) 조용히 넘어간다 */
+async function advanceProgress(supabase: Awaited<ReturnType<typeof createClient>>, matchId: string, to: number) {
+  const { error } = await supabase.from("matches").update({ progress: to }).eq("id", matchId).lt("progress", to);
+  return error;
+}
+
+/**
+ * 「완료」: 이 단계를 끝냈다 → 다음 칩으로 바로 넘어가고, 다음에 경기 화면을 열면 그 칩부터 (정현님 12/10).
+ * stage = 끝낸 단계 (0 출석 체크, 1 경기 전, 2 경기 중).
+ */
+export async function completeStage(matchId: string, stage: number): Promise<ActionResult> {
+  if (!Number.isInteger(stage) || stage < 0 || stage > 2) return { error: "단계 값이 잘못됐어요." };
+  const supabase = await createClient();
+  const error = await advanceProgress(supabase, matchId, stage + 1);
+  if (error) return { error: friendlyMatchError(error) };
+  refresh(matchId);
+  redirect(`/coach/matches/${matchId}?t=${MATCH_STAGES[stage + 1]}`);
+}
+
+/**
+ * 경기 시작 때 참석 응답으로 출석을 저장한다 (출석 화면에서 저장 버튼만 누른 것과 같다):
+ * 갈게요 = 출전, 못 가요 = 불참, 답 안 한 고정 멤버 = 불참, 답 안 한 용병은 명단에서 뺀다.
+ * 이미 적은 출석이 있거나 '갈게요'가 한 명도 없으면 건드리지 않는다 (그땐 경기 중 탭에 출석 폼이 펼쳐진다).
+ */
+async function attendanceFromRsvp(supabase: Awaited<ReturnType<typeof createClient>>, matchId: string) {
+  const [{ count }, { data: rsvp }, { data: players }] = await Promise.all([
+    supabase.from("match_attendance").select("player_id", { count: "exact", head: true }).eq("match_id", matchId),
+    supabase.from("match_rsvp").select("player_id, answer").eq("match_id", matchId),
+    supabase.from("players").select("id, membership").eq("is_active", true),
+  ]);
+  if (count || !rsvp?.some((r) => r.answer === "yes")) return;
+  const answer = new Map(rsvp.map((r) => [r.player_id, r.answer]));
+  const rows: { player_id: string; status: AttendanceStatus }[] = [];
+  for (const p of players ?? []) {
+    const a = answer.get(p.id);
+    if (a === "yes") rows.push({ player_id: p.id, status: "played" });
+    else if (p.membership === "regular") rows.push({ player_id: p.id, status: "absent" });
+  }
+  // 보관된 선수가 '갈게요'라고 했으면 그대로 출전
+  for (const r of rsvp) if (r.answer === "yes" && !rows.some((x) => x.player_id === r.player_id)) rows.push({ player_id: r.player_id, status: "played" });
+  // 실패해도 경기 시작은 된다 (경기 중 탭에 출석 폼이 펼쳐진다)
+  await supabase.rpc("set_attendance", { p_match_id: matchId, p_rows: rows });
+}
+
+// ---------------------------------------------------------------------------
+// 선수별 요구 사항 (정현님 12/10: 감독이 경기 전에 선수 한 명 한 명에게)
+// ---------------------------------------------------------------------------
+/** 이 경기 요구 사항을 통째로 맞춘다: 적은 줄은 저장, 비운 줄은 지운다 (감독만, RLS) */
+export async function saveRequests(matchId: string, rows: { player_id: string; body: string }[]): Promise<ActionResult> {
+  if ((await getRole()) !== "coach") return { error: "요구 사항은 감독만 적을 수 있어요." };
+  const clean = rows
+    .map((r) => ({ player_id: r.player_id, body: String(r.body ?? "").trim().slice(0, 300) }))
+    .filter((r) => r.player_id);
+  const keep = clean.filter((r) => r.body);
+  const drop = clean.filter((r) => !r.body).map((r) => r.player_id);
+  const supabase = await createClient();
+  if (keep.length) {
+    const { error } = await supabase
+      .from("match_requests")
+      .upsert(keep.map((r) => ({ match_id: matchId, player_id: r.player_id, body: r.body, updated_at: new Date().toISOString() })));
+    if (error) return { error: friendlyMatchError(error) };
+  }
+  if (drop.length) {
+    const { error } = await supabase.from("match_requests").delete().eq("match_id", matchId).in("player_id", drop);
+    if (error) return { error: friendlyMatchError(error) };
+  }
+  refresh(matchId);
+  revalidatePath("/me");
+  return { error: null };
 }

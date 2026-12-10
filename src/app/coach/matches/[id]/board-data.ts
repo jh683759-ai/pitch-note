@@ -1,3 +1,4 @@
+import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 import { createClient } from "@/lib/supabase/server";
 import { formatMatchDate } from "@/lib/matches";
 import { defaultFormation, formationFits, readExtras, readMoves, type Board, type Spot } from "@/lib/tactics";
@@ -62,7 +63,7 @@ export async function loadBoardEditor(
   players: Awaited<ReturnType<typeof loadActivePlayers>>,
   rsvpRows: { player_id: string; answer: string }[],
   lineupRows: { player_id: string; position: string | null; squad: number | null }[],
-): Promise<{ initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null }> {
+): Promise<{ initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null; teamStyle: string | null; teamPlayers: number }> {
   const supabase = await createClient();
   const [boardsRes, prevRes] = await Promise.all([
     supabase.from("tactic_boards").select(BOARD_COLS).eq("match_id", matchId).order("sort_order"),
@@ -108,5 +109,6 @@ export async function loadBoardEditor(
       };
     }
   }
-  return { initialBoards, roster, previous };
+  // 팀 축구 유형 (홈에서 고른 것): 작전판 포메이션이 이 유형으로 정해진다 (정현님 12/10)
+  return { initialBoards, roster, previous, teamStyle: await loadTeamStyle(), teamPlayers: await loadTeamPlayers() };
 }

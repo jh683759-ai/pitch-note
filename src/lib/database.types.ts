@@ -395,6 +395,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      match_requests: {
+        Row: {
+          body: string;
+          match_id: string;
+          player_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          body: string;
+          match_id: string;
+          player_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          match_id?: string;
+          player_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "match_requests_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "match_requests_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       match_resources: {
         Row: {
           match_id: string;
@@ -667,6 +703,7 @@ export type Database = {
           opponent: string;
           our_score: number | null;
           played_on: string;
+          progress: number;
           season_id: string;
           status: string;
           their_score: number | null;
@@ -686,6 +723,7 @@ export type Database = {
           opponent: string;
           our_score?: number | null;
           played_on: string;
+          progress?: number;
           season_id: string;
           status?: string;
           their_score?: number | null;
@@ -704,6 +742,7 @@ export type Database = {
           opponent?: string;
           our_score?: number | null;
           played_on?: string;
+          progress?: number;
           season_id?: string;
           status?: string;
           their_score?: number | null;
@@ -959,6 +998,31 @@ export type Database = {
           steps?: string[];
           title?: string;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      team_settings: {
+        Row: {
+          id: boolean;
+          players: number | null;
+          style: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: boolean;
+          players?: number | null;
+          style?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: boolean;
+          players?: number | null;
+          style?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
         };
         Relationships: [];
       };
@@ -1240,6 +1304,8 @@ export type Database = {
         Returns: undefined;
       };
       save_set_plays: { Args: { p_plays: Json }; Returns: undefined };
+      set_team_style: { Args: { p_style: string | null }; Returns: undefined };
+      set_team_settings: { Args: { p_style: string | null; p_players: number | null }; Returns: undefined };
       today_kst: { Args: Record<PropertyKey, never>; Returns: string };
       my_prep: { Args: Record<PropertyKey, never>; Returns: Json };
       my_next_match: { Args: Record<PropertyKey, never>; Returns: Json };

@@ -10,15 +10,14 @@ import {
   MAX_BOARDS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  DEFAULT_PLAYERS,
   presetSpots,
-  cellAt,
   cellName,
   MAX_MOVES,
   situationOf,
   SITUATIONS,
   cardsFor,
-  oppShift,
-  keepApart,
+  oppTrack,
   autoOpp,
   playBall,
   formOf,
@@ -30,7 +29,8 @@ import {
   shapeSit,
   TRANSITION_GUIDE,
   type Spacing,
-  COACH_STYLES,
+  PLAYERS_EVENT,
+  type BoardPlayersEvent,
   coachStyle,
   passSegments,
   applyTacticCard,
@@ -38,7 +38,6 @@ import {
   type Move,
   type Situation,
   moveSegments,
-  moveWhy,
   oppShootsNow,
   gkSaveToAttack,
   QUARTERS,
@@ -71,8 +70,6 @@ import {
   simWon,
   type DefOption,
   applyCoachShape,
-  zoneInfo,
-  type Cell,
   type Board,
   type DrawSpot,
   type Formation,
@@ -101,23 +98,40 @@ const MOVE_PX = 6;
 const RSVP_ORDER = { yes: 0, null: 1, no: 2 } as const;
 
 /**
- * 작전판 편집. 지금 상황(누가 오는지) → 판 위에 선수 놓기 → 역할.
- * 선수 칩을 끌어 자리에 놓거나, 자리를 누르고 선수를 누른다. 자리는 고정 (포메이션으로만 바꾼다).
- * 경기 전 화면의 작전판 카드 안에 열린다. 저장은 화면 아래 '저장' 하나로 계획과 함께 한다.
+ * 작전판. 두 가지로 쓴다 (정현님 12/10: 축구 유형은 팀에 하나, 홈에서 고른다).
+ * - match (경기 전): 팀 유형의 포메이션 자리에 누구를 넣을지만. 선수 칩을 끌어 놓거나, 자리를 누르고 선수를 누른다.
+ *   저장은 화면 아래 '저장' 하나로 계획과 함께 한다.
+ * - sim (홈·선수 화면): 팀 유형 시뮬레이션만 (경기 흐름·선택지). 이름 없이, 저장 없이.
  */
 export function BoardEditor({
   initialBoards,
-  roster,
-  previous,
+  roster = [],
+  previous = null,
   onChange,
+  mode = "match",
+  teamStyle = null,
+  teamPlayers = DEFAULT_PLAYERS,
+  viewOnly = false,
 }: {
   initialBoards: Board[];
-  roster: RosterPlayer[];
-  previous: BoardPrevious | null;
+  roster?: RosterPlayer[];
+  previous?: BoardPrevious | null;
   /** 고칠 때마다 지금 판 전체를 알린다 */
   onChange: (boards: Board[]) => void;
+  mode?: "match" | "sim";
+  /** 팀 축구 유형 (홈에서 고른 것). 판의 포메이션·간격·선택지가 이 유형으로 정해진다 */
+  teamStyle?: string | null;
+  /** 팀 기본 인원 (홈에서 저장). 새 판은 이 인원으로 시작한다 */
+  teamPlayers?: number;
+  /** 선수 화면 (정현님 12/10): 인원·경기 흐름·상황·컨셉·전술 카드 없이 판 시뮬레이션과 선택지만 */
+  viewOnly?: boolean;
 }) {
-  const [boards, setBoards] = useState<Board[]>(initialBoards.length ? initialBoards : [{ ...emptyBoard(quarterTitle(1)), quarter: 1 }]);
+  const sim = mode === "sim";
+  // 판 유형이 팀 유형과 다르면 팀 유형 모양으로 맞춘다 (선수 자리는 그대로)
+  const [boards, setBoards] = useState<Board[]>(() => {
+    const bs = initialBoards.length ? initialBoards : [{ ...emptyBoard(quarterTitle(1), teamPlayers), quarter: 1 }];
+    return teamStyle ? bs.map((b) => (b.extras.style === teamStyle ? b : applyCoachShape(b, teamStyle))) : bs;
+  });
   const [active, setActive] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
   // 움직임 그리기: 선수 자리에서 출발(false) / 앞 화살표 끝에서 이어서(true)
@@ -127,9 +141,6 @@ export function BoardEditor({
   const [moreOpts, setMoreOpts] = useState(false);
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
-  const [showStyle, setShowStyle] = useState(false);
-  // 누른 칸 (공간 설명을 보여 준다)
-  const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   // 한 흐름의 단계 번호: 상황이 바뀌거나 이어 가도 1부터 다시 세지 않는다 (정현님 12/8)
   const [flowBase, setFlowBase] = useState(0);
@@ -156,7 +167,6 @@ export function BoardEditor({
   const selSpot = sel != null ? board.spots[sel] : null;
   // 지금 상황의 자리 (수비·전환 포메이션, 간격 좁게)
   const view = flowView(board, sit);
-  const viewOf = (slot: number) => view.find((v) => v.slot === slot) ?? board.spots[slot];
   const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
   // 공·상대는 자동: 카드로 정한 것이 있으면 그것, 없으면 기본 배치·자동 경로 (정현님 12/4)
   // 정현님 12/4: 공격은 GK 공, 수비는 상대 GK 공, 수비 전환은 상대가 막 뺏은 순간, 공격 전환은 우리가 막 뺏은 순간에서 시작
@@ -174,14 +184,17 @@ export function BoardEditor({
   // 지금 상황에 쓰고 있는 전술 카드 (판에 저장된다. 감독 자동 추천도 여기 들어간다)
   const card = [...picks, ...others].find((c) => c.id === board.extras.cards?.[sit]) ?? null;
   const [showOthers, setShowOthers] = useState(false);
-  /** 팀 스타일은 이 경기 모든 판에 같이. 고르면 지금 판을 그 감독 추천(포메이션·간격·상황별 전술)으로 채운다 */
-  const setStyle = (id: string | null) => {
-    setBoards((bs) => bs.map((b, i) => (id && i === active ? applyCoachShape(b, id) : { ...b, extras: { ...b.extras, style: id } })));
-    setSel(null);
-    setFlowHist([]);
-    setShowStyle(false);
-    touch();
-  };
+  // 아래 세트피스 판 인원·선수 이름도 작전판 그대로, 쿼터(판)마다 (정현님 12/10: 쿼터를 고르면 그 쿼터 이름)
+  const setPieceKey = JSON.stringify({
+    boards: boards.map((bd) => ({
+      label: bd.title,
+      players: bd.players,
+      spots: bd.spots.slice(0, bd.players).map((sp) => ({ position: sp.position, name: (sp.player_id && byId.get(sp.player_id)?.name) || null })),
+    })),
+  } satisfies BoardPlayersEvent);
+  useEffect(() => {
+    if (!sim) window.dispatchEvent(new CustomEvent(PLAYERS_EVENT, { detail: JSON.parse(setPieceKey) }));
+  }, [setPieceKey, sim]);
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
   const touch = () => {
@@ -265,8 +278,6 @@ export function BoardEditor({
     if (!d) return;
     if (d.kind === "token") {
       setSel((cur) => (cur === d.slot ? null : d.slot));
-      const t = viewOf(d.slot);
-      if (t) setZone(cellAt(t.x, t.y));
       return;
     }
     const p = byId.get(d.id);
@@ -295,11 +306,9 @@ export function BoardEditor({
     }
   };
 
+  // 판 빈 곳을 누르면 선택만 푼다 (정현님 12/10: 공간 설명 카드는 뺐다)
   const onPitchClick = (e: React.MouseEvent) => {
     if (e.target !== e.currentTarget) return;
-    const p = pct(e.clientX, e.clientY);
-    const cell = cellAt(p.x, p.y);
-    setZone(cell);
     setSel(null);
   };
 
@@ -349,19 +358,30 @@ export function BoardEditor({
     return ms[ms.length - 1];
   };
   const ballAt = focus != null ? ball[Math.min(focus - 1, ball.length - 1)] : ball[0];
-  // 공이 움직이면 상대도 공 쪽으로 움직인다
-  // 처음에도 상대가 우리 선수(GK 포함) 위에 겹치지 않게
   // 수비·수비 전환은 상대가 공을 가진 시뮬레이션: 상대 자리는 고른 선택지의 반응대로
+  // 우리 공(공격·공격 전환): 상대는 미드블록으로 막는다. 처음부터 지금 단계까지 이어서 움직여서
+  // 할 일이 안 바뀌면 제자리, 멀리 뛰어 나간 선수는 그 단계엔 빠져나온다 (12/10, oppTrack).
+  // 공격 전환은 막 뺏은 순간이라 처음엔 그 자리에서 돌아오기 시작한다
+  const fieldView = view.filter((v) => v.slot !== 0);
   const oppNow = oppSim
     ? oppAt(bb, sit, built)
-    : (focus ?? 1) > 1
-      ? oppShift(opp, ballAt, sit, view.map(posAt))
-      : keepApart(opp, [...view.map(posAt), ...(ballAt ? [ballAt] : [])]);
+    : !ball.length
+      ? opp
+      : oppTrack(
+          opp,
+          Array.from({ length: built + 1 }, (_, k) => ({
+            ball: ball[Math.min(k, ball.length - 1)],
+            field: fieldView.map((v) => endPos(view, bb, sit, v.slot, k)),
+          })),
+          sit === "attack",
+        );
   // 화면에 그릴 때만: 상대 ✕가 우리 선수 이름을 가리지 않게 비켜 그린다. 공 가진 상대는 공과 같이 그대로 (12/8 맥 화면 점검)
   const oursShown = view.map((v) => endPos(view, bb, sit, v.slot, built));
   const oppBallAt = oppSim ? storedBall.at(-1) : undefined;
   // 겹침이 가장 적은 가까운 자리를 고른다 (반지름: 선수 12.5, 상대 10.5, 공 7 — 판 가로 100 기준, 세로는 ×1.5)
   const oppShow = (() => {
+    // 우리 공 시뮬레이션은 겹친 그대로 그린다 (정현님 12/10: 겹치는 건 자연스럽다). 우리 선수가 ✕ 위에 그려져 이름은 보인다
+    if (!oppSim) return oppNow;
     const tokens: { x: number; y: number; r: number }[] = [
       ...oursShown.map((p) => ({ ...p, r: 12.5 })),
       ...(ballAt ? [{ ...ballAt, r: 7 }] : []),
@@ -426,6 +446,9 @@ export function BoardEditor({
             color: "#ef4444",
           }))
           .filter((a) => Math.hypot(a.ax - a.x, a.ay - a.y) > 2)
+          // 상대 화살표는 가장 크게 움직인 한 명만 (12/10)
+          .sort((a, z) => Math.hypot(z.ax - z.x, z.ay - z.y) - Math.hypot(a.ax - a.x, a.ay - a.y))
+          .slice(0, 1)
       : [];
   const describe = (n: number) => {
     const parts: string[] = [];
@@ -476,65 +499,26 @@ export function BoardEditor({
     const more = (s.subs ?? []).map((id) => byId.get(id)?.name).filter((n): n is string => !!n);
     return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, more, warn: p?.rsvp === "no" };
   };
-  // 방금 단계에서 움직인 우리 선수마다 '왜 거기로' 한 줄 (정현님 12/8)
-  const nameOfSpot = (sp: Spot) => (sp.player_id && byId.get(sp.player_id)?.name) || positionLabel(sp.position);
-  const lastWhy0 =
-    built > 0
-      ? view.flatMap((s) => {
-          const seg = moveSegments(s, sit).find((a) => a.step === built);
-          // 같은 칸 안에서 조금 옮긴 건 움직임으로 안 적는다 ('B3→B3' 같은 줄이 안 나오게)
-          if (!seg || cellName({ x: seg.x, y: seg.y }) === cellName({ x: seg.ax, y: seg.ay })) return [];
-          const spot = board.spots[s.slot];
-          const to = { x: seg.ax, y: seg.ay };
-          return [
-            {
-              slot: s.slot,
-              text: `${nameOfSpot(spot)} ${cellName({ x: seg.x, y: seg.y })}→${cellName(to)}`,
-              why: moveWhy({
-                ourBall: !oppSim,
-                position: spot.position,
-                from: { x: seg.x, y: seg.y },
-                to,
-                ballFrom: ball[built - 1] ?? null,
-                ballTo: ball[built] ?? null,
-              }),
-            },
-          ];
-        })
-      : [];
-  // 슛 단계는 '패스'가 아니라 슛으로 적고 맨 앞에 둔다 (12/8 맥 전수 점검: 슛 943장면이 '패스만 했어요'로 나옴)
-  const shotStep = !oppSim && built > 0 && !!ball[built] && !!ball[built - 1] && ball[built].y <= 4;
-  const shotLine = shotStep
-    ? [{ slot: -1, text: `${cellName(ball[built - 1])}에서 슛`, why: prevWhy?.why ?? "골문 앞이 열렸으니 바로 슛" }]
-    : [];
-  // 아무도 안 움직이고 공만 옮긴 단계도 한 줄 (12/8)
-  const lastWhy =
-    built === 0
-      ? prevWhy && flowHist.length
-        ? [{ slot: -1, text: prevWhy.text, why: prevWhy.why }]
-        : []
-      : shotStep
-        ? [...shotLine, ...lastWhy0]
-        : lastWhy0.length || !ball[built] || !ball[built - 1]
-          ? lastWhy0
-          : [
-              {
-                slot: -1,
-                text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
-                why: oppSim
-                  ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
-                  : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
-              },
-            ];
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
-    .filter((a) => focus == null || a.step === built);
+    .filter((a) => focus == null || a.step === built)
+    // 정현님 12/10: 화살표가 너무 많다 → 시뮬레이션은 크게 움직인 두 명만 (나머지는 미끄러지는 걸로 보인다)
+    .filter((a) => !sim || Math.hypot(a.ax - a.x, (a.ay - a.y) * 1.5) > 10)
+    .sort((a, z) => (sim ? Math.hypot(z.ax - z.x, (z.ay - z.y) * 1.5) - Math.hypot(a.ax - a.x, (a.ay - a.y) * 1.5) : 0))
+    .slice(0, sim ? 2 : undefined);
   // 수비 시뮬레이션의 패스는 상대 패스 (빨간색). 마지막에 우리가 뺏은 것만 노란색
   const wonNow = oppSim && simWon(view, bb, sit) != null;
+  // 상대가 골문 앞까지 와서 슛하는 순간 (판에 빨간 슛 선 → GK가 잡으면 공격으로)
+  const oppShot = oppSim && !wonNow && oppShootsNow(bb, sit);
   const passes = passSegments(ball)
     .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))
-    .filter((p) => focus == null || p.step === built);
+    .filter((p) => focus == null || p.step === built)
+    .concat(
+      oppShot && storedBall.length
+        ? [{ x: storedBall.at(-1)!.x, y: storedBall.at(-1)!.y, ax: 50, ay: 99, step: built + 1, color: "#ef4444" }]
+        : [],
+    );
 
   // ----- 선택해서 만들기 -----
   const nameOf = (slot: number) => {
@@ -639,10 +623,10 @@ export function BoardEditor({
   const coachOnly = allOptions.filter((o) => o.mine || o.key === "shot");
   const MAIN = 4 + (allOptions[0]?.key === "shot" ? 1 : 0);
   // 이 자리에서 감독 선택지가 하나도 없으면(막다른 곳) 기본 선택지 둘만 (흐름이 멈추지 않게)
-  const options = locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
+  // 상대 슛 순간에는 선택지 없음 (판의 번호도 안 보이게)
+  const options = oppShot ? [] : locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
-  const [showWhy, setShowWhy] = useState(false);
   // 정현님 12/8: 흐름은 '이전 단계로' 한 단계씩 되돌릴 수 있다 (판 편집 되돌리기와 다름)
   const snap = () => setFlowHist((h) => [...h.slice(-39), { board, sit, flowBase, lastResult, prevWhy }]);
   const stepBack = () => {
@@ -676,12 +660,9 @@ export function BoardEditor({
       setMoreOpts(false);
       return;
     }
-    // 상대가 우리 골문 앞까지 오면 슛 → GK가 잡고 바로 공격
+    // 상대가 우리 골문 앞까지 오면 슛: 바로 넘기지 않고 판에 슛 선을 보여 준다 (정현님 12/10 "이거 슛한건가")
     if (oppSim && oppShootsNow(next, simSit)) {
-      update((b) => gkSaveToAttack(o.apply(b), simSit));
-      setFlowBase((f) => f + built + 1);
-      setSit("attack");
-      setLastResult(`${o.result ? `${o.result} ` : ""}상대가 골문 앞에서 슛, 우리 GK가 잡았어요. 바로 공격`);
+      setLastResult(`${o.result ? `${o.result} ` : ""}공이 우리 골문 앞까지 왔어요.`);
       setPick(null);
       setMoreOpts(false);
       return;
@@ -710,7 +691,17 @@ export function BoardEditor({
     setLastResult(null);
     setPick(null);
   };
-  const restart = () => startFrom(oppSim ? "defend" : "attack");
+  // 정현님 12/10: 「처음부터 다시」 대신 공격부터·수비부터 둘 (선수 화면은 경기 흐름 칩이 없어 여기서만 수비를 시작한다)
+  const restartBtns = (cls: string) => (
+    <>
+      <button type="button" onClick={() => startFrom("attack")} className={cls}>
+        ↺ 공격부터 다시
+      </button>
+      <button type="button" onClick={() => startFrom("defend")} className={cls}>
+        ↺ 수비부터 다시
+      </button>
+    </>
+  );
   // 수비하다 뺏으면 공격 전환으로 이어서 (뺏은 선수부터)
   const continueCounter = (slot: number) => {
     snap();
@@ -750,7 +741,7 @@ export function BoardEditor({
       ? options.map((o) => ({ x: holderAt.x, y: holderAt.y, ax: o.to.x, ay: o.to.y, faded: preview ? preview.key !== o.key : true }))
       : [];
   const ghostRuns = [
-    ...(oppSim && !preview ? options.map((o) => ({ x: o.from.x, y: o.from.y, ax: o.to.x, ay: o.to.y, faded: true })) : []),
+    // 12/10: 고르기 전 선택지마다 흐린 화살표는 뺐다 (번호만). 고르면 그 선택의 움직임만
     ...(preview
       ? preview.runs.map(({ slot, to }) => {
           const from = endPos(view, bb, sit, slot, built);
@@ -832,15 +823,30 @@ export function BoardEditor({
             ← 이전 단계로
           </button>
         )}
-        <button type="button" onClick={restart} className="min-h-10 flex-1 rounded-lg border border-line text-sm">
-          처음부터 다시
-        </button>
       </div>
     </div>
   );
   const buildPanel = (
     <section className="space-y-2 rounded-xl border-2 border-pitch p-2">
-      {won != null ? (
+      {oppShot ? (
+        doneBox(
+          "상대가 슛했어요! 우리 GK가 잡았어요.",
+          <button
+            type="button"
+            onClick={() => {
+              snap();
+              update((b) => gkSaveToAttack(b, simSit));
+              setFlowBase((f) => f + built);
+              setSit("attack");
+              setLastResult("GK가 잡고 바로 공격");
+              setPick(null);
+            }}
+            className="min-h-10 w-full rounded-lg bg-pitch text-sm font-semibold text-white dark:text-black"
+          >
+            GK 공으로 공격 시작
+          </button>,
+        )
+      ) : won != null ? (
         doneBox(
           `${nameOf(won)} 뺏었어요!`,
           <button
@@ -894,11 +900,7 @@ export function BoardEditor({
             </p>
           )}
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
-          {style && !preview && (
-            <p className="rounded-lg bg-pitch-soft/60 px-2 py-1.5 text-[11px] leading-snug">
-              <b className="text-pitch">★ {style.kind}</b> {simSit === "attack" ? COACH_WHY[style.id] : style.concept[simSit]}
-            </p>
-          )}
+          {/* 정현님 12/10: 선택지 위 「★ 유형 한 줄」도 뺐다 */}
           <ol className="space-y-1.5">
             {options.map((o, i) => {
               const on = preview?.key === o.key;
@@ -927,11 +929,7 @@ export function BoardEditor({
                       <p>
                         <b className="text-pitch">왜</b> {o.why}
                       </p>
-                      {o.coachWhy && style && (
-                        <p>
-                          <b className="text-pitch">{style.kind}인 이유</b> {o.coachWhy}
-                        </p>
-                      )}
+                      {/* 정현님 12/10: 선택지 설명은 어떻게·왜만 (「○○ 축구인 이유」는 뺐다) */}
                       <button
                         type="button"
                         onClick={() => choose(o)}
@@ -962,7 +960,7 @@ export function BoardEditor({
 
   return (
     <div ref={rootRef} className="space-y-4">
-      {showPrev && previous && (
+      {!sim && showPrev && previous && (
         <div className="flex items-center gap-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">
           <p className="min-w-0 flex-1">
             지난 작전판 ({previous.playedOn} vs {previous.opponent})을 가져와 고쳐 쓸 수 있어요.
@@ -983,6 +981,7 @@ export function BoardEditor({
       )}
 
       {/* 지금 상황: 누가 오는지, 판에 몇 명 놓았는지 */}
+      {!sim && (
       <p className="text-sm">
         <span className="font-semibold">갈게요 {going}명</span>
         <span className="text-muted">
@@ -992,8 +991,10 @@ export function BoardEditor({
         </span>
         {noGo.length > 0 && <span className="text-danger"> · 못 간다는 선수 {noGo.length}명이 판에 있어요</span>}
       </p>
+      )}
 
       {/* 판 고르기 */}
+      {!sim && (
       <div className="flex flex-wrap items-center gap-1.5">
         {boards.map((b, i) => (
           <button
@@ -1018,7 +1019,9 @@ export function BoardEditor({
         )}
       </div>
 
-      {boards.length > 1 && (
+      )}
+
+      {!sim && boards.length > 1 && (
         <div className="flex justify-end">
           <button type="button" onClick={removeBoard} className="min-h-10 px-1 text-sm text-danger">
             &lsquo;{board.title || "기본"}&rsquo; 판 빼기
@@ -1026,52 +1029,15 @@ export function BoardEditor({
         </div>
       )}
 
-      {/* 우리 팀 스타일: 감독이 정한다. 고르면 맞는 전술 카드만 먼저 (핵심 세 줄만) */}
-      <div className="rounded-xl border border-line p-3">
-        <button
-          type="button"
-          onClick={() => setShowStyle((v) => !v)}
-          className="flex min-h-10 w-full items-center justify-between text-left"
-        >
-          <span className="text-sm">
-            <span className="font-semibold">팀 스타일</span>
-            <span className="text-muted"> · {style ? style.kind : "축구 유형을 먼저 골라요"}</span>
-          </span>
-          <span className="text-xs text-muted">{showStyle ? "접기" : "고르기"}</span>
-        </button>
-        {(showStyle || !style) && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {COACH_STYLES.map((c) => (
-              <SmallChip key={c.id} on={style?.id === c.id} onClick={() => style?.id !== c.id && setStyle(c.id)}>
-                {c.kind}
-              </SmallChip>
-            ))}
-          </div>
-        )}
-        {style && (
-          <div className="mt-2 space-y-0.5 text-sm">
-            <p className="text-xs text-muted">대표 감독 · {style.coach}</p>
-            <p className="font-semibold">{style.idea}</p>
-            <p>
-              <span className="mr-1 text-xs text-muted">{style.team}</span>
-              {style.teamNote}
-            </p>
-            <p>
-              <span className="mr-1 text-xs font-semibold text-pitch">이런 팀에</span>
-              {style.fits}
-            </p>
-            <p>
-              <span className="mr-1 text-xs font-semibold text-pitch">따라 하기</span>
-              {style.amateur}
-            </p>
-            <p className="pt-1 text-xs text-muted">
-              포메이션·간격·선택지는 {style.kind}에 맞춰 고정이에요. 바꾸려면 위에서 다른 유형을 골라요.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* 인원 (경기마다 다르다) + 쿼터 나누기 */}
+      {/* 우리 팀 스타일: 홈에서 팀에 하나 정한다 (정현님 12/10). 경기 전 작전판은 한 줄만 */}
+      {!sim && (
+        <p className="text-sm">
+          <span className="font-semibold">팀 축구 유형</span>
+          <span className="text-muted"> · {style ? `${style.kind} (홈에서 바꿔요)` : "홈에서 먼저 골라요"}</span>
+        </p>
+      )}
+      {/* 인원 (경기마다 다르다) + 쿼터 나누기. 선수 화면에서는 못 바꾼다 */}
+      {!viewOnly && (
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">인원</span>
         <div className="flex items-center rounded-xl border border-line">
@@ -1097,14 +1063,18 @@ export function BoardEditor({
         </div>
         <span className="text-xs text-muted">GK 포함</span>
       </div>
+      )}
 
       {/* 정현님 12/8: 감독을 반드시 고른다. 고르기 전에는 판을 보여 주지 않는다 (수동 설정 없음) */}
       {!style ? (
         <p className="rounded-xl bg-pitch-soft px-3 py-4 text-center text-sm">
-          위에서 축구 유형을 고르면 포메이션·간격·전술이 그 유형으로 정해지고 작전판이 열려요.
+          {sim ? "축구 유형을 고르면 그 유형으로 시뮬레이션해요." : "홈에서 우리 팀 축구 유형을 먼저 골라요. 그 유형의 포메이션으로 작전판이 열려요."}
         </p>
       ) : (
         <>
+          {/* 시뮬레이션(경기 흐름·상황·컨셉·전술 카드)은 홈에서만. 선수 화면은 판과 선택지만 (정현님 12/10) */}
+          {sim && !viewOnly && (
+            <>
           {/* 정현님 12/4: 공격·수비를 나누지 않고 한 흐름으로. 뺏기면 수비 전환, 뺏으면 공격 전환으로 저절로 넘어간다 */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-semibold">경기 흐름</span>
@@ -1261,8 +1231,11 @@ export function BoardEditor({
             <p className="text-xs text-muted">전술 불러오기는 4명 이상 판에서 쓸 수 있어요.</p>
           )}
 
+            </>
+          )}
+
           {/* 코트 + 선택지 나란히 (정현님 12/4: 위아래로 오가면 불편) */}
-          <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-2">
+          <div className={sim ? "grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-2" : "mx-auto w-full max-w-72"}>
             <div>
               <div
                 ref={pitchRef}
@@ -1270,13 +1243,12 @@ export function BoardEditor({
                 className={`relative aspect-[2/3] w-full touch-none select-none overflow-hidden rounded-xl bg-[#1f7a4d]`}
               >
                 <PitchLines
-                  arrows={[...arrows, ...oppArrows, ...ghostRuns]}
-                  passes={[...passes, ...ghostPasses]}
+                  arrows={sim ? [...arrows, ...oppArrows, ...ghostRuns] : []}
+                  passes={sim ? [...passes, ...ghostPasses] : []}
                   grid
                   labels
-                  highlight={zone}
                 />
-                {oppShow.map((o, i) => (
+                {sim && oppShow.map((o, i) => (
                   <span
                     key={`o${i}`}
                     aria-label={`상대 ${cellName(o)}`}
@@ -1297,20 +1269,21 @@ export function BoardEditor({
                     onPointerUp={up}
                     onPointerCancel={() => (drag.current = null)}
                     className={`absolute ${TOKEN_OFFSET} touch-none cursor-grab transition-[left,top] duration-700 ease-in-out active:cursor-grabbing`}
-                    style={{ left: `${posAt(s).x}%`, top: `${posAt(s).y}%` }}
+                    // 경기 전(match)은 포메이션 자리 그대로, 시뮬레이션은 지금 단계 자리
+                    style={{ left: `${(sim ? posAt(s) : s).x}%`, top: `${(sim ? posAt(s) : s).y}%` }}
                   >
                     <TokenFace s={draw(s)} selected={sel === s.slot} />
                   </button>
                 ))}
                 {/* 공은 발밑 오른쪽 아래로 살짝 (이름을 가리지 않게) */}
-                {ballShow && (
+                {sim && ballShow && (
                   <BallMark
                     at={{ x: Math.min(97, ballShow.x + 8), y: Math.min(98, ballShow.y + 4) }}
                     className="transition-[left,top] duration-700 ease-in-out"
                   />
                 )}
                 {/* 선택지 번호: 눌러서 미리 보기 */}
-                {markers.map((m) => (
+                {sim && markers.map((m) => (
                   <button
                     key={m.o.key}
                     type="button"
@@ -1323,47 +1296,26 @@ export function BoardEditor({
                   </button>
                 ))}
               </div>
-              {(built > 0 || flowHist.length > 0) && (
-                <div className="mt-2 flex gap-1.5">
-                  {flowHist.length > 0 && (
-                    <button type="button" onClick={stepBack} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
-                      ← 이전 단계로
-                    </button>
-                  )}
-                  <button type="button" onClick={restart} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
-                    ↺ 처음부터 다시
-                  </button>
-                </div>
-              )}
+              {sim && (
+                <>
+              {/* 정현님 12/10: 판 아래는 다시 시작 두 개만 (이전 단계는 선택지 위에 있다) */}
+              <div className="mt-2 flex flex-wrap gap-1.5">{restartBtns("min-h-10 rounded-lg border border-line px-2.5 text-xs")}</div>
               <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
-              {lastWhy.length > 0 && (
-                <div className="mt-1">
-                  <button type="button" onClick={() => setShowWhy((v) => !v)} className="min-h-10 text-xs text-pitch underline">
-                    {showWhy ? "움직임 설명 접기" : "왜 이렇게 움직였나요?"}
-                  </button>
-                  {showWhy && (
-                    <ul className="space-y-1 text-xs">
-                      {lastWhy.map((w) => (
-                        <li key={w.slot}>
-                          <b>{w.text}</b> · {w.why}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
               {ball.length > 1 && (
                 <p className="mt-1 text-center text-xs text-muted tabular-nums">
                   공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}
                   {shot && " → 슛"}
                 </p>
               )}
-              {zone && <ZoneCard cell={zone} />}
+                </>
+              )}
             </div>
             {/* 선택지: 공 가진 선수 → 실제 2~3인 움직임. 번호를 누르면 판에 미리 보기 */}
-            {buildPanel}
+            {sim && buildPanel}
           </div>
 
+          {!sim && (
+            <>
           {/* 고른 자리: 이름 넣기·빼기만 (역할·움직임 카드는 12/9 뺌). 한 자리에 여러 명 */}
           {selSpot ? (
             <div className="space-y-1.5 text-sm">
@@ -1443,6 +1395,8 @@ export function BoardEditor({
               </span>
             </p>
           </section>
+            </>
+          )}
         </>
       )}
 
@@ -1475,24 +1429,4 @@ function Dot({ c }: { c: string }) {
   return <span className={`mr-1 inline-block h-2 w-2 rounded-full align-middle ${c}`} />;
 }
 
-/** 누른 칸이 어떤 공간인지: 구역·레인 + 공격·수비에서 할 것 한 줄씩 */
-function ZoneCard({ cell }: { cell: Cell }) {
-  const z = zoneInfo(cell);
-  return (
-    <div className="mt-2 rounded-xl border border-line p-3 text-sm">
-      <p>
-        <span className="mr-1.5 font-bold tabular-nums text-pitch">{cell.name}</span>
-        <span className="font-semibold">{z.title}</span>
-      </p>
-      <p className="mt-1">
-        <span className="mr-1 text-xs text-muted">공격</span>
-        {z.attack}
-      </p>
-      <p className="mt-0.5">
-        <span className="mr-1 text-xs text-muted">수비</span>
-        {z.defend}
-      </p>
-    </div>
-  );
-}
 

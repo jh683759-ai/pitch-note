@@ -477,6 +477,13 @@ const rec = await as("authenticated", REC, async () => {
   assert.equal((await q(`select id from goal_events where id = $1`, [g])).length, 1);
   ok("기록원은 경기·골 기록·선수를 지울 수 없다");
 
+  // 경기 화면 단계 진행 (12/10): 기록원도 완료를 누른다, 0~3만
+  assert.equal((await q(`select progress from matches where id = $1`, [m.id]))[0].progress, 0);
+  await q(`update matches set progress = 2 where id = $1 and progress < 2`, [m.id]);
+  assert.equal((await q(`select progress from matches where id = $1`, [m.id]))[0].progress, 2);
+  await rejects(q(`update matches set progress = 4 where id = $1`, [m.id]), /check constraint/, "단계 진행은 0~3만");
+  ok("기록원도 경기 단계를 완료로 올린다 (새 경기는 출석 체크부터)");
+
   // 감독 영역
   assert.equal((await q(`update players set name = '이름바꾸기' where id = $1 returning id`, [P.A])).length, 0);
   ok("기록원은 선수 정보를 못 고친다");
@@ -709,7 +716,7 @@ await as("anon", null, async () => {
 console.log("다가오는 경기 준비");
 const nm = await as("authenticated", COACH, async () => {
   await q(`update members set status = 'recorder', approved_at = now(), approved_by = $2 where user_id = $1`, [REC, COACH]);
-  const [m] = await q(`insert into matches (season_id, played_on, kickoff_time, opponent, venue, status) values ($1, '2027-01-10', '14:00', '다음상대', '교회 앞', 'scheduled') returning id`, [ids.season]);
+  const [m] = await q(`insert into matches (season_id, played_on, kickoff_time, opponent, venue, status) values ($1, '2099-01-10', '14:00', '다음상대', '교회 앞', 'scheduled') returning id`, [ids.season]);
   ok("감독은 스코어 없이 예정 경기를 만든다");
   await q(`select save_match_plan($1, $2::jsonb, $3::jsonb, $4::uuid[], $5::jsonb)`, [
     m.id,
@@ -759,6 +766,24 @@ await as("authenticated", PL, async () => {
   assert.equal(after.my_rsvp.answer, "yes");
   assert.equal(after.going, 1);
   ok("선수는 자기 참석만 응답·변경한다");
+});
+
+// 경기 당일에는 선수가 응답을 못 바꾼다 (12/10). 감독은 대신 누를 수 있다
+const today = await as("authenticated", COACH, async () => {
+  const [m] = await q(
+    `insert into matches (season_id, played_on, opponent, status) values ($1, (now() at time zone 'Asia/Seoul')::date, '오늘상대', 'scheduled') returning id`,
+    [ids.season],
+  );
+  return m;
+});
+await as("authenticated", PL, async () => {
+  await rejects(q(`insert into match_rsvp (match_id, player_id, answer) values ($1, $2, 'yes')`, [today.id, PP.D]), /row-level security/, "경기 당일에는 선수가 응답하지 못한다");
+});
+await as("authenticated", COACH, async () => {
+  await q(`insert into match_rsvp (match_id, player_id, answer) values ($1, $2, 'yes')`, [today.id, PP.D]);
+  await q(`delete from match_rsvp where match_id = $1`, [today.id]);
+  await q(`delete from matches where id = $1`, [today.id]);
+  ok("경기 당일 응답은 감독만 바꾼다");
 });
 
 await as("authenticated", PL2, async () => {
@@ -1148,5 +1173,25 @@ for (const [role, uid, who] of [
   });
 }
 await as("anon", null, () => rejects(q(`select * from coach_reflections`), /permission denied/, "anon은 감독 노트를 못 읽는다"));
+
+// --- 선수별 요구 사항 (12/10): 감독만 쓰고, 선수는 자기 것만, 기록원은 못 본다 -----
+console.log("선수별 요구 사항");
+await as("authenticated", COACH, async () => {
+  await q(`insert into match_requests (match_id, player_id, body) values ($1, $2, '오른쪽 먼저 막기'), ($1, $3, '슈팅 많이')`, [pm.absent, PP.D, PP.E]);
+  await rejects(q(`insert into match_requests (match_id, player_id, body) values ($1, $2, '   ')`, [pm.played, PP.D]), /check constraint/, "빈 요구 사항은 저장하지 않는다");
+  ok("감독은 선수마다 요구 사항을 적는다");
+});
+await as("authenticated", PL, async () => {
+  const rows = await q(`select player_id, body from match_requests`);
+  assert.ok(rows.length === 1 && rows[0].player_id === PP.D && rows[0].body === "오른쪽 먼저 막기");
+  await rejects(q(`insert into match_requests (match_id, player_id, body) values ($1, $2, '내가 씀')`, [pm.played, PP.D]), /row-level security/, "선수는 요구 사항을 못 쓴다");
+  assert.equal((await q(`update match_requests set body = '바꿈' returning *`)).length, 0);
+  ok("선수는 자기 요구 사항만 보고 고칠 수 없다");
+});
+await as("authenticated", REC, async () => {
+  assert.equal((await q(`select * from match_requests`)).length, 0);
+  ok("기록원은 요구 사항을 못 본다");
+});
+await as("anon", null, () => rejects(q(`select * from match_requests`), /permission denied/, "anon은 요구 사항을 못 읽는다"));
 
 console.log("\nall DB tests passed");

@@ -153,7 +153,7 @@ export default async function PlayerPage({
                 {r.notes.map((n, i) => (
                   <p key={i} className="mt-1">
                     <span className={`mr-1 text-xs font-semibold ${n.kind === "good" ? "text-pitch" : "text-muted"}`}>
-                      {n.kind === "good" ? "잘된 점" : n.kind === "improve" ? "아쉬운 점" : "다음 포인트"}
+                      {n.kind === "good" ? "소감" : n.kind === "improve" ? "아쉬운 점" : "다음 포인트"}
                     </span>
                     {n.body}
                   </p>

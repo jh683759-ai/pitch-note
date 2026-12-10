@@ -3,17 +3,22 @@ import { dDayLabel, formatKickoff, formatMatchDate, matchTypeLabel, resultOf } f
 import { loadMatch, nameMap, type EventWithDetails } from "../load";
 import { BackLink } from "../ui";
 import { ScoreEditor } from "./score-editor";
-import { createClient } from "@/lib/supabase/server";
-import { sharePath, siteUrl } from "@/lib/site";
+import { siteUrl } from "@/lib/site";
 import { CopyButton } from "../../share/share-controls";
 import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
 import { CheckinSummary, PrepExtras } from "./prep-extras";
+import { InlineEvent, InlineNotes } from "./during-record";
+import { AttendanceStage } from "./attendance-stage";
+import { StageDone } from "./stage-done";
+import { PlayerRequests } from "./player-requests";
 
 export const metadata = { title: "경기 · pitch-note" };
 
+// 정현님 12/10: 출석 체크를 맨 앞 칩으로. 완료를 누르면 다음 칩, 다음에 열면 그 칩부터 (matches.progress)
 const STAGES = [
+  { key: "attendance", label: "출석 체크" },
   { key: "before", label: "경기 전" },
   { key: "during", label: "경기 중" },
   { key: "after", label: "경기 후" },
@@ -34,22 +39,13 @@ export default async function MatchPage({
   const [{ match, roster, events, tags, notes }, role, staff] = await Promise.all([loadMatch(id), getRole(), staffNames()]);
   const isCoach = role === "coach";
   const scheduled = match.status === "scheduled";
-  const supabase = await createClient();
-  const { data: link } = await supabase
-    .from("share_links")
-    .select("token")
-    .is("revoked_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const shareUrl = link ? `${await siteUrl()}${sharePath(link.token, { match: id })}` : null;
+  const site = await siteUrl();
 
   const names = nameMap(roster.map((r) => r.player));
   // 코트 위 4명은 누른 순서가 아니라 명단 순서(등번호)로 보여줘야 골마다 비교하기 쉽다
   const rosterOrder = new Map(roster.map((r, i) => [r.player.id, i]));
   const tagLabel = new Map(tags.map((t) => [t.id, t.label]));
   const played = roster.filter((r) => r.status === "played");
-  const guests = played.filter((r) => r.membership === "guest").length;
   const goalsLogged = events.filter((e) => e.side === "for").length;
   const concedesLogged = events.length - goalsLogged;
   const missingFor = Math.max((match.our_score ?? 0) - goalsLogged, 0);
@@ -60,8 +56,12 @@ export default async function MatchPage({
   // 지금 해야 할 단계 하나만 강조한다
   // 기록원은 3단계(메모)가 없다. 메모·MVP는 감독이 쓴다.
   const step = played.length === 0 ? 1 : missingFor + missingAgainst > 0 ? 2 : isCoach && review.length + focus.length === 0 ? 3 : 0;
-  // 지금 단계: 경기 전이면 '전', 기록이 남았으면 '중', 다 적었으면 '후'. 탭을 누르면 그 단계로.
-  const auto: Stage = scheduled ? "before" : step === 1 || step === 2 ? "during" : "after";
+  // 지금 단계 = 완료한 단계 다음 칩 (progress). 열이 아직 없으면(마이그레이션 전) 예전처럼: 경기 전이면 '전', 기록이 남았으면 '중', 다 적었으면 '후'.
+  const progress = typeof match.progress === "number" ? Math.min(3, Math.max(0, match.progress)) : null;
+  const auto: Stage =
+    progress != null ? STAGES[progress].key : scheduled ? "before" : step === 1 || step === 2 ? "during" : "after";
+  const stageIdx = (k: Stage) => STAGES.findIndex((x) => x.key === k);
+  const done = (k: Stage) => progress != null && progress > stageIdx(k);
   const stage: Stage = STAGES.some((x) => x.key === sp.t) ? (sp.t as Stage) : auto;
   const kickoff = formatKickoff(match.kickoff_time);
   const createdBy = match.created_by ? staff.get(match.created_by) : null;
@@ -70,7 +70,7 @@ export default async function MatchPage({
 
   return (
     // 경기 전 계획을 고치면 아래에 저장 버튼이 붙으니 그만큼 비워 둔다
-    <main className={`pt-6 ${stage === "before" && scheduled && isCoach ? "pb-28" : "pb-10"}`}>
+    <main className={`pt-6 ${stage === "before" && isCoach ? "pb-28" : "pb-10"}`}>
       <BackLink href="/coach/matches">경기 목록</BackLink>
       <div className="mt-2 flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -95,21 +95,32 @@ export default async function MatchPage({
 
       <StageTabs id={id} stage={stage} auto={auto} />
       {isNew && (
-        <p className="mt-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">다음 경기를 만들었어요. 경기 포인트만 써도 충분해요.</p>
+        <p className="mt-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">
+          {scheduled ? "다음 경기를 만들었어요." : "경기를 만들었어요."} 출석 체크부터 하고 완료를 누르면 다음 단계로 넘어가요.
+        </p>
+      )}
+
+      {stage === "attendance" && (
+        <>
+          <AttendanceStage match={match} isCoach={isCoach} site={site} />
+          <StageDone matchId={id} stage={0} done={done("attendance")} />
+        </>
       )}
 
       {stage === "before" && (
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
+          {isCoach && <PlayerRequests matchId={id} />}
           {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
-          {scheduled && <PrepExtras matchId={id} isCoach={isCoach} />}
+          {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
+          <StageDone matchId={id} stage={1} done={done("before")} />
         </>
       )}
 
       {stage === "during" && scheduled && (
         <div className="mt-4">
           <p className="card p-4 text-sm text-muted">
-            경기를 시작하면 여기서 출석(출전·벤치·불참)과 골·실점을 적어요. &lsquo;갈게요&rsquo;라고 한 선수가 출전 기본값이에요.
+            경기를 시작하면 여기서 골·실점을 적어요. 출석 체크에서 &lsquo;참가&rsquo;인 선수가 그대로 출전이 돼요.
           </p>
           <FinishButton matchId={id} />
         </div>
@@ -124,30 +135,9 @@ export default async function MatchPage({
         <>
           <ScoreEditor matchId={id} our={match.our_score ?? 0} their={match.their_score ?? 0} result={result} />
 
-          {/* 1. 출석 */}
-          <Step n={1} title="출석" active={step === 1} href={`/coach/matches/${id}/attendance`} cta={played.length ? "고치기" : "체크하기"}>
-            {played.length ? (
-              <p className="text-sm">
-                출전 {played.length}명{guests ? ` (용병 ${guests})` : ""} · 벤치 {roster.filter((r) => r.status === "bench").length} · 불참{" "}
-                {roster.filter((r) => r.status === "absent").length}
-              </p>
-            ) : (
-              <p className="text-sm text-muted">출석을 먼저 체크해야 골·실점을 적을 수 있어요.</p>
-            )}
-          </Step>
-
-          {/* 2. 골·실점 */}
-          <Step n={2} title="골 · 실점" active={step === 2}>
-            {played.length > 0 && (
-              <div className="grid grid-cols-2 gap-2">
-                <Link href={`/coach/matches/${id}/events/new?side=for`} className="btn-primary">
-                  + 우리 골
-                </Link>
-                <Link href={`/coach/matches/${id}/events/new?side=against`} className="btn-ghost border-danger/40 text-danger">
-                  + 실점
-                </Link>
-              </div>
-            )}
+          {/* 정현님 12/10: 다른 화면으로 넘어가지 않게 다 펼쳐 둔다. 출석은 맨 앞 '출석 체크' 칩에서 (경기 시작 때 자동 저장) */}
+          <Step n={1} title="골 · 실점" active={step === 2}>
+            <InlineEvent matchId={id} />
             {(missingFor > 0 || missingAgainst > 0) && played.length > 0 && (
               <p className="mt-3 text-xs text-danger">
                 스코어보다 기록이 적어요:{missingFor > 0 ? ` 우리 골 ${missingFor}개` : ""}
@@ -155,19 +145,18 @@ export default async function MatchPage({
               </p>
             )}
             {events.length > 0 && (
-              <ol className="mt-3 divide-y divide-line">
-                {events.map((e) => (
-                  <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
-                ))}
-              </ol>
+              <>
+                <h3 className="mt-5 text-sm font-semibold">적은 기록 {events.length}개</h3>
+                <ol className="mt-1 divide-y divide-line">
+                  {events.map((e) => (
+                    <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
+                  ))}
+                </ol>
+              </>
             )}
           </Step>
 
-          {step === 0 && (
-            <Link href={`/coach/matches/${id}`} replace className="btn-ghost mt-4 w-full">
-              경기 후 · 메모와 리뷰 공유 →
-            </Link>
-          )}
+          <StageDone matchId={id} stage={2} done={done("during")} />
         </>
       )}
 
@@ -178,33 +167,27 @@ export default async function MatchPage({
               <p className="text-sm font-medium text-pitch">기록 완료. 수고하셨어요!</p>
               {!isCoach ? (
                 <p className="mt-1 text-xs text-muted">메모와 MVP는 감독이 정리해서 선수들에게 공유해요.</p>
-              ) : shareUrl ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <CopyButton text={shareUrl} label="단톡방용 리뷰 링크 복사" className="btn-primary min-h-10 flex-1 text-sm" />
-                  <a href={shareUrl} target="_blank" rel="noreferrer" className="btn-ghost min-h-10 px-3 text-sm">
-                    미리보기
-                  </a>
-                </div>
               ) : (
-                <p className="mt-1 text-xs text-muted">
-                  선수들과 나누려면{" "}
-                  <Link href="/coach" className="underline">
-                    홈에서 공유 링크
-                  </Link>
-                  를 먼저 만드세요.
-                </p>
+                // 정현님 12/10: 선수는 계정으로. 로그인하면 이 경기 화면(감독 리뷰 + 내 노트)으로 바로 간다
+                <div className="mt-2 space-y-1">
+                  <CopyButton text={`${site}/me/m/${id}`} label="단톡방용 경기 링크 복사" className="btn-primary min-h-10 w-full text-sm" />
+                  <p className="text-xs text-muted">선수는 로그인해서 감독 리뷰를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
+                </div>
               )}
               {isCoach && <p className="mt-2 text-xs text-muted">선수 화면에는 &lsquo;팀 공개&rsquo; 메모와 MVP만 보여요.</p>}
             </div>
           )}
 
-          {/* 3. 메모 */}
+          {/* 3. 메모: 감독은 폼째 펼쳐 둔다 (정현님 12/10), 기록원은 읽기만 */}
+          {isCoach ? (
+            <Step n={1} title="메모 · MVP · 다음 경기 포인트" active={step === 3}>
+              <InlineNotes matchId={id} />
+            </Step>
+          ) : (
           <Step
             n={1}
             title="메모 · 다음 경기 포인트"
             active={step === 3}
-            href={isCoach ? `/coach/matches/${id}/notes` : undefined}
-            cta={review.length + focus.length ? "고치기" : "쓰기"}
           >
             {match.mvp_player_id && (
               <p className="mb-2 text-sm">
@@ -235,6 +218,7 @@ export default async function MatchPage({
               </ul>
             )}
           </Step>
+          )}
 
           {isCoach && <CheckinSummary matchId={id} playedIds={played.map((r) => r.player.id)} />}
         </>
@@ -245,7 +229,7 @@ export default async function MatchPage({
 
 function StageTabs({ id, stage, auto }: { id: string; stage: Stage; auto: Stage }) {
   return (
-    <nav aria-label="경기 단계" className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-line/60 p-1">
+    <nav aria-label="경기 단계" className="mt-4 grid grid-cols-4 gap-1 rounded-xl bg-line/60 p-1">
       {STAGES.map((x) => (
         <Link
           key={x.key}
@@ -344,12 +328,11 @@ function EventRow({
           </span>
           <span className="block truncate text-xs text-muted">
             {e.onCourt.length
-              ? [...e.onCourt]
+              ? `코트 위 ${[...e.onCourt]
                   .sort((a, b) => (order.get(a) ?? 99) - (order.get(b) ?? 99))
                   .map((id) => n(id))
-                  .join(" ")
+                  .join(" ")}`
               : "코트 위 미입력"}
-            {e.onCourt.length > 0 && e.onCourt.length < 4 ? ` (${e.onCourt.length}/4)` : ""}
             {e.goalkeeper_id ? ` · GK ${n(e.goalkeeper_id)}` : ""}
           </span>
         </span>

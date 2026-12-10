@@ -19,11 +19,17 @@ export type MyNextMatch = {
   my_rsvp: { answer: RsvpAnswer; note: string | null } | null;
   going: number;
   boards: { title: string; formation: string; note: string | null; spots: DrawSpot[] }[]; // 작전판 (팀 공개만)
+  /** 감독이 나에게 적은 요구 사항 (match_requests, 12/10) */
+  my_request: string | null;
 };
 
 export const getMyNextMatch = cache(async () => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_next_match");
   if (error) throw error;
-  return (data as unknown as MyNextMatch | null) ?? null;
+  const m = (data as unknown as Omit<MyNextMatch, "my_request"> | null) ?? null;
+  if (!m) return null;
+  // 내 것만 보인다 (RLS). 표가 아직 없으면(마이그레이션 전) 없는 것으로
+  const { data: req } = await supabase.from("match_requests").select("body").eq("match_id", m.id).maybeSingle();
+  return { ...m, my_request: req?.body ?? null } satisfies MyNextMatch;
 });

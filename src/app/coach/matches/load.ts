@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Player } from "@/lib/players";
@@ -14,7 +15,7 @@ export type EventWithDetails = GoalEvent & { tagIds: number[]; onCourt: string[]
 const PLAYER_COLS = "id, name, jersey_number, main_position, membership, is_active";
 
 /** 경기 한 개를 입력 화면에 필요한 만큼 한 번에 읽는다. */
-export async function loadMatch(id: string) {
+async function loadMatchFresh(id: string) {
   const supabase = await createClient();
   const [match, attendance, events, tags, notes] = await Promise.all([
     supabase.from("matches").select("*").eq("id", id).maybeSingle(),
@@ -72,7 +73,7 @@ export async function loadPreviousMatch(match: Match) {
   return { id: data.id, played_on: data.played_on, opponent: data.opponent, focus };
 }
 
-export async function loadActivePlayers() {
+async function loadActivePlayersFresh() {
   const supabase = await createClient();
   const { data, error } = await supabase.from("players").select(PLAYER_COLS).eq("is_active", true);
   if (error) throw error;
@@ -95,3 +96,7 @@ function byJersey(a: Sortable | { player: Sortable }, b: Sortable | { player: So
 export function nameMap(players: { id: string; name: string }[]) {
   return new Map(players.map((p) => [p.id, p.name]));
 }
+
+// 한 요청 안에서 여러 번 불러도 한 번만 읽는다 (경기 중 탭은 화면·출석 폼·골 폼이 같이 쓴다)
+export const loadMatch = cache(loadMatchFresh);
+export const loadActivePlayers = cache(loadActivePlayersFresh);

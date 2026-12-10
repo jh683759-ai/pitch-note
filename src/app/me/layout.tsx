@@ -3,7 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role";
-import { TabBar } from "@/components/tab-bar";
 import { AccountMenu } from "@/components/account-menu";
 import { InstallApp } from "@/components/install-app";
 import { UnsavedGuard } from "@/components/unsaved-guard";
@@ -36,14 +35,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
       <Suspense>
         <UnsavedGuard />
       </Suspense>
-      <TabBar
-        tabs={[
-          { href: "/me", label: "내 기록", icon: "home" },
-          { href: "/me/train", label: "연습", icon: "plus", primary: true },
-          { href: "/me/resources", label: "자료", icon: "doc" },
-        ]}
-        showOn={["/me", "/me/resources"]}
-      />
+      {/* 정현님 12/10: 연습·자료 탭을 뺐다. 내 기록 하나라 아래 탭 줄도 없다 */}
     </div>
   );
 }

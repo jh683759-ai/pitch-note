@@ -80,7 +80,16 @@ export const playTag = (s: string, d: string) =>
   `${SITUATIONS.find((x) => x.value === s)?.label ?? s} ${SIDES.find((x) => x.value === d)?.label ?? d}`;
 
 /** board: 세트피스 판 (읽을 때 빈 판은 상황별 기본 자리로 채운다) */
-export type SetPlay = { id: string; situation: Situation; side: Side; title: string; steps: string[]; board: SetBoard };
+export type SetPlay = {
+  id: string;
+  situation: Situation;
+  side: Side;
+  title: string;
+  steps: string[];
+  board: SetBoard;
+  /** 축구 유형 약속 번호 (12/10): 선수 화면 쿼터 칩에서 그 쿼터 인원으로 다시 그린다 */
+  tpl?: { style: string; i: number };
+};
 
 export type CheckinRow = { player_id: string; rpe: number; minutes: number | null; body: Body; sore_parts: string[] };
 
