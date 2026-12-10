@@ -27,7 +27,7 @@ const TONE: Record<string, string> = {
 /**
  * 출석 체크. 경기 전 = 참석 응답(갈게요·못 가요), 감독은 단톡방으로 답한 선수를 대신 눌러 준다.
  * 경기를 시작하면(started) 실제 출석을 바로 바꾼다. 오늘 온 용병도 여기서 추가 (정현님 12/10).
- * 버튼은 참가·미참가 두 개만 (정현님 12/10). 시작 전 = 참석 응답 yes/no, 시작 뒤 = 출석 played/absent (벤치는 버튼에서 뺌)
+ * 버튼은 참가·미참가 두 개 중 하나만 (정현님 12/10, 다시 눌러 비우지 않음, 용병도 미참가 버튼). 시작 전 = 참석 응답 yes/no, 시작 뒤 = 출석 played/absent (벤치는 버튼에서 뺌)
  */
 export function RsvpBoard({ matchId, rows: initial, editable, started = false }: { matchId: string; rows: Row[]; editable: boolean; started?: boolean }) {
   const [rows, setRows] = useState(initial);
@@ -118,20 +118,16 @@ export function RsvpBoard({ matchId, rows: initial, editable, started = false }:
                 {r.guest && <span className="ml-1 text-xs text-muted">용병</span>}
                 {r.answer && r.byPlayer && !started && <span className="ml-1 text-xs text-pitch">본인</span>}
               </span>
-              {options
-                // 용병은 불참 대신 '선택 해제 = 명단에서 빠짐'
-                .filter((o) => !(started && r.guest && o.value === "absent"))
-                .map((o) => {
+              {options.map((o) => {
                   const on = current(r) === o.value;
                   return editable ? (
                     <button
                       key={o.value}
                       type="button"
                       aria-pressed={on}
+                      // 정현님 12/10: 둘 중 하나만. 이미 고른 걸 다시 눌러도 비우지 않는다
                       onClick={() =>
-                        started
-                          ? setStatus(r.id, on ? null : (o.value as AttendanceStatus))
-                          : set(r.id, on ? null : (o.value as RsvpAnswer))
+                        on ? undefined : started ? setStatus(r.id, o.value as AttendanceStatus) : set(r.id, o.value as RsvpAnswer)
                       }
                       className={`min-h-10 rounded-lg border px-2.5 text-xs ${on ? TONE[o.value] : "border-line text-muted"}`}
                     >

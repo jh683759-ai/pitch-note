@@ -4,7 +4,7 @@ import { useOptimistic, useTransition, useState } from "react";
 import { RSVP, type RsvpAnswer } from "@/lib/matches";
 import { setMyRsvp } from "./actions";
 
-/** 갈게요 / 못 가요. 누르면 바로 저장. */
+/** 갈게요 / 못 가요 둘 중 하나. 누르면 바로 저장 (다시 눌러 비우지 않는다). */
 export function RsvpButtons({ matchId, answer }: { matchId: string; answer: RsvpAnswer | null }) {
   const [shown, setShown] = useOptimistic(answer);
   const [error, setError] = useState<string | null>(null);
@@ -12,9 +12,10 @@ export function RsvpButtons({ matchId, answer }: { matchId: string; answer: Rsvp
 
   const press = (v: RsvpAnswer) =>
     start(async () => {
-      const next = shown === v ? null : v;
-      setShown(next);
-      setError((await setMyRsvp(matchId, next)).error);
+      // 정현님 12/10: 갈게요·못 가요 둘 중 하나. 다시 눌러 비우는 선택지는 없다
+      if (shown === v) return;
+      setShown(v);
+      setError((await setMyRsvp(matchId, v)).error);
     });
 
   return (
