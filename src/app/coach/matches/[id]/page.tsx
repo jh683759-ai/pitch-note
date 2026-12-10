@@ -10,6 +10,7 @@ import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
 import { CheckinSummary, PrepExtras } from "./prep-extras";
+import { InlineAttendance, InlineEvent } from "./during-record";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -68,6 +69,19 @@ export default async function MatchPage({
   const updatedBy = match.updated_by ? staff.get(match.updated_by) : null;
   const result = resultOf(match.our_score, match.their_score, played.length);
 
+  // 1. 출석: 경기 중 탭에 폼째 펼쳐 둔다 (정현님 12/10)
+  const attendanceStep = (
+    <Step n={1} title="출석" active={step === 1}>
+      {played.length > 0 && (
+        <p className="mb-1 text-sm text-muted">
+          저장된 출석: 출전 {played.length}명{guests ? ` (용병 ${guests})` : ""} · 벤치 {roster.filter((r) => r.status === "bench").length} · 불참{" "}
+          {roster.filter((r) => r.status === "absent").length}
+        </p>
+      )}
+      <InlineAttendance matchId={id} />
+    </Step>
+  );
+
   return (
     // 경기 전 계획을 고치면 아래에 저장 버튼이 붙으니 그만큼 비워 둔다
     <main className={`pt-6 ${stage === "before" && scheduled && isCoach ? "pb-28" : "pb-10"}`}>
@@ -124,30 +138,10 @@ export default async function MatchPage({
         <>
           <ScoreEditor matchId={id} our={match.our_score ?? 0} their={match.their_score ?? 0} result={result} />
 
-          {/* 1. 출석 */}
-          <Step n={1} title="출석" active={step === 1} href={`/coach/matches/${id}/attendance`} cta={played.length ? "고치기" : "체크하기"}>
-            {played.length ? (
-              <p className="text-sm">
-                출전 {played.length}명{guests ? ` (용병 ${guests})` : ""} · 벤치 {roster.filter((r) => r.status === "bench").length} · 불참{" "}
-                {roster.filter((r) => r.status === "absent").length}
-              </p>
-            ) : (
-              <p className="text-sm text-muted">출석을 먼저 체크해야 골·실점을 적을 수 있어요.</p>
-            )}
-          </Step>
-
-          {/* 2. 골·실점 */}
+          {/* 정현님 12/10: 다른 화면으로 넘어가지 않게 다 펼쳐 둔다. 출석 전이면 출석이 위, 적은 뒤엔 골·실점이 위 */}
+          {played.length === 0 && attendanceStep}
           <Step n={2} title="골 · 실점" active={step === 2}>
-            {played.length > 0 && (
-              <div className="grid grid-cols-2 gap-2">
-                <Link href={`/coach/matches/${id}/events/new?side=for`} className="btn-primary">
-                  + 우리 골
-                </Link>
-                <Link href={`/coach/matches/${id}/events/new?side=against`} className="btn-ghost border-danger/40 text-danger">
-                  + 실점
-                </Link>
-              </div>
-            )}
+            <InlineEvent matchId={id} />
             {(missingFor > 0 || missingAgainst > 0) && played.length > 0 && (
               <p className="mt-3 text-xs text-danger">
                 스코어보다 기록이 적어요:{missingFor > 0 ? ` 우리 골 ${missingFor}개` : ""}
@@ -155,13 +149,17 @@ export default async function MatchPage({
               </p>
             )}
             {events.length > 0 && (
-              <ol className="mt-3 divide-y divide-line">
-                {events.map((e) => (
-                  <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
-                ))}
-              </ol>
+              <>
+                <h3 className="mt-5 text-sm font-semibold">적은 기록 {events.length}개</h3>
+                <ol className="mt-1 divide-y divide-line">
+                  {events.map((e) => (
+                    <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
+                  ))}
+                </ol>
+              </>
             )}
           </Step>
+          {played.length > 0 && attendanceStep}
 
           {step === 0 && (
             <Link href={`/coach/matches/${id}`} replace className="btn-ghost mt-4 w-full">

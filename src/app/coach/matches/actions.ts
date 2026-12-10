@@ -111,7 +111,12 @@ export async function setScore(id: string, our: number, their: number): Promise<
 // ---------------------------------------------------------------------------
 // 출석
 // ---------------------------------------------------------------------------
-export async function saveAttendance(matchId: string, rows: { player_id: string; status: AttendanceStatus }[]): Promise<ActionResult> {
+/** stay = 경기 중 탭에 펼쳐 둔 폼에서 저장 (화면을 옮기지 않는다, 정현님 12/10) */
+export async function saveAttendance(
+  matchId: string,
+  rows: { player_id: string; status: AttendanceStatus }[],
+  stay = false,
+): Promise<ActionResult> {
   if (!rows.some((r) => r.status === "played")) return { error: "출전한 선수를 한 명 이상 골라주세요." };
 
   const supabase = await createClient();
@@ -119,6 +124,7 @@ export async function saveAttendance(matchId: string, rows: { player_id: string;
   if (error) return { error: friendlyMatchError(error) };
 
   refresh(matchId);
+  if (stay) return { error: null };
   redirect(`/coach/matches/${matchId}`);
 }
 
@@ -153,7 +159,8 @@ export async function saveGoalEvent(
   matchId: string,
   eventId: string | null,
   input: GoalEventInput,
-  next: "match" | "another",
+  /** stay = 경기 중 탭에 펼쳐 둔 폼 (화면을 옮기지 않는다) */
+  next: "match" | "another" | "stay",
 ): Promise<ActionResult> {
   if (input.onCourt.length > MAX_ON_COURT) return { error: `코트 위 필드 플레이어는 ${MAX_ON_COURT}명까지예요.` };
   if (input.side === "for" && input.scorerId && input.scorerId === input.assistId) {
@@ -178,6 +185,7 @@ export async function saveGoalEvent(
   if (error) return { error: friendlyMatchError(error) };
 
   refresh(matchId);
+  if (next === "stay") return { error: null };
   if (next === "another") redirect(`/coach/matches/${matchId}/events/new?side=${input.side}&saved=1`);
   redirect(`/coach/matches/${matchId}`);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { ATTENDANCE, type AttendanceStatus } from "@/lib/matches";
 import { addGuest, saveAttendance } from "../../actions";
 import { ErrorBox, Jersey, StickyActions } from "../../ui";
@@ -16,6 +17,7 @@ export function AttendanceForm({
   locked,
   suggestCopy,
   fromRsvp = false,
+  inline = false,
 }: {
   matchId: string;
   players: P[];
@@ -24,7 +26,11 @@ export function AttendanceForm({
   locked: string[];
   suggestCopy: boolean;
   fromRsvp?: boolean;
+  /** 경기 중 탭에 펼쳐 둔다: 아래 고정 버튼 대신 카드 안 저장, 저장해도 화면 그대로 (정현님 12/10) */
+  inline?: boolean;
 }) {
+  const router = useRouter();
+  const [saved, setSaved] = useState(false);
   const [players, setPlayers] = useState(initialPlayers);
   const [state, setState] = useState<State>(initial);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +51,7 @@ export function AttendanceForm({
       return;
     }
     setError(null);
+    setSaved(false);
     setState((prev) => ({ ...prev, [id]: s }));
   };
 
@@ -73,8 +80,13 @@ export function AttendanceForm({
         const s = effective(p);
         return s ? [{ player_id: p.id, status: s }] : [];
       });
-      const res = await saveAttendance(matchId, rows);
+      const res = await saveAttendance(matchId, rows, inline);
       setError(res.error);
+      if (inline && !res.error) {
+        setSaved(true);
+        // 기록을 다 적으면 자동 단계가 '경기 후'로 바뀌니 경기 중 탭에 머문다
+        router.replace(`/coach/matches/${matchId}?t=during`, { scroll: false });
+      }
     });
 
   return (
@@ -120,10 +132,23 @@ export function AttendanceForm({
         </li>
       </Section>
 
-      <div className="mt-4 mb-24">
+      <div className={inline ? "mt-3" : "mt-4 mb-24"}>
         <ErrorBox error={error} />
       </div>
 
+      {inline ? (
+        <div className="mt-3 flex items-center gap-3">
+          <div className="flex flex-1 flex-col justify-center text-sm">
+            <span className="font-semibold">출전 {count("played")}명</span>
+            <span className="text-xs text-muted">
+              벤치 {count("bench")} · 불참 {count("absent")}
+            </span>
+          </div>
+          <button type="button" disabled={pending} onClick={onSave} className="btn-primary flex-1">
+            {pending ? "저장 중…" : saved ? "출석 저장했어요" : "출석 저장"}
+          </button>
+        </div>
+      ) : (
       <StickyActions>
         <div className="flex flex-1 flex-col justify-center text-sm">
           <span className="font-semibold">출전 {count("played")}명</span>
@@ -135,6 +160,7 @@ export function AttendanceForm({
           {pending ? "저장 중…" : "저장"}
         </button>
       </StickyActions>
+      )}
     </>
   );
 }

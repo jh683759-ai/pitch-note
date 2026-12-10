@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { MAX_ON_COURT, type Side } from "@/lib/matches";
 import { deleteGoalEvent, saveGoalEvent, type GoalEventInput } from "./actions";
 import { ErrorBox, StickyActions, TapChip } from "./ui";
@@ -16,6 +17,7 @@ export function EventForm({
   initial,
   prefilledFromLast,
   canDelete,
+  inline = false,
 }: {
   matchId: string;
   eventId: string | null;
@@ -25,7 +27,10 @@ export function EventForm({
   prefilledFromLast: boolean;
   /** 기록 삭제는 감독만 (기록원은 고치기만) */
   canDelete: boolean;
+  /** 경기 중 탭에 펼쳐 둔다: 카드 안 저장, 저장하면 화면 그대로 다음 기록 (정현님 12/10) */
+  inline?: boolean;
 }) {
+  const router = useRouter();
   const [v, setV] = useState<GoalEventInput>(initial);
   const [error, setError] = useState<string | null>(null);
   const [showNote, setShowNote] = useState(Boolean(initial.note));
@@ -75,12 +80,15 @@ export function EventForm({
 
   const save = (next: "match" | "another") =>
     start(async () => {
-      const res = await saveGoalEvent(matchId, eventId, v, next);
-      if (res.error) setError(res.error);
+      const res = await saveGoalEvent(matchId, eventId, v, inline ? "stay" : next);
+      if (res.error) return setError(res.error);
+      // 저장하면 목록·스코어가 새로 그려지고, 이 폼은 다음 기록용으로 다시 열린다 (key = 기록 수).
+      // 기록을 다 적으면 자동 단계가 '경기 후'로 바뀌니 경기 중 탭에 머문다
+      if (inline) router.replace(`/coach/matches/${matchId}?t=during`, { scroll: false });
     });
 
   return (
-    <div className="mt-5 space-y-6 pb-28">
+    <div className={inline ? "space-y-5" : "mt-5 space-y-6 pb-28"}>
       {/* 우리 골 / 실점 */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-line/40 p-1">
         <TapChip selected={isFor} onClick={() => switchSide("for")}>
@@ -230,6 +238,16 @@ export function EventForm({
         </div>
       )}
 
+      {inline ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => save("match")}
+          className={`w-full ${isFor ? "btn-primary" : "btn-ghost border-danger/40 text-danger"}`}
+        >
+          {pending ? "저장 중…" : isFor ? "우리 골 저장" : "실점 저장"}
+        </button>
+      ) : (
       <StickyActions>
         {!eventId && (
           <button type="button" disabled={pending} onClick={() => save("another")} className="btn-ghost flex-1 px-2">
@@ -240,6 +258,7 @@ export function EventForm({
           {pending ? "저장 중…" : "저장"}
         </button>
       </StickyActions>
+      )}
     </div>
   );
 }
