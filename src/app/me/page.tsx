@@ -30,6 +30,11 @@ export default async function MyPage() {
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
+  // 다음 경기 작전판 쿼터마다 자리·선수 이름: 세트피스·시뮬레이션 쿼터 칩 (정현님 12/10)
+  const quarters = (next?.boards ?? []).map((b, i) => ({
+    label: b.title || `${i + 1}쿼터`,
+    spots: [...b.spots].sort((x, z) => x.slot - z.slot).map((s) => ({ position: s.position, name: s.name })),
+  }));
 
   return (
     <main className="space-y-4">
@@ -55,10 +60,7 @@ export default async function MyPage() {
           {/* 정현님 12/10: 다음 경기 작전판 쿼터 칩 → 그 쿼터 자리에 선수 이름 */}
           <SetPlaysList
             plays={plays}
-            quarters={(next.boards ?? []).map((b, i) => ({
-              label: b.title || `${i + 1}쿼터`,
-              spots: [...b.spots].sort((x, z) => x.slot - z.slot).map((s) => ({ position: s.position, name: s.name })),
-            }))}
+            quarters={quarters}
           />
         </section>
       )}
@@ -69,7 +71,8 @@ export default async function MyPage() {
         <section className="card space-y-3 p-4">
           {/* 정현님 12/10: 판 위 「우리 팀 축구」 제목·유형 설명을 뺐다. 안내 한 줄만 */}
           <p className="text-xs text-muted">옆에 선택지를 눌러 보세요.</p>
-          <StyleSim styleId={teamStyle} players={teamPlayers} viewOnly />
+          {/* 정현님 12/10: 다음 경기 작전판 쿼터 칩 → 그 쿼터 선수 이름으로 시뮬레이션 */}
+          <StyleSim styleId={teamStyle} players={teamPlayers} viewOnly quarters={quarters} />
           {/* 다음 경기가 없어도 세트피스 약속은 늘 본다 (정현님 12/10). 저장된 약속(감독 작전판 선수 이름)이 있으면 그것, 없으면 유형 약속 */}
           {!(next && plays.length > 0) && (
             <div className="space-y-3 border-t border-line pt-3">
