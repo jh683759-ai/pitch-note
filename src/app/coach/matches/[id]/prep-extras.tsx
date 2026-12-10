@@ -26,9 +26,11 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
           .maybeSingle()
       : null,
     // 이 경기 작전판에서 고른 축구 유형 → 세트피스 추천 약속 칩에 표시 (감독만 보인다, RLS)
-    isCoach ? supabase.from("tactic_boards").select("extras").eq("match_id", matchId).order("sort_order").limit(1).maybeSingle() : null,
+    isCoach ? supabase.from("tactic_boards").select("extras, players").eq("match_id", matchId).order("sort_order").limit(1).maybeSingle() : null,
   ]);
   const styleId = readExtras(styleRes?.data?.extras).style ?? null;
+  // 작전판 인원 → 세트피스 판 인원 (판이 아직 없으면 저장된 인원 그대로)
+  const boardPlayers = styleRes?.data?.players ?? null;
   const lastMatch = last?.data ?? null;
   const [checkins, players] = lastMatch ? await Promise.all([loadCheckins(lastMatch.id), loadActivePlayers()]) : [[], []];
   const name = new Map(players.map((p) => [p.id, p.name]));
@@ -65,6 +67,7 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
           <SetPlaysForm
             inline
             styleId={styleId}
+            players={boardPlayers}
             initial={plays.map(({ situation, side, title, steps, board }) => ({ situation, side, title, steps, board }))}
           />
         ) : plays.length === 0 ? (

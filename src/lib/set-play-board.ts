@@ -8,10 +8,14 @@ export type SetSide = "attack" | "defense";
 
 export type SetPos = { x: number; y: number };
 export type SetFrame = { ball: SetPos; spots: SetPos[] };
-export type SetBoard = { frames: SetFrame[] };
+/** labels = 자리 이름 (spots와 같은 순서, 0 = GK). 작전판 인원에 맞춰 늘고 준다 (정현님 12/10) */
+export type SetBoard = { frames: SetFrame[]; labels: string[] };
 
-/** 다섯 자리 이름 (0 = GK). 순서 글에서 이 이름으로 부른다 */
+/** 기본 다섯 자리 이름 (0 = GK). 추천 약속은 이 다섯 명으로 짰고, 다른 인원은 fitBoard로 맞춘다 */
 export const SET_LABELS = ["GK", "고정", "아라", "아라", "피보"];
+/** 작전판 인원 범위와 같다 (GK 포함) */
+export const MIN_SET_PLAYERS = 3;
+export const MAX_SET_PLAYERS = 11;
 /** 단계는 시작 + 순서 4줄까지 */
 export const MAX_FRAMES = 5;
 
@@ -36,7 +40,57 @@ export function defaultFrame(situation: string, side: string): SetFrame {
     ? frame([3, 40], [[50, 92], [6, 42], [30, 32], [72, 36], [46, 16]])
     : frame([3, 62], [[50, 95], [38, 78], [14, 62], [58, 66], [30, 52]]);
 }
-export const defaultSetBoard = (situation: string, side: string): SetBoard => ({ frames: [defaultFrame(situation, side)] });
+export const defaultSetBoard = (situation: string, side: string, players = SET_LABELS.length): SetBoard =>
+  fitBoard({ frames: [defaultFrame(situation, side)], labels: SET_LABELS }, players, side);
+
+// ----- 인원 맞추기 (정현님 12/10: 작전판 인원을 바꾸면 세트피스 인원도) -----
+// 줄일 때: 공을 한 번도 안 만지고 덜 움직이는 필드 선수부터 뺀다 (순서 글의 주인공은 남긴다).
+// 늘릴 때: 더한 선수는 모든 단계에서 제자리. 공격이면 뒤에서 역습을 막는 자리(고정), 수비면 골문 앞 자리(아라).
+// 이건 내 판단으로 정한 규칙이다 (추천 약속 자체는 풋살 5명 기준 자료로 짰다).
+const near = (a: SetPos, b: SetPos, d: number) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < d;
+const EXTRA_ATTACK: XY[] = [[50, 62], [26, 70], [74, 70], [50, 78], [14, 56], [86, 56], [38, 52], [62, 52]];
+const EXTRA_DEFENSE: XY[] = [[30, 84], [70, 84], [50, 80], [18, 76], [82, 76], [50, 62], [34, 70], [66, 70]];
+
+export function fitBoard(board: SetBoard, players: number, side: string): SetBoard {
+  const n = Math.min(MAX_SET_PLAYERS, Math.max(MIN_SET_PLAYERS, Math.round(players)));
+  let { frames, labels } = board;
+  while (frames[0].spots.length > n) {
+    // 뺄 사람: 공 만진 횟수 × 1000 + 움직인 거리가 가장 작은 필드 선수 (같으면 뒤쪽 번호)
+    let drop = -1;
+    let best = Infinity;
+    for (let i = 1; i < frames[0].spots.length; i++) {
+      let score = 0;
+      frames.forEach((f, k) => {
+        if (near(f.spots[i], f.ball, 4)) score += 1000;
+        if (k > 0) score += Math.abs(f.spots[i].x - frames[k - 1].spots[i].x) + Math.abs(f.spots[i].y - frames[k - 1].spots[i].y);
+      });
+      if (score <= best) {
+        best = score;
+        drop = i;
+      }
+    }
+    frames = frames.map((f) => ({ ...f, spots: f.spots.filter((_, i) => i !== drop) }));
+    labels = labels.filter((_, i) => i !== drop);
+  }
+  const extras = side === "defense" ? EXTRA_DEFENSE : EXTRA_ATTACK;
+  let c = 0;
+  while (frames[0].spots.length < n) {
+    // 다른 선수·공과 겹치지 않는 다음 자리 (자리가 모자라면 겹쳐도 놓는다)
+    let at = pos(extras[c % extras.length]);
+    for (let t = 0; t < extras.length; t++) {
+      const cand = pos(extras[(c + t) % extras.length]);
+      if (!frames.some((f) => near(f.ball, cand, 8) || f.spots.some((s) => near(s, cand, 8)))) {
+        at = cand;
+        c += t;
+        break;
+      }
+    }
+    c++;
+    frames = frames.map((f) => ({ ...f, spots: [...f.spots, at] }));
+    labels = [...labels, side === "defense" ? "아라" : "고정"];
+  }
+  return { frames, labels };
+}
 
 const pct = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(100, Math.max(0, v))) : null);
 function readPos(v: unknown, fallback: SetPos): SetPos {
@@ -47,26 +101,31 @@ function readPos(v: unknown, fallback: SetPos): SetPos {
 }
 function readFrame(v: unknown, fallback: SetFrame): SetFrame | null {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-  if (!o || !Array.isArray(o.spots) || o.spots.length !== SET_LABELS.length) return null;
+  if (!o || !Array.isArray(o.spots) || o.spots.length !== fallback.spots.length) return null;
   return { ball: readPos(o.ball, fallback.ball), spots: fallback.spots.map((f, i) => readPos((o.spots as unknown[])[i], f)) };
 }
 
-/** 저장된 판 읽기. 비었거나 모양이 틀리면 그 상황의 기본 시작 자리 한 단계 */
+/** 저장된 판 읽기. 비었거나 모양이 틀리면 그 상황의 기본 시작 자리 한 단계. 인원은 저장된 첫 단계 자리 수 (12/9 판은 5명) */
 export function readSetBoard(v: unknown, situation: string, side: string): SetBoard {
-  const d = defaultFrame(situation, side);
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-  if (!o) return { frames: [d] };
+  const firstSpots = Array.isArray(o?.frames) ? (o.frames[0] as { spots?: unknown } | undefined)?.spots : o?.spots;
+  const count = Array.isArray(firstSpots) && firstSpots.length >= MIN_SET_PLAYERS && firstSpots.length <= MAX_SET_PLAYERS ? firstSpots.length : SET_LABELS.length;
+  const base = defaultSetBoard(situation, side, count);
+  const d = base.frames[0];
+  const rawLabels = Array.isArray(o?.labels) ? (o.labels as unknown[]) : [];
+  const labels = base.labels.map((l, i) => (typeof rawLabels[i] === "string" && rawLabels[i] ? String(rawLabels[i]).slice(0, 4) : l));
+  if (!o) return base;
   if (Array.isArray(o.frames)) {
     const frames: SetFrame[] = [];
     for (const f of o.frames.slice(0, MAX_FRAMES)) {
       const r = readFrame(f, frames.at(-1) ?? d);
       if (r) frames.push(r);
     }
-    return { frames: frames.length ? frames : [d] };
+    return frames.length ? { frames, labels } : base;
   }
   // 12/9 첫 모양 {ball, spots(ax/ay 화살표)} → 시작 + 화살표 끝 두 단계
   const first = readFrame(o, d);
-  if (!first) return { frames: [d] };
+  if (!first) return base;
   const raw = o as { ball?: { ax?: unknown; ay?: unknown }; spots: { ax?: unknown; ay?: unknown }[] };
   const end = (p: SetPos, r?: { ax?: unknown; ay?: unknown }) => {
     const ax = pct(r?.ax);
@@ -74,7 +133,7 @@ export function readSetBoard(v: unknown, situation: string, side: string): SetBo
     return ax != null && ay != null ? { x: ax, y: ay } : p;
   };
   const second = { ball: end(first.ball, raw.ball), spots: first.spots.map((p, i) => end(p, raw.spots[i])) };
-  return { frames: JSON.stringify(second) === JSON.stringify(first) ? [first] : [first, second] };
+  return { frames: JSON.stringify(second) === JSON.stringify(first) ? [first] : [first, second], labels };
 }
 
 export const sameBoard = (a: SetBoard, b: SetBoard) => JSON.stringify(a) === JSON.stringify(b);
@@ -110,7 +169,7 @@ function T(situation: SetSituation, side: SetSide, title: string, steps: string[
       spots: prev.spots.map((p, i) => (m.s?.[i] ? pos(m.s[i]) : p)),
     });
   }
-  return { situation, side, title, steps, board: { frames } };
+  return { situation, side, title, steps, board: { frames, labels: SET_LABELS } };
 }
 
 // 자주 쓰는 시작 자리

@@ -936,6 +936,8 @@ const ALL_COACH_STYLES: CoachStyle[] = [
 export const COACH_MERGED: Record<string, string> = { mourinho: "simeone", ancelotti: "ferguson" };
 /** 작전판에서 축구 유형을 고르면 window에 알리는 이벤트 (detail = 유형 id). 아래 세트피스 약속이 따라온다 */
 export const STYLE_EVENT = "pitchnote:style";
+/** 작전판 인원(GK 포함)이 바뀌면 알리는 이벤트 (detail = 인원). 세트피스 판 인원이 따라온다 */
+export const PLAYERS_EVENT = "pitchnote:players";
 export const COACH_STYLES: CoachStyle[] = ALL_COACH_STYLES.filter((c) => !(c.id in COACH_MERGED));
 export const coachStyle = (id: string | null | undefined) => COACH_STYLES.find((c) => c.id === id) ?? null;
 
