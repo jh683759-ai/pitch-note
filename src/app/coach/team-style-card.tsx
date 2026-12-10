@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { COACH_STYLES, coachStyle } from "@/lib/tactics";
 import { StyleSim, StyleSummary } from "@/components/style-sim";
+import { TeamSetPlays } from "@/components/team-set-plays";
 import { setTeamStyle } from "./team-style";
 
 /**
@@ -99,7 +100,7 @@ export function TeamStyleCard({ styleId, players }: { styleId: string | null; pl
         <>
           <StyleSummary styleId={cur.id} />
           <p className="text-xs text-muted">
-            경기 작전판 포메이션·세트피스 약속이 이 유형으로 정해지고, 선수들도 내 기록에서 아래 시뮬레이션을 볼 수 있어요. 인원은 새 경기 작전판의
+            경기 작전판 포메이션·세트피스 약속이 이 유형으로 정해지고, 선수들도 내 기록에서 아래 시뮬레이션·세트피스 약속을 볼 수 있어요. 인원은 새 경기 작전판의
             기본 인원이 돼요.
           </p>
           <StyleSim
@@ -110,6 +111,11 @@ export function TeamStyleCard({ styleId, players }: { styleId: string | null; pl
               setDone(false);
             }}
           />
+          {/* 세트피스 약속도 홈에서 (정현님 12/10). 골라 보는 유형·인원을 바로 따라간다 */}
+          <div className="space-y-3 border-t border-line pt-3">
+            <h3 className="text-sm font-semibold">세트피스 약속</h3>
+            <TeamSetPlays styleId={cur.id} players={draftPlayers} />
+          </div>
         </>
       ) : (
         <p className="text-sm text-muted">하나 골라 보고 저장하면 경기 작전판·세트피스 약속·선수 화면이 이 유형을 따라가요.</p>

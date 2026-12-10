@@ -12,6 +12,7 @@ import { getMyCheckin, loadSetPlays } from "@/lib/conditioning-data";
 import { CheckinCard } from "./checkin-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
+import { TeamSetPlays } from "@/components/team-set-plays";
 import { StyleSim, StyleSummary } from "@/components/style-sim";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 import { coachStyle } from "@/lib/tactics";
@@ -30,6 +31,7 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
   ]);
   // 우리 팀 축구 유형: 선수는 언제든 시뮬레이션해 본다 (정현님 12/10)
   const teamStyle = await loadTeamStyle();
+  const teamPlayers = teamStyle ? await loadTeamPlayers() : 0;
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
@@ -69,7 +71,14 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
           </h2>
           <StyleSummary styleId={teamStyle} />
           <p className="text-xs text-muted">우리 공·상대 공으로 시작해서 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.</p>
-          <StyleSim styleId={teamStyle} players={await loadTeamPlayers()} />
+          <StyleSim styleId={teamStyle} players={teamPlayers} />
+          {/* 다음 경기가 없어도 세트피스 약속은 늘 본다 (정현님 12/10). 저장된 약속(감독 작전판 선수 이름)이 있으면 그것, 없으면 유형 약속 */}
+          {!(next && plays.length > 0) && (
+            <div className="space-y-3 border-t border-line pt-3">
+              <h3 className="text-sm font-semibold">세트피스 약속</h3>
+              {plays.length > 0 ? <SetPlaysList plays={plays} /> : <TeamSetPlays styleId={teamStyle} players={teamPlayers} />}
+            </div>
+          )}
         </section>
       )}
 
