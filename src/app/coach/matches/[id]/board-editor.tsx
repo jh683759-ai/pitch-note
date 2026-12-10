@@ -39,7 +39,6 @@ import {
   type Move,
   type Situation,
   moveSegments,
-  moveWhy,
   oppShootsNow,
   gkSaveToAttack,
   QUARTERS,
@@ -481,56 +480,6 @@ export function BoardEditor({
     const more = (s.subs ?? []).map((id) => byId.get(id)?.name).filter((n): n is string => !!n);
     return { ...s, arrow_x: null, arrow_y: null, name: p?.name ?? null, jersey: p?.jersey ?? null, more, warn: p?.rsvp === "no" };
   };
-  // 방금 단계에서 움직인 우리 선수마다 '왜 거기로' 한 줄 (정현님 12/8)
-  const nameOfSpot = (sp: Spot) => (sp.player_id && byId.get(sp.player_id)?.name) || positionLabel(sp.position);
-  const lastWhy0 =
-    built > 0
-      ? view.flatMap((s) => {
-          const seg = moveSegments(s, sit).find((a) => a.step === built);
-          // 같은 칸 안에서 조금 옮긴 건 움직임으로 안 적는다 ('B3→B3' 같은 줄이 안 나오게)
-          if (!seg || cellName({ x: seg.x, y: seg.y }) === cellName({ x: seg.ax, y: seg.ay })) return [];
-          const spot = board.spots[s.slot];
-          const to = { x: seg.ax, y: seg.ay };
-          return [
-            {
-              slot: s.slot,
-              text: `${nameOfSpot(spot)} ${cellName({ x: seg.x, y: seg.y })}→${cellName(to)}`,
-              why: moveWhy({
-                ourBall: !oppSim,
-                position: spot.position,
-                from: { x: seg.x, y: seg.y },
-                to,
-                ballFrom: ball[built - 1] ?? null,
-                ballTo: ball[built] ?? null,
-              }),
-            },
-          ];
-        })
-      : [];
-  // 슛 단계는 '패스'가 아니라 슛으로 적고 맨 앞에 둔다 (12/8 맥 전수 점검: 슛 943장면이 '패스만 했어요'로 나옴)
-  const shotStep = !oppSim && built > 0 && !!ball[built] && !!ball[built - 1] && ball[built].y <= 4;
-  const shotLine = shotStep
-    ? [{ slot: -1, text: `${cellName(ball[built - 1])}에서 슛`, why: prevWhy?.why ?? "골문 앞이 열렸으니 바로 슛" }]
-    : [];
-  // 아무도 안 움직이고 공만 옮긴 단계도 한 줄 (12/8)
-  const lastWhy =
-    built === 0
-      ? prevWhy && flowHist.length
-        ? [{ slot: -1, text: prevWhy.text, why: prevWhy.why }]
-        : []
-      : shotStep
-        ? [...shotLine, ...lastWhy0]
-        : lastWhy0.length || !ball[built] || !ball[built - 1]
-          ? lastWhy0
-          : [
-              {
-                slot: -1,
-                text: `공 ${cellName(ball[built - 1])}→${cellName(ball[built])}`,
-                why: oppSim
-                  ? "상대가 공을 돌렸어요. 우리는 자리를 지키며 다음 패스 길을 본다"
-                  : "패스만 했어요. 받는 선수가 이미 빈 곳에 서 있어서 아무도 움직이지 않았어요",
-              },
-            ];
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
@@ -647,7 +596,6 @@ export function BoardEditor({
   const options = locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
-  const [showWhy, setShowWhy] = useState(false);
   // 정현님 12/8: 흐름은 '이전 단계로' 한 단계씩 되돌릴 수 있다 (판 편집 되돌리기와 다름)
   const snap = () => setFlowHist((h) => [...h.slice(-39), { board, sit, flowBase, lastResult, prevWhy }]);
   const stepBack = () => {
@@ -1316,22 +1264,6 @@ export function BoardEditor({
                 </div>
               )}
               <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
-              {lastWhy.length > 0 && (
-                <div className="mt-1">
-                  <button type="button" onClick={() => setShowWhy((v) => !v)} className="min-h-10 text-xs text-pitch underline">
-                    {showWhy ? "움직임 설명 접기" : "왜 이렇게 움직였나요?"}
-                  </button>
-                  {showWhy && (
-                    <ul className="space-y-1 text-xs">
-                      {lastWhy.map((w) => (
-                        <li key={w.slot}>
-                          <b>{w.text}</b> · {w.why}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
               {ball.length > 1 && (
                 <p className="mt-1 text-center text-xs text-muted tabular-nums">
                   공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}
