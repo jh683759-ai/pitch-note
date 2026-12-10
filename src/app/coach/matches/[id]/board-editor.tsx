@@ -509,9 +509,16 @@ export function BoardEditor({
     .slice(0, sim ? 2 : undefined);
   // 수비 시뮬레이션의 패스는 상대 패스 (빨간색). 마지막에 우리가 뺏은 것만 노란색
   const wonNow = oppSim && simWon(view, bb, sit) != null;
+  // 상대가 골문 앞까지 와서 슛하는 순간 (판에 빨간 슛 선 → GK가 잡으면 공격으로)
+  const oppShot = oppSim && !wonNow && oppShootsNow(bb, sit);
   const passes = passSegments(ball)
     .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))
-    .filter((p) => focus == null || p.step === built);
+    .filter((p) => focus == null || p.step === built)
+    .concat(
+      oppShot && storedBall.length
+        ? [{ x: storedBall.at(-1)!.x, y: storedBall.at(-1)!.y, ax: 50, ay: 99, step: built + 1, color: "#ef4444" }]
+        : [],
+    );
 
   // ----- 선택해서 만들기 -----
   const nameOf = (slot: number) => {
@@ -616,7 +623,8 @@ export function BoardEditor({
   const coachOnly = allOptions.filter((o) => o.mine || o.key === "shot");
   const MAIN = 4 + (allOptions[0]?.key === "shot" ? 1 : 0);
   // 이 자리에서 감독 선택지가 하나도 없으면(막다른 곳) 기본 선택지 둘만 (흐름이 멈추지 않게)
-  const options = locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
+  // 상대 슛 순간에는 선택지 없음 (판의 번호도 안 보이게)
+  const options = oppShot ? [] : locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
   // 정현님 12/8: 흐름은 '이전 단계로' 한 단계씩 되돌릴 수 있다 (판 편집 되돌리기와 다름)
@@ -652,12 +660,9 @@ export function BoardEditor({
       setMoreOpts(false);
       return;
     }
-    // 상대가 우리 골문 앞까지 오면 슛 → GK가 잡고 바로 공격
+    // 상대가 우리 골문 앞까지 오면 슛: 바로 넘기지 않고 판에 슛 선을 보여 준다 (정현님 12/10 "이거 슛한건가")
     if (oppSim && oppShootsNow(next, simSit)) {
-      update((b) => gkSaveToAttack(o.apply(b), simSit));
-      setFlowBase((f) => f + built + 1);
-      setSit("attack");
-      setLastResult(`${o.result ? `${o.result} ` : ""}상대가 골문 앞에서 슛, 우리 GK가 잡았어요. 바로 공격`);
+      setLastResult(`${o.result ? `${o.result} ` : ""}공이 우리 골문 앞까지 왔어요.`);
       setPick(null);
       setMoreOpts(false);
       return;
@@ -823,7 +828,25 @@ export function BoardEditor({
   );
   const buildPanel = (
     <section className="space-y-2 rounded-xl border-2 border-pitch p-2">
-      {won != null ? (
+      {oppShot ? (
+        doneBox(
+          "상대가 슛했어요! 우리 GK가 잡았어요.",
+          <button
+            type="button"
+            onClick={() => {
+              snap();
+              update((b) => gkSaveToAttack(b, simSit));
+              setFlowBase((f) => f + built);
+              setSit("attack");
+              setLastResult("GK가 잡고 바로 공격");
+              setPick(null);
+            }}
+            className="min-h-10 w-full rounded-lg bg-pitch text-sm font-semibold text-white dark:text-black"
+          >
+            GK 공으로 공격 시작
+          </button>,
+        )
+      ) : won != null ? (
         doneBox(
           `${nameOf(won)} 뺏었어요!`,
           <button

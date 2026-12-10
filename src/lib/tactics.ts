@@ -3093,7 +3093,10 @@ export function defendOptions(
     }
   } else {
     // 공 가진 사람 압박
-    if (p1) {
+    // 12/10: 내려서 지키는 유형(시메오네·무리뉴·안첼로티·퍼거슨)은 자기 블록 앞 멀리(상대 GK 근처)까지 혼자 누르지 않는다
+    const blockFront = ((styleId && STYLE_BLOCK[styleId]) || BLOCK_BASE).minFront;
+    const pressFar = blockFront < 40 || B.y >= blockFront - 20;
+    if (p1 && pressFar) {
       const r = openOf([goalSide(B)]);
       out.push({
         key: "press",
@@ -3176,7 +3179,7 @@ export function defendOptions(
         });
         // 가로채기: 받을 사람이 우리 선수와 가까우면
         // 내려와 있으면 상대가 우리 블록 앞으로 패스를 넣어야 해서 끊을 기회가 온다
-        if (d(ours.get(guard.slot)!, r.o) < (low ? 40 : 26)) {
+        if (d(ours.get(guard.slot)!, r.o) < (low ? 34 : 26)) {
           const cut = { x: clampPct(r.o.x + (B.x - r.o.x) * 0.2), y: clampPct(r.o.y + (B.y - r.o.y) * 0.2) };
           out.push({
             key: "intercept",
@@ -3238,9 +3241,24 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
     Object.values({ ...Object.fromEntries(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)])), ...o.ours }),
   );
   const ballTo = o.won ? o.ball : (opp.find((p) => near(p, o.ball)) ?? opp[o.opp.findIndex((p) => near(p, o.ball))] ?? o.ball);
+  // 12/10: 한 단계에 갈 수 있는 거리 제한 (상대 수비 28과 비슷하게 34, 판의 절반을 한 번에 뛰던 것).
+  // 뺏는 선택(won)의 주인공은 이미 가까울 때만 나오니 그대로. 필드 선수는 골문 앞(GK 자리)까지는 안 내려간다
+  const STEP = 34;
+  const capped = new Map(
+    b.spots.map((s) => {
+      const from = endPos(view, b, sit, s.slot, n);
+      const t = o.ours[s.slot];
+      if (!t || s.slot === 0) return [s.slot, t ?? from];
+      const goal = { x: t.x, y: Math.min(t.y, 88) };
+      const dd = Math.hypot(goal.x - from.x, (goal.y - from.y) * 1.5);
+      if ((o.won && s.slot === o.main) || dd <= STEP) return [s.slot, goal];
+      const k = STEP / dd;
+      return [s.slot, { x: clampPct(from.x + (goal.x - from.x) * k), y: clampPct(from.y + (goal.y - from.y) * k) }];
+    }),
+  );
   // 압박하는 선수·뺏는 선수는 그대로, 나머지 우리 선수끼리 겹치면 비킨다
   const spreadDef = spreadOurs(
-    new Map(b.spots.map((s) => [s.slot, o.ours[s.slot] ?? endPos(view, b, sit, s.slot, n)])),
+    capped,
     new Set([0, o.main, ...b.spots.filter((s) => o.ours[s.slot] && near(o.ours[s.slot], ballTo)).map((s) => s.slot)]),
   );
   return {
@@ -3255,7 +3273,14 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       const keep = s.moves.filter((m) => situationOf(m) !== sit);
       const mine = s.moves.filter((m) => situationOf(m) === sit);
       while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
-      const t = spreadDef.get(s.slot) ?? o.ours[s.slot] ?? endPos(view, b, sit, s.slot, n);
+      const t0 = spreadDef.get(s.slot) ?? capped.get(s.slot) ?? endPos(view, b, sit, s.slot, n);
+      // 겹침 비키기로 더 밀려도 한 단계 거리는 넘지 않게 (조금 겹치는 쪽이 순간이동보다 낫다)
+      const from = endPos(view, b, sit, s.slot, n);
+      const dd = Math.hypot(t0.x - from.x, (t0.y - from.y) * 1.5);
+      const t =
+        s.slot === 0 || (o.won && s.slot === o.main) || dd <= STEP + 4
+          ? t0
+          : { x: clampPct(from.x + ((t0.x - from.x) * (STEP + 4)) / dd), y: clampPct(from.y + ((t0.y - from.y) * (STEP + 4)) / dd) };
       return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
     }),
   };
