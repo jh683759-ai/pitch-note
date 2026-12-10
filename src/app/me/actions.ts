@@ -58,7 +58,7 @@ export async function toggleSeen(resourceId: string, seen: boolean) {
   revalidatePath("/me", "layout");
 }
 
-/** 다음 경기 참석 응답 (본인). 같은 걸 다시 누르면 취소. */
+/** 다음 경기 참석 응답 (본인). */
 /** 갈게요·못 가요 둘 중 하나 (정현님 12/10: 응답을 비우는 선택지는 없다) */
 export async function setMyRsvp(matchId: string, answer: "yes" | "no"): Promise<{ error: string | null }> {
   if (answer !== "yes" && answer !== "no") return { error: "갈게요·못 가요 중 하나를 골라 주세요." };

@@ -35,8 +35,8 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
         <div>
           <RsvpButtons matchId={m.id} answer={m.my_rsvp?.answer ?? null} />
           <p className="mt-1 text-xs text-muted">
-            {m.my_rsvp ? "다시 누르면 취소돼요." : "감독님이 인원을 미리 알 수 있게 눌러 주세요."}
-            {m.going > 0 ? ` 지금 ${m.going}명 온대요.` : ""}
+            {m.my_rsvp ? "" : "감독님이 인원을 미리 알 수 있게 눌러 주세요."}
+            {m.going > 0 ? `${m.my_rsvp ? "" : " "}지금 ${m.going}명 온대요.` : ""}
           </p>
         </div>
 

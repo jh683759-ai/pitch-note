@@ -893,11 +893,7 @@ export function BoardEditor({
                       <p>
                         <b className="text-pitch">왜</b> {o.why}
                       </p>
-                      {o.coachWhy && style && (
-                        <p>
-                          <b className="text-pitch">{style.kind}인 이유</b> {o.coachWhy}
-                        </p>
-                      )}
+                      {/* 정현님 12/10: 선택지 설명은 어떻게·왜만 (「○○ 축구인 이유」는 뺐다) */}
                       <button
                         type="button"
                         onClick={() => choose(o)}
