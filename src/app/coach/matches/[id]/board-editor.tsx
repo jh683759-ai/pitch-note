@@ -33,6 +33,7 @@ import {
   COACH_STYLES,
   STYLE_EVENT,
   PLAYERS_EVENT,
+  type BoardPlayersEvent,
   coachStyle,
   passSegments,
   applyTacticCard,
@@ -187,10 +188,14 @@ export function BoardEditor({
     window.dispatchEvent(new CustomEvent(STYLE_EVENT, { detail: id }));
   };
 
-  // 아래 세트피스 판 인원도 지금 판 인원으로 (인원을 바꾸거나 판을 옮기면, 정현님 12/10)
+  // 아래 세트피스 판 인원·선수 이름도 지금 판 그대로 (인원·선수를 바꾸거나 판을 옮기면, 정현님 12/10)
+  const setPieceKey = JSON.stringify({
+    players: board.players,
+    spots: board.spots.slice(0, board.players).map((sp) => ({ position: sp.position, name: (sp.player_id && byId.get(sp.player_id)?.name) || null })),
+  } satisfies BoardPlayersEvent);
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(PLAYERS_EVENT, { detail: board.players }));
-  }, [board.players]);
+    window.dispatchEvent(new CustomEvent(PLAYERS_EVENT, { detail: JSON.parse(setPieceKey) }));
+  }, [setPieceKey]);
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
   const touch = () => {

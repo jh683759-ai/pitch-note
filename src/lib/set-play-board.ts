@@ -1,4 +1,5 @@
-// 세트피스 판 (정현님 12/9): 약속마다 작은 코트에 공·우리 다섯 명을 단계별로 그린다.
+// 세트피스 판 (정현님 12/9): 약속마다 작은 코트에 공·우리·상대를 단계별로 그린다.
+// 12/10: 약속은 작전판에서 고른 축구 유형으로 정해진다 (손으로 고치지 않는다). 인원·선수 이름도 작전판을 따른다.
 // 단계 0 = 시작 자리, 단계 1·2·3 = 순서 글 1·2·3줄이 끝났을 때 자리. 앞 단계 → 이 단계 움직임을 화살표로 보여 준다.
 // 좌표는 작전판과 같다: % (x 왼쪽 0 → 오른쪽 100, y 상대 골문 0 → 우리 골문 100).
 // 서버·클라이언트 공용 (기본 배치·읽기·추천 약속).
@@ -7,9 +8,13 @@ export type SetSituation = "kick_in" | "corner" | "free_kick";
 export type SetSide = "attack" | "defense";
 
 export type SetPos = { x: number; y: number };
-export type SetFrame = { ball: SetPos; spots: SetPos[] };
-/** labels = 자리 이름 (spots와 같은 순서, 0 = GK). 작전판 인원에 맞춰 늘고 준다 (정현님 12/10) */
-export type SetBoard = { frames: SetFrame[]; labels: string[] };
+/** opp = 상대 (0 = 상대 GK). 12/10 이전에 저장된 판에는 없다 */
+export type SetFrame = { ball: SetPos; spots: SetPos[]; opp?: SetPos[] };
+/**
+ * labels = 자리 이름 (spots와 같은 순서, 0 = GK). 작전판 인원에 맞춰 늘고 준다 (정현님 12/10)
+ * names = 그 자리에 넣은 선수 이름 (작전판에서 같은 포지션 자리의 선수). 없으면 자리 이름만
+ */
+export type SetBoard = { frames: SetFrame[]; labels: string[]; names?: (string | null)[] };
 
 /** 기본 다섯 자리 이름 (0 = GK). 추천 약속은 이 다섯 명으로 짰고, 다른 인원은 fitBoard로 맞춘다 */
 export const SET_LABELS = ["GK", "고정", "아라", "아라", "피보"];
@@ -48,6 +53,9 @@ export const defaultSetBoard = (situation: string, side: string, players = SET_L
 // 늘릴 때: 더한 선수는 모든 단계에서 제자리. 공격이면 뒤에서 역습을 막는 자리(고정), 수비면 골문 앞 자리(아라).
 // 이건 내 판단으로 정한 규칙이다 (추천 약속 자체는 풋살 5명 기준 자료로 짰다).
 const near = (a: SetPos, b: SetPos, d: number) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < d;
+const dist = (a: SetPos, b: SetPos) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+/** 공에 가장 가까운 사람 (0번 GK 빼고) */
+const nearestTo = (ps: SetPos[], ball: SetPos) => ps.reduce((best, p, i) => (i > 0 && (best < 0 || dist(p, ball) < dist(ps[best], ball)) ? i : best), -1);
 const EXTRA_ATTACK: XY[] = [[50, 62], [26, 70], [74, 70], [50, 78], [14, 56], [86, 56], [38, 52], [62, 52]];
 const EXTRA_DEFENSE: XY[] = [[30, 84], [70, 84], [50, 80], [18, 76], [82, 76], [50, 62], [34, 70], [66, 70]];
 
@@ -71,6 +79,26 @@ export function fitBoard(board: SetBoard, players: number, side: string): SetBoa
     }
     frames = frames.map((f) => ({ ...f, spots: f.spots.filter((_, i) => i !== drop) }));
     labels = labels.filter((_, i) => i !== drop);
+    // 상대도 한 명: 키커(첫 단계에 공 옆)와 GK는 남기고, 공을 덜 만지고 덜 움직인 사람
+    const opp0 = frames[0].opp;
+    if (opp0 && opp0.length > frames[0].spots.length) {
+      const kicker = nearestTo(opp0, frames[0].ball);
+      let od = -1;
+      let ob = Infinity;
+      for (let i = 1; i < opp0.length; i++) {
+        if (i === kicker) continue;
+        let score = 0;
+        frames.forEach((f, k) => {
+          if (near(f.opp![i], f.ball, 4)) score += 1000;
+          if (k > 0) score += Math.abs(f.opp![i].x - frames[k - 1].opp![i].x) + Math.abs(f.opp![i].y - frames[k - 1].opp![i].y);
+        });
+        if (score <= ob) {
+          ob = score;
+          od = i;
+        }
+      }
+      frames = frames.map((f) => ({ ...f, opp: f.opp!.filter((_, i) => i !== od) }));
+    }
   }
   const extras = side === "defense" ? EXTRA_DEFENSE : EXTRA_ATTACK;
   let c = 0;
@@ -86,7 +114,9 @@ export function fitBoard(board: SetBoard, players: number, side: string): SetBoa
       }
     }
     c++;
-    frames = frames.map((f) => ({ ...f, spots: [...f.spots, at] }));
+    // 상대도 한 명: 더한 우리 선수가 맡는 사람 (상대 공격 방향 = 위쪽으로 조금)
+    const mark = { x: at.x, y: Math.max(3, at.y - 6) };
+    frames = frames.map((f) => ({ ...f, spots: [...f.spots, at], ...(f.opp ? { opp: [...f.opp, mark] } : {}) }));
     labels = [...labels, side === "defense" ? "아라" : "고정"];
   }
   return { frames, labels };
@@ -102,7 +132,11 @@ function readPos(v: unknown, fallback: SetPos): SetPos {
 function readFrame(v: unknown, fallback: SetFrame): SetFrame | null {
   const o = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
   if (!o || !Array.isArray(o.spots) || o.spots.length !== fallback.spots.length) return null;
-  return { ball: readPos(o.ball, fallback.ball), spots: fallback.spots.map((f, i) => readPos((o.spots as unknown[])[i], f)) };
+  const opp =
+    Array.isArray(o.opp) && o.opp.length === fallback.spots.length
+      ? (o.opp as unknown[]).map((v, i) => readPos(v, fallback.opp?.[i] ?? fallback.spots[i]))
+      : undefined;
+  return { ball: readPos(o.ball, fallback.ball), spots: fallback.spots.map((f, i) => readPos((o.spots as unknown[])[i], f)), ...(opp ? { opp } : {}) };
 }
 
 /** 저장된 판 읽기. 비었거나 모양이 틀리면 그 상황의 기본 시작 자리 한 단계. 인원은 저장된 첫 단계 자리 수 (12/9 판은 5명) */
@@ -168,23 +202,72 @@ export const sameBoard = (a: SetBoard, b: SetBoard) => JSON.stringify(a) === JSO
 //   퍼거슨 팀의 세트피스 수비 방식은 자료를 못 찾았다 → 수비 둘은 풋살 기본(F2·F3)만
 export type SetTemplate = { situation: SetSituation; side: SetSide; title: string; steps: string[]; board: SetBoard };
 
-/** 시작 자리 + 단계마다 움직인 것만 (b = 공, s = 자리 번호별) */
-type Step = { b?: XY; s?: Record<number, XY> };
-function T(situation: SetSituation, side: SetSide, title: string, steps: string[], ball: XY, spots: XY[], moves: Step[]): SetTemplate {
-  const frames = [frame(ball, spots)];
+/** 시작 자리 + 단계마다 움직인 것만 (b = 공, s = 우리 자리 번호별, o = 상대 자리 번호별) */
+type Step = { b?: XY; s?: Record<number, XY>; o?: Record<number, XY> };
+/** opp를 주면 상대를 직접 그린 약속 (수비 약속), 없으면 autoOpp로 마크맨을 붙인다 (공격 약속) */
+function T(situation: SetSituation, side: SetSide, title: string, steps: string[], ball: XY, spots: XY[], moves: Step[], opp?: XY[]): SetTemplate {
+  const first: SetFrame = { ...frame(ball, spots), ...(opp ? { opp: opp.map(pos) } : {}) };
+  const frames = [first];
   for (const m of moves) {
     const prev = frames.at(-1)!;
     frames.push({
       ball: m.b ? pos(m.b) : prev.ball,
       spots: prev.spots.map((p, i) => (m.s?.[i] ? pos(m.s[i]) : p)),
+      ...(prev.opp ? { opp: prev.opp.map((p, i) => (m.o?.[i] ? pos(m.o[i]) : p)) } : {}),
     });
   }
   return { situation, side, title, steps, board: { frames, labels: SET_LABELS } };
 }
 
+/**
+ * 공격 약속의 상대 (내 판단 규칙, 정현님 12/10 '상대도 그려서 이해하기 쉽게'):
+ * 상대 GK는 골문, 키커 앞에 한 명, 나머지는 우리 선수 한 명씩 골문 쪽에 붙는다.
+ * 마크맨은 우리 선수를 한 단계 늦게 따라간다 → 우리가 움직여 빈 곳을 만드는 게 보인다.
+ */
+function autoOpp(board: SetBoard): SetBoard {
+  const f0 = board.frames[0];
+  const kicker = nearestTo(f0.spots, f0.ball);
+  const goalSide = (p: SetPos): SetPos => ({ x: Math.round(p.x + (50 - p.x) * 0.15), y: Math.max(3, p.y - 6) });
+  const block: SetPos = { x: Math.min(97, Math.max(3, f0.ball.x + (f0.ball.x < 50 ? 9 : -9))), y: Math.min(97, Math.max(3, f0.ball.y + (f0.ball.y < 50 ? 6 : -6))) };
+  return {
+    ...board,
+    frames: board.frames.map((f, k) => {
+      const lag = board.frames[Math.max(0, k - 1)];
+      return { ...f, opp: f.spots.map((_, i) => (i === 0 ? { x: 50, y: 4 } : i === kicker ? block : goalSide(lag.spots[i]))) };
+    }),
+  };
+}
+
+/** 약속 하나를 인원 n에 맞춰 그린다 (상대 포함) */
+export function buildPlay(t: SetTemplate, players: number): SetTemplate {
+  const fitted = fitBoard(t.board, players, t.side);
+  return { ...t, board: fitted.frames[0].opp ? fitted : autoOpp(fitted) };
+}
+
+/** 축구 유형의 약속 4개 (인원 n). 유형이 없으면 빈 목록 */
+export const stylePlays = (style: string | null | undefined, players: number): SetTemplate[] =>
+  (style && SET_TEMPLATES[style] ? SET_TEMPLATES[style].map((t) => buildPlay(t, players)) : []);
+
+/** 세트피스 자리 이름 → 작전판 포지션 */
+const LABEL_POS: Record<string, string> = { GK: "GK", 고정: "FIXO", 아라: "ALA", 피보: "PIVO" };
+/** 작전판 자리(포지션·선수 이름)에서 세트피스 자리마다 선수 이름을 고른다: 같은 포지션 자리를 앞에서부터 하나씩 */
+export function namesFor(labels: string[], spots: { position: string; name: string | null }[]): (string | null)[] {
+  const used = new Set<number>();
+  return labels.map((l) => {
+    const i = spots.findIndex((s, j) => !used.has(j) && s.position === LABEL_POS[l]);
+    if (i < 0) return null;
+    used.add(i);
+    return spots[i].name;
+  });
+}
+
 // 자주 쓰는 시작 자리
 const KICKIN_DEF: XY[] = [[50, 95], [38, 78], [14, 62], [58, 66], [30, 52]];
 const CORNER_DEF: XY[] = [[50, 95], [42, 86], [14, 92], [60, 86], [50, 72]];
+// 수비 약속의 상대 시작 자리 (0 = 상대 GK, 1 = 키커). 우리 KICKIN_DEF·CORNER_DEF가 한 명씩 맡는 모양
+// 킥인: 키커, 우리 D 앞 피보, 공 쪽 아라, 먼 쪽 아라 / 코너: 키커, 가까운 포스트, 먼 포스트, D 바깥 슈터 (F3)
+const KICKIN_OPP: XY[] = [[50, 5], [2, 62], [36, 74], [28, 58], [64, 60]];
+const CORNER_OPP: XY[] = [[50, 5], [2, 98], [34, 88], [66, 88], [50, 66]];
 
 export const SET_TEMPLATES: Record<string, SetTemplate[]> = {
   simeone: [
@@ -198,14 +281,16 @@ export const SET_TEMPLATES: Record<string, SetTemplate[]> = {
       [{ s: { 4: [24, 8] } }, { b: [24, 8], s: { 3: [60, 8] } }, { b: [46, 1], s: { 1: [46, 24] } }]),
     // 킥인의 목표는 피보(F1) → 상대 피보를 사람으로 막고 나머지는 지역(F2). 상대에 맞춰 고르는 건 시메오네 쪽 [판단]
     T("kick_in", "defense", "상대 피보 막기",
-      ["고정은 상대 피보에 붙어 몸으로 막는다", "나머지 셋은 공 쪽 지역, 몸은 공과 사람이 다 보이게", "뺏으면 피보에게 바로 앞으로"],
+      ["고정은 상대 피보 뒤에 붙어 몸으로 막는다", "나머지 셋은 공 쪽 지역, 몸은 공과 사람이 다 보이게", "피보에게 오는 공을 끊으면 우리 피보에게 바로 앞으로"],
       [3, 62], KICKIN_DEF,
-      [{ s: { 1: [34, 84] } }, { s: { 2: [12, 64], 3: [44, 72], 4: [26, 58] } }, { b: [30, 40], s: { 4: [30, 40] } }]),
+      [{ s: { 1: [36, 79] } }, { s: { 3: [46, 70], 4: [28, 63] }, o: { 4: [54, 62] } }, { b: [30, 40], s: { 1: [36, 77], 4: [30, 40] }, o: { 2: [36, 70] } }],
+      KICKIN_OPP),
     // 3명 블록 + D 바깥 (F3) + 역습 출구 (F4) [판단: 유형 색 없음, 실리 축구에 맞는 단단한 기본형]
     T("corner", "defense", "3명 블록 + D 바깥",
-      ["골문 앞 셋이 가까운 포스트·가운데·먼 포스트를 막는다", "피보는 D 바깥, 띄운 공과 튀어나온 공", "걷어내면 피보가 바로 앞으로 달린다"],
+      ["골문 앞 셋이 가까운 포스트·가운데·먼 포스트를 막는다", "D 바깥으로 띄운 공은 피보가 먼저", "걷어내면 피보가 바로 앞으로 달린다"],
       [3, 97], CORNER_DEF,
-      [{ s: { 1: [40, 90], 2: [24, 93], 3: [62, 90] } }, { b: [50, 72] }, { b: [50, 38], s: { 4: [50, 38] } }]),
+      [{ s: { 1: [38, 91], 2: [24, 93], 3: [64, 91] } }, { b: [50, 70], o: { 4: [50, 66] } }, { b: [50, 38], s: { 4: [50, 38] } }],
+      CORNER_OPP),
   ],
   pep: [
     T("corner", "attack", "짧은 코너 2:1",
@@ -218,14 +303,16 @@ export const SET_TEMPLATES: Record<string, SetTemplate[]> = {
       [{ b: [40, 72] }, { b: [50, 70], s: { 1: [50, 70], 2: [14, 50], 3: [86, 46] } }, { b: [86, 46] }]),
     // 사람 마크 + 몸 방향 (F2), 펩의 '요즘은 사람 마크' / 뺏은 뒤 짧게는 점유 축구에 맞춘 [판단]
     T("kick_in", "defense", "한 명씩 맡기",
-      ["한 명씩 맡아 붙는다 (사람 마크)", "몸은 공과 내 사람이 다 보이게 비스듬히", "뺏으면 걷어내지 말고 짧게 시작"],
+      ["한 명씩 맡아 골문 쪽에 붙는다 (사람 마크)", "상대가 뛰면 따라가고, 몸은 공과 내 사람이 다 보이게", "끊으면 걷어내지 말고 짧게 시작"],
       [3, 62], KICKIN_DEF,
-      [{ s: { 1: [30, 80], 2: [10, 64], 3: [44, 70], 4: [22, 58] } }, { s: { 3: [40, 74], 4: [24, 62] } }, { b: [30, 80], s: { 3: [52, 74] } }]),
+      [{ s: { 1: [36, 79], 2: [8, 63], 3: [64, 65], 4: [28, 63] } }, { s: { 4: [22, 71] }, o: { 3: [20, 66] } }, { b: [22, 70] }],
+      KICKIN_OPP),
     // D 바깥 약점 (F3) + 펩의 세컨드볼 / 잡은 뒤 짧게는 [판단] (F4는 바로 길게를 권한다)
     T("corner", "defense", "D 바깥 한 명",
       ["골문 앞 셋은 가까운 상대에 붙는다", "피보는 D 바깥, 띄운 공과 튀어나온 공 담당", "잡으면 걷어내지 말고 짧게 돌린다"],
       [3, 97], CORNER_DEF,
-      [{ s: { 1: [36, 88], 3: [58, 88] } }, { b: [48, 74], s: { 4: [48, 74] } }, { b: [62, 80], s: { 3: [62, 80] } }]),
+      [{ s: { 1: [36, 91], 3: [66, 91] } }, { b: [48, 72], s: { 4: [48, 72] }, o: { 4: [52, 68] } }, { b: [64, 82], s: { 3: [64, 82] } }],
+      CORNER_OPP),
   ],
   klopp: [
     T("kick_in", "attack", "빠른 킥인",
@@ -240,12 +327,14 @@ export const SET_TEMPLATES: Record<string, SetTemplate[]> = {
     T("kick_in", "defense", "받는 순간 압박",
       ["한 명은 키커 앞에서 짧은 쪽을 막는다", "공이 가면 가까운 둘이 받는 사람을 덮친다", "뺏으면 바로 앞으로"],
       [3, 62], KICKIN_DEF,
-      [{ s: { 2: [10, 64] } }, { b: [24, 70], s: { 1: [28, 72], 4: [22, 64] } }, { b: [50, 40], s: { 3: [50, 40] } }]),
+      [{ s: { 2: [10, 63] } }, { b: [28, 58], s: { 1: [32, 64], 4: [28, 53] } }, { b: [50, 40], s: { 3: [50, 40] } }],
+      KICKIN_OPP),
     // 지역+사람 섞기 (클롭 기본틀, Ed Ames) + 역습 출구, 걷어낸 공이 첫 패스 (F4)
     T("corner", "defense", "섞어 막고 바로 역습",
       ["골문 앞 둘은 자리, 위험한 한 명은 사람", "걷어낸 공은 D 바깥 피보에게 바로", "다 같이 앞으로, 터치는 적게"],
       [3, 97], CORNER_DEF,
-      [{ s: { 1: [38, 88], 3: [58, 88] } }, { b: [50, 72] }, { b: [44, 36], s: { 2: [20, 60], 3: [70, 52], 4: [44, 36] } }]),
+      [{ s: { 1: [40, 90], 3: [66, 91] } }, { b: [50, 72] }, { b: [44, 36], s: { 2: [20, 60], 3: [70, 52], 4: [44, 36] } }],
+      CORNER_OPP),
   ],
   alonso: [
     T("corner", "attack", "코너 돌려서 빈 사람",
@@ -260,12 +349,14 @@ export const SET_TEMPLATES: Record<string, SetTemplate[]> = {
     T("kick_in", "defense", "처음엔 사람, 뚫리면 자리",
       ["처음엔 한 명씩 사람에 붙는다", "뚫리면 골문 앞 자리로 돌아가 가운데를 닫는다", "되찾으면 측면으로 넓게"],
       [3, 62], KICKIN_DEF,
-      [{ s: { 1: [30, 80], 2: [10, 64], 3: [42, 70], 4: [22, 58] } }, { s: { 1: [46, 86], 3: [56, 82], 4: [34, 76] } }, { b: [80, 60], s: { 3: [80, 60] } }]),
+      [{ s: { 1: [36, 79], 2: [8, 63], 3: [64, 65], 4: [28, 63] } }, { b: [30, 72], s: { 1: [44, 86], 3: [56, 84], 4: [34, 78] }, o: { 3: [30, 72] } }, { b: [80, 60], s: { 3: [80, 60] } }],
+      KICKIN_OPP),
     // F4 아르헨티나형: 가까운 포스트 자리 + 위험한 상대 사람 + 짧은 코너 막는 한 명이 뺏으면 바로 출구 [판단: 알론소 팀 코너 수비 자료는 없음]
     T("corner", "defense", "자리와 사람 섞어 막기",
-      ["가까운 포스트는 자리, 위험한 상대는 사람으로", "피보는 짧은 코너를 막으러 나간다", "뺏으면 피보가 그대로 앞으로 달린다"],
+      ["가까운 포스트는 자리, 위험한 상대는 사람으로", "상대가 짧은 코너로 오면 피보가 막으러 나간다", "뺏으면 피보가 그대로 앞으로 달린다"],
       [3, 97], CORNER_DEF,
-      [{ s: { 1: [34, 88], 3: [56, 86] } }, { s: { 4: [18, 86] } }, { b: [30, 50], s: { 4: [30, 50] } }]),
+      [{ s: { 1: [36, 90], 3: [66, 91] } }, { s: { 4: [18, 86] }, o: { 4: [14, 82] } }, { b: [30, 50], s: { 4: [30, 50] } }],
+      CORNER_OPP),
   ],
   ferguson: [
     // 먼 포스트로 띄워 발리는 풋살의 전통 코너 (F3), 크로스로 끝내는 건 98/99 베컴 (manutd.com)
@@ -279,13 +370,15 @@ export const SET_TEMPLATES: Record<string, SetTemplate[]> = {
       [{ b: [12, 30] }, { b: [10, 6], s: { 2: [10, 6], 3: [64, 14], 4: [44, 12] } }, { b: [46, 8] }]),
     // 풋살 기본 지역 2-2 (F2 코스타리카), 약점인 가운데는 서로 불러 닫는다. 뺏은 뒤 측면만 퍼거슨 색 [판단]
     T("kick_in", "defense", "지역 2-2",
-      ["넷이 2-2로 서서 공 쪽 지역을 맡는다", "가운데가 비지 않게 서로 불러 준다", "뺏으면 측면으로 빠르게"],
+      ["넷이 2-2로 서서 공 쪽 지역을 맡는다", "상대가 가운데로 들어오면 서로 불러 닫는다", "뺏으면 측면으로 빠르게"],
       [3, 62], KICKIN_DEF,
-      [{ s: { 1: [30, 82], 2: [14, 64], 3: [50, 82], 4: [34, 66] } }, { s: { 3: [42, 78] } }, { b: [12, 40], s: { 2: [12, 40] } }]),
+      [{ s: { 1: [30, 84], 2: [14, 66], 3: [54, 84], 4: [36, 66] } }, { s: { 3: [46, 81] }, o: { 2: [44, 76] } }, { b: [12, 40], s: { 2: [12, 40] } }],
+      KICKIN_OPP),
     // 먼 포스트로 띄운 공은 수비가 읽기 어렵다 (F3) → 먼 포스트에 한 명. 걷어낸 뒤 측면은 퍼거슨 색 [판단]
     T("corner", "defense", "먼 포스트에 한 명 꼭",
       ["먼 포스트에 아라 한 명이 꼭 선다", "가까운 포스트·가운데는 고정·피보", "걷어내면 측면으로 치고 나간다"],
       [3, 97], CORNER_DEF,
-      [{ s: { 3: [62, 94] } }, { s: { 1: [32, 90], 4: [46, 84] } }, { b: [86, 60], s: { 3: [86, 60] } }]),
+      [{ s: { 3: [66, 93] } }, { s: { 1: [34, 91], 4: [48, 82] } }, { b: [86, 60], s: { 3: [86, 60] } }],
+      CORNER_OPP),
   ],
 };

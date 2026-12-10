@@ -4,8 +4,8 @@ import { loadCheckins, loadSetPlays } from "@/lib/conditioning-data";
 import { loadActivePlayers } from "../load";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
-import { SetPlaysForm } from "../../set-plays/set-plays-form";
-import { readExtras } from "@/lib/tactics";
+import { StyleSetPlays } from "@/components/style-set-plays";
+import { DEFAULT_PLAYERS, readExtras } from "@/lib/tactics";
 
 /**
  * 경기 전 탭 아래: 조심할 선수(지난 경기 컨디션 체크) → 세트피스 약속 → 10분 워밍업.
@@ -14,7 +14,7 @@ import { readExtras } from "@/lib/tactics";
 export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoach: boolean }) {
   const supabase = await createClient();
   const [plays, last, styleRes] = await Promise.all([
-    loadSetPlays(),
+    isCoach ? null : loadSetPlays(),
     isCoach
       ? supabase
           .from("matches")
@@ -25,12 +25,23 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
           .limit(1)
           .maybeSingle()
       : null,
-    // 이 경기 작전판에서 고른 축구 유형 → 세트피스 추천 약속 칩에 표시 (감독만 보인다, RLS)
-    isCoach ? supabase.from("tactic_boards").select("extras, players").eq("match_id", matchId).order("sort_order").limit(1).maybeSingle() : null,
+    // 이 경기 첫 작전판의 축구 유형·인원·자리별 선수 → 세트피스 약속 (감독만 보인다, RLS)
+    isCoach
+      ? supabase
+          .from("tactic_boards")
+          .select("extras, players, tactic_board_spots(slot, position, players(name))")
+          .eq("match_id", matchId)
+          .order("sort_order")
+          .limit(1)
+          .maybeSingle()
+      : null,
   ]);
   const styleId = readExtras(styleRes?.data?.extras).style ?? null;
-  // 작전판 인원 → 세트피스 판 인원 (판이 아직 없으면 저장된 인원 그대로)
-  const boardPlayers = styleRes?.data?.players ?? null;
+  const boardPlayers = styleRes?.data?.players ?? DEFAULT_PLAYERS;
+  const boardSpots = [...(styleRes?.data?.tactic_board_spots ?? [])]
+    .sort((a, b) => a.slot - b.slot)
+    .slice(0, boardPlayers)
+    .map((s) => ({ position: s.position, name: s.players?.name ?? null }));
   const lastMatch = last?.data ?? null;
   const [checkins, players] = lastMatch ? await Promise.all([loadCheckins(lastMatch.id), loadActivePlayers()]) : [[], []];
   const name = new Map(players.map((p) => [p.id, p.name]));
@@ -63,14 +74,9 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
       <section className="card p-4">
         <h2 className="mb-2 font-semibold">세트피스 약속</h2>
         {isCoach ? (
-          // 감독: 작전판처럼 펼쳐 두고 그 자리에서 고친다 (정현님 12/9)
-          <SetPlaysForm
-            inline
-            styleId={styleId}
-            players={boardPlayers}
-            initial={plays.map(({ situation, side, title, steps, board }) => ({ situation, side, title, steps, board }))}
-          />
-        ) : plays.length === 0 ? (
+          // 감독: 작전판에서 고른 축구 유형으로 자동 (정현님 12/10, 손으로 고치지 않는다)
+          <StyleSetPlays styleId={styleId} players={boardPlayers} spots={boardSpots} />
+        ) : !plays?.length ? (
           <p className="text-sm text-muted">아직 정한 약속이 없어요.</p>
         ) : (
           <SetPlaysList plays={plays} />
