@@ -55,6 +55,13 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
           </div>
         )}
 
+        {m.my_request && (
+          <div className="rounded-xl border border-pitch/40 bg-pitch-soft px-3 py-2">
+            <p className="text-xs font-semibold text-pitch">감독님이 나에게</p>
+            <p className="mt-0.5 font-semibold">{m.my_request}</p>
+          </div>
+        )}
+
         {myPlace && (
           <p className="text-sm">
             <span className="mr-2 text-xs font-semibold text-muted">내 자리</span>

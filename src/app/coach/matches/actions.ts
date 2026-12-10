@@ -471,3 +471,30 @@ async function attendanceFromRsvp(supabase: Awaited<ReturnType<typeof createClie
   // 실패해도 경기 시작은 된다 (경기 중 탭에 출석 폼이 펼쳐진다)
   await supabase.rpc("set_attendance", { p_match_id: matchId, p_rows: rows });
 }
+
+// ---------------------------------------------------------------------------
+// 선수별 요구 사항 (정현님 12/10: 감독이 경기 전에 선수 한 명 한 명에게)
+// ---------------------------------------------------------------------------
+/** 이 경기 요구 사항을 통째로 맞춘다: 적은 줄은 저장, 비운 줄은 지운다 (감독만, RLS) */
+export async function saveRequests(matchId: string, rows: { player_id: string; body: string }[]): Promise<ActionResult> {
+  if ((await getRole()) !== "coach") return { error: "요구 사항은 감독만 적을 수 있어요." };
+  const clean = rows
+    .map((r) => ({ player_id: r.player_id, body: String(r.body ?? "").trim().slice(0, 300) }))
+    .filter((r) => r.player_id);
+  const keep = clean.filter((r) => r.body);
+  const drop = clean.filter((r) => !r.body).map((r) => r.player_id);
+  const supabase = await createClient();
+  if (keep.length) {
+    const { error } = await supabase
+      .from("match_requests")
+      .upsert(keep.map((r) => ({ match_id: matchId, player_id: r.player_id, body: r.body, updated_at: new Date().toISOString() })));
+    if (error) return { error: friendlyMatchError(error) };
+  }
+  if (drop.length) {
+    const { error } = await supabase.from("match_requests").delete().eq("match_id", matchId).in("player_id", drop);
+    if (error) return { error: friendlyMatchError(error) };
+  }
+  refresh(matchId);
+  revalidatePath("/me");
+  return { error: null };
+}

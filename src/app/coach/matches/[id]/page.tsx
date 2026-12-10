@@ -12,6 +12,7 @@ import { CheckinSummary, PrepExtras } from "./prep-extras";
 import { InlineEvent, InlineNotes } from "./during-record";
 import { AttendanceStage } from "./attendance-stage";
 import { StageDone } from "./stage-done";
+import { PlayerRequests } from "./player-requests";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -109,6 +110,7 @@ export default async function MatchPage({
       {stage === "before" && (
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
+          {isCoach && <PlayerRequests matchId={id} />}
           {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
           {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
           <StageDone matchId={id} stage={1} done={done("before")} />

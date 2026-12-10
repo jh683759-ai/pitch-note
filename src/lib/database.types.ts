@@ -395,6 +395,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      match_requests: {
+        Row: {
+          body: string;
+          match_id: string;
+          player_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          body: string;
+          match_id: string;
+          player_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          body?: string;
+          match_id?: string;
+          player_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "match_requests_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "match_requests_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       match_resources: {
         Row: {
           match_id: string;

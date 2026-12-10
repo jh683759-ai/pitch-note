@@ -35,7 +35,6 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
-  const practiced = new Set(prep?.focus_practiced ?? []);
   const trained = sp.trained === "1";
 
   return (
@@ -87,32 +86,22 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
       {p.todo_match && (
         <Link href={`/me/m/${p.todo_match.id}`} className="card flex items-center gap-3 border-pitch p-4 ring-1 ring-pitch/30">
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">기록 노트 쓰기</span>
+            <span className="block font-semibold">경기 소감 쓰기</span>
             <span className="block truncate text-sm text-muted">
-              {formatMatchDate(p.todo_match.played_on)} vs {p.todo_match.opponent} · 잘된 점, 아쉬운 점, 다음에 해 볼 것
+              {formatMatchDate(p.todo_match.played_on)} vs {p.todo_match.opponent} · 한 줄이면 충분해요
             </span>
           </span>
           <span className="text-pitch">→</span>
         </Link>
       )}
 
-      {/* 다음 경기 준비: 내 포인트(연습하면 ✓) → 감독님 팀 포인트 → 오늘 연습 기록 */}
+      {/* 다음 경기 준비: 감독님 요구(나에게) → 감독님 팀 포인트 → 오늘 연습 기록. 선수가 쓰던 내 포인트는 뺐다 (정현님 12/10) */}
       <section className="rounded-2xl bg-pitch-soft p-5">
         <h2 className="text-sm font-semibold text-pitch">{next ? "내 준비" : "다음 경기 준비"}</h2>
-        {p.my_focus.length > 0 ? (
-          <ol className="mt-2 space-y-2">
-            {p.my_focus.map((f, i) => {
-              const done = practiced.has(i);
-              return (
-                <li key={i} className="flex gap-3 text-lg font-semibold">
-                  <span className="text-pitch">{done ? "✓" : i + 1}</span>
-                  <span>{f}</span>
-                </li>
-              );
-            })}
-          </ol>
+        {next?.my_request ? (
+          <p className="mt-2 text-lg font-semibold">{next.my_request}</p>
         ) : (
-          <p className="mt-2 text-sm text-muted">경기 노트에 &lsquo;다음 경기 내 포인트&rsquo;를 쓰면 여기에 떠요.</p>
+          <p className="mt-2 text-sm text-muted">감독님이 경기 전에 나에게 적은 요구 사항이 여기에 떠요.</p>
         )}
         {p.team_focus.length > 0 && !next?.points.length && (
           <div className="mt-4 border-t border-pitch/20 pt-3">

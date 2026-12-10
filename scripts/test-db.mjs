@@ -1156,4 +1156,24 @@ for (const [role, uid, who] of [
 }
 await as("anon", null, () => rejects(q(`select * from coach_reflections`), /permission denied/, "anon은 감독 노트를 못 읽는다"));
 
+// --- 선수별 요구 사항 (12/10): 감독만 쓰고, 선수는 자기 것만, 기록원은 못 본다 -----
+console.log("선수별 요구 사항");
+await as("authenticated", COACH, async () => {
+  await q(`insert into match_requests (match_id, player_id, body) values ($1, $2, '오른쪽 먼저 막기'), ($1, $3, '슈팅 많이')`, [pm.absent, PP.D, PP.E]);
+  await rejects(q(`insert into match_requests (match_id, player_id, body) values ($1, $2, '   ')`, [pm.played, PP.D]), /check constraint/, "빈 요구 사항은 저장하지 않는다");
+  ok("감독은 선수마다 요구 사항을 적는다");
+});
+await as("authenticated", PL, async () => {
+  const rows = await q(`select player_id, body from match_requests`);
+  assert.ok(rows.length === 1 && rows[0].player_id === PP.D && rows[0].body === "오른쪽 먼저 막기");
+  await rejects(q(`insert into match_requests (match_id, player_id, body) values ($1, $2, '내가 씀')`, [pm.played, PP.D]), /row-level security/, "선수는 요구 사항을 못 쓴다");
+  assert.equal((await q(`update match_requests set body = '바꿈' returning *`)).length, 0);
+  ok("선수는 자기 요구 사항만 보고 고칠 수 없다");
+});
+await as("authenticated", REC, async () => {
+  assert.equal((await q(`select * from match_requests`)).length, 0);
+  ok("기록원은 요구 사항을 못 본다");
+});
+await as("anon", null, () => rejects(q(`select * from match_requests`), /permission denied/, "anon은 요구 사항을 못 읽는다"));
+
 console.log("\nall DB tests passed");
