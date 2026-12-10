@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type { ReviewKind, Visibility } from "@/lib/matches";
+import { MAX_NEXT_FOCUS, type ReviewKind, type Visibility } from "@/lib/matches";
 import { saveReview } from "../../actions";
 import { ErrorBox, Jersey, StickyActions, TapChip } from "../../ui";
 
@@ -62,7 +62,7 @@ export function NotesForm({
 
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">다음 경기 포인트</legend>
-        <p className="mb-2 text-xs text-muted">많으면 아무것도 기억 못 해요. 1~3개만.</p>
+        <p className="mb-2 text-xs text-muted">많으면 아무것도 기억 못 해요. 하나면 충분하고 3개까지.</p>
         <div className="space-y-2">
           {focus.map((f, i) => (
             <div key={i} className="flex items-center gap-2">
@@ -78,6 +78,15 @@ export function NotesForm({
             </div>
           ))}
         </div>
+        {focus.length < MAX_NEXT_FOCUS && (
+          <button
+            type="button"
+            onClick={() => setFocus((prev) => [...prev, { body: "", visibility: prev.at(-1)?.visibility ?? "coach" }])}
+            className="mt-1 min-h-10 text-sm text-muted"
+          >
+            + 포인트 추가
+          </button>
+        )}
       </fieldset>
 
       {played.length > 0 && (

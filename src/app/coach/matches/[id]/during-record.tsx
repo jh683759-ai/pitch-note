@@ -1,4 +1,4 @@
-import { formatMatchDate, MAX_NEXT_FOCUS, type Visibility } from "@/lib/matches";
+import { formatMatchDate, type Visibility } from "@/lib/matches";
 import { getRole } from "@/lib/role";
 import { loadMatch, loadPreviousMatch } from "../load";
 import { EventForm } from "../event-form";
@@ -54,7 +54,8 @@ export async function InlineNotes({ matchId }: { matchId: string }) {
     return { body: n?.body ?? "", visibility: (n?.visibility as Visibility) ?? "coach" };
   };
   const focus = notes.filter((n) => n.kind === "next_focus").map((n) => ({ body: n.body, visibility: n.visibility as Visibility }));
-  while (focus.length < MAX_NEXT_FOCUS) focus.push({ body: "", visibility: "coach" });
+  // 정현님 12/10: 처음엔 한 칸, 폼에서 '+ 포인트 추가'로 늘린다
+  if (focus.length === 0) focus.push({ body: "", visibility: "coach" });
   return (
     <>
       {previous && previous.focus.length > 0 && (
