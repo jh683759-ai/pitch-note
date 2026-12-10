@@ -1,9 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
-import { formatMatchDate, type AttendanceStatus } from "@/lib/matches";
+import { formatMatchDate, MAX_NEXT_FOCUS, type AttendanceStatus, type Visibility } from "@/lib/matches";
 import { getRole } from "@/lib/role";
-import { loadActivePlayers, loadMatch } from "../load";
+import { loadActivePlayers, loadMatch, loadPreviousMatch } from "../load";
 import { AttendanceForm } from "./attendance/attendance-form";
 import { EventForm } from "../event-form";
+import { NotesForm, type NoteDraft } from "./notes/notes-form";
 
 /**
  * 경기 중 탭에 펼쳐 두는 기록 폼 (정현님 12/10: 다른 화면으로 넘어가지 않고 바로 적게).
@@ -82,5 +83,43 @@ export async function InlineEvent({ matchId }: { matchId: string }) {
       prefilledFromLast={Boolean(last?.onCourt.length)}
       canDelete={role === "coach"}
     />
+  );
+}
+
+/** 경기 후 탭에 펼쳐 두는 메모·MVP 폼 (메모 화면과 같다). 지난 경기 포인트를 위에 보여 준다 */
+export async function InlineNotes({ matchId }: { matchId: string }) {
+  const { match, notes, roster } = await loadMatch(matchId);
+  const previous = await loadPreviousMatch(match);
+  const draft = (kind: string): NoteDraft => {
+    const n = notes.find((x) => x.kind === kind);
+    return { body: n?.body ?? "", visibility: (n?.visibility as Visibility) ?? "coach" };
+  };
+  const focus = notes.filter((n) => n.kind === "next_focus").map((n) => ({ body: n.body, visibility: n.visibility as Visibility }));
+  while (focus.length < MAX_NEXT_FOCUS) focus.push({ body: "", visibility: "coach" });
+  return (
+    <>
+      {previous && previous.focus.length > 0 && (
+        <div className="mb-4 rounded-xl bg-pitch-soft p-3">
+          <p className="text-sm font-semibold text-pitch">
+            지난 경기 포인트 ({formatMatchDate(previous.played_on)} {previous.opponent})
+          </p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm">
+            {previous.focus.map((f, i) => (
+              <li key={i}>{f}</li>
+            ))}
+          </ol>
+          <p className="mt-1 text-xs text-muted">오늘 잘 지켰는지 떠올리면서 쓰세요.</p>
+        </div>
+      )}
+      <NotesForm
+        inline
+        matchId={matchId}
+        good={draft("good")}
+        improve={draft("improve")}
+        focus={focus}
+        mvp={match.mvp_player_id}
+        played={roster.filter((r) => r.status === "played").map((r) => ({ id: r.player.id, name: r.player.name, jersey: r.player.jersey_number }))}
+      />
+    </>
   );
 }

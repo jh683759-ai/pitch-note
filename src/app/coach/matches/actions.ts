@@ -204,7 +204,13 @@ export async function deleteGoalEvent(matchId: string, eventId: string): Promise
 // ---------------------------------------------------------------------------
 export type ReviewNoteInput = { kind: ReviewKind; body: string; visibility: Visibility };
 
-export async function saveReview(matchId: string, notes: ReviewNoteInput[], mvpPlayerId: string | null): Promise<ActionResult> {
+/** stay = 경기 후 탭에 펼쳐 둔 폼에서 저장 (화면을 옮기지 않는다, 정현님 12/10) */
+export async function saveReview(
+  matchId: string,
+  notes: ReviewNoteInput[],
+  mvpPlayerId: string | null,
+  stay = false,
+): Promise<ActionResult> {
   const filled = notes.filter((n) => n.body.trim());
   if (filled.filter((n) => n.kind === "next_focus").length > MAX_NEXT_FOCUS) {
     return { error: `다음 경기 포인트는 ${MAX_NEXT_FOCUS}개까지예요.` };
@@ -220,6 +226,7 @@ export async function saveReview(matchId: string, notes: ReviewNoteInput[], mvpP
   if (error) return { error: friendlyMatchError(error) };
 
   refresh(matchId);
+  if (stay) return { error: null };
   redirect(`/coach/matches/${matchId}`);
 }
 

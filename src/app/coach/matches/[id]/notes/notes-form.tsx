@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { ReviewKind, Visibility } from "@/lib/matches";
 import { saveReview } from "../../actions";
 import { ErrorBox, Jersey, StickyActions, TapChip } from "../../ui";
@@ -14,6 +15,7 @@ export function NotesForm({
   focus: initialFocus,
   mvp: initialMvp,
   played,
+  inline = false,
 }: {
   matchId: string;
   good: NoteDraft;
@@ -21,7 +23,12 @@ export function NotesForm({
   focus: NoteDraft[];
   mvp: string | null;
   played: { id: string; name: string; jersey: number | null }[];
+  /** 경기 후 탭에 펼쳐 둔다: 카드 안 저장, 저장해도 화면 그대로 (정현님 12/10) */
+  inline?: boolean;
 }) {
+  const router = useRouter();
+  /** 마지막으로 저장한 값. 지금 값과 같을 때만 '저장했어요' */
+  const [savedSnap, setSavedSnap] = useState<string | null>(null);
   const [mvp, setMvp] = useState(initialMvp);
   const [good, setGood] = useState(initialGood);
   const [improve, setImprove] = useState(initialImprove);
@@ -29,6 +36,8 @@ export function NotesForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  const snap = JSON.stringify({ good, improve, focus, mvp });
+  const saved = savedSnap === snap;
   const setFocusAt = (i: number, d: Partial<NoteDraft>) => setFocus((prev) => prev.map((f, j) => (j === i ? { ...f, ...d } : f)));
 
   const onSave = () =>
@@ -38,12 +47,16 @@ export function NotesForm({
         { kind: "improve", ...improve },
         ...focus.map((f) => ({ kind: "next_focus" as const, ...f })),
       ];
-      const res = await saveReview(matchId, notes, mvp);
+      const res = await saveReview(matchId, notes, mvp, inline);
       setError(res.error);
+      if (inline && !res.error) {
+        setSavedSnap(snap);
+        router.replace(`/coach/matches/${matchId}?t=after`, { scroll: false });
+      }
     });
 
   return (
-    <div className="mt-6 space-y-6 pb-28">
+    <div className={inline ? "space-y-6" : "mt-6 space-y-6 pb-28"}>
       <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 전방 압박으로 2골. 박아라-정피보 연계 좋음" />
       <Block label="개선점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 전환 수비가 늦음" />
 
@@ -90,11 +103,17 @@ export function NotesForm({
 
       <ErrorBox error={error} />
 
-      <StickyActions>
-        <button type="button" disabled={pending} onClick={onSave} className="btn-primary flex-1">
-          {pending ? "저장 중…" : "저장"}
+      {inline ? (
+        <button type="button" disabled={pending} onClick={onSave} className="btn-primary w-full">
+          {pending ? "저장 중…" : saved ? "메모 저장했어요" : "메모·MVP 저장"}
         </button>
-      </StickyActions>
+      ) : (
+        <StickyActions>
+          <button type="button" disabled={pending} onClick={onSave} className="btn-primary flex-1">
+            {pending ? "저장 중…" : "저장"}
+          </button>
+        </StickyActions>
+      )}
     </div>
   );
 }

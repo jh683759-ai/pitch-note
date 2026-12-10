@@ -10,7 +10,7 @@ import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
 import { CheckinSummary, PrepExtras } from "./prep-extras";
-import { InlineAttendance, InlineEvent } from "./during-record";
+import { InlineAttendance, InlineEvent, InlineNotes } from "./during-record";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -211,13 +211,16 @@ export default async function MatchPage({
             </div>
           )}
 
-          {/* 3. 메모 */}
+          {/* 3. 메모: 감독은 폼째 펼쳐 둔다 (정현님 12/10), 기록원은 읽기만 */}
+          {isCoach ? (
+            <Step n={1} title="메모 · MVP · 다음 경기 포인트" active={step === 3}>
+              <InlineNotes matchId={id} />
+            </Step>
+          ) : (
           <Step
             n={1}
             title="메모 · 다음 경기 포인트"
             active={step === 3}
-            href={isCoach ? `/coach/matches/${id}/notes` : undefined}
-            cta={review.length + focus.length ? "고치기" : "쓰기"}
           >
             {match.mvp_player_id && (
               <p className="mb-2 text-sm">
@@ -248,6 +251,7 @@ export default async function MatchPage({
               </ul>
             )}
           </Step>
+          )}
 
           {isCoach && <CheckinSummary matchId={id} playedIds={played.map((r) => r.player.id)} />}
         </>
