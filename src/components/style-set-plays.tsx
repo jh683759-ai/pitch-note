@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { playTag } from "@/lib/conditioning";
-import { coachStyle, PLAYERS_EVENT, STYLE_EVENT, type BoardPlayersEvent } from "@/lib/tactics";
+import { coachStyle, DEFAULT_PLAYERS, PLAYERS_EVENT, STYLE_EVENT, type BoardPlayersEvent, type SetPieceBoard } from "@/lib/tactics";
 import { namesFor, stylePlays } from "@/lib/set-play-board";
 import { SetPlayCard } from "@/components/set-play-pitch";
 
@@ -12,19 +12,20 @@ import { SetPlayCard } from "@/components/set-play-pitch";
  */
 export function StyleSetPlays({
   styleId,
-  players,
-  spots,
+  boards: initial,
 }: {
   styleId: string | null;
-  players: number;
-  /** 작전판 자리 (포지션·선수 이름): 세트피스 자리에 이름을 넣는다 */
-  spots: { position: string; name: string | null }[];
+  /** 작전판 판(쿼터)마다 인원·자리(포지션·선수 이름): 고른 쿼터의 이름을 세트피스 자리에 넣는다 */
+  boards: SetPieceBoard[];
 }) {
   const [style, setStyle] = useState(styleId);
-  const [board, setBoard] = useState<BoardPlayersEvent>({ players, spots });
+  const [boards, setBoards] = useState<SetPieceBoard[]>(initial);
+  // 정현님 12/10: 약속 판 위에서 쿼터를 고르면 그 쿼터 작전판 이름으로
+  const [q, setQ] = useState(0);
+  const board = boards[Math.min(q, boards.length - 1)] ?? { label: "", players: DEFAULT_PLAYERS, spots: [] };
   useEffect(() => {
     const onStyle = (e: Event) => setStyle((e as CustomEvent<string | null>).detail);
-    const onPlayers = (e: Event) => setBoard((e as CustomEvent<BoardPlayersEvent>).detail);
+    const onPlayers = (e: Event) => setBoards((e as CustomEvent<BoardPlayersEvent>).detail.boards);
     window.addEventListener(STYLE_EVENT, onStyle);
     window.addEventListener(PLAYERS_EVENT, onPlayers);
     return () => {
@@ -42,6 +43,22 @@ export function StyleSetPlays({
       <p className="text-xs text-muted">
         {coachStyle(style)?.kind} 약속 · 작전판 인원·선수 그대로. 계획·작전판을 저장하면 선수 화면에도 떠요.
       </p>
+      {boards.length > 1 && (
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="쿼터">
+          {boards.map((b, i) => (
+            <button
+              key={i}
+              type="button"
+              role="tab"
+              aria-selected={i === q}
+              onClick={() => setQ(i)}
+              className={`min-h-9 rounded-full border px-3 text-sm ${i === q ? "border-pitch bg-pitch text-white dark:text-black" : "border-line"}`}
+            >
+              {b.label || `${i + 1}번 판`}
+            </button>
+          ))}
+        </div>
+      )}
       {plays.map((p) => (
         <SetPlayCard
           // 유형·인원이 바뀌면 처음 단계부터

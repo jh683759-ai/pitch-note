@@ -1085,7 +1085,9 @@ export const COACH_MERGED: Record<string, string> = { mourinho: "simeone", ancel
 export const STYLE_EVENT = "pitchnote:style";
 /** 작전판 인원(GK 포함)·자리별 선수가 바뀌면 알리는 이벤트. 세트피스 판 인원·이름이 따라온다 */
 export const PLAYERS_EVENT = "pitchnote:players";
-export type BoardPlayersEvent = { players: number; spots: { position: string; name: string | null }[] };
+export type SetPieceBoard = { label: string; players: number; spots: { position: string; name: string | null }[] };
+/** 작전판 판마다(쿼터마다) 인원·선수 이름 → 세트피스 약속 쿼터 칩 (정현님 12/10) */
+export type BoardPlayersEvent = { boards: SetPieceBoard[] };
 export const COACH_STYLES: CoachStyle[] = ALL_COACH_STYLES.filter((c) => !(c.id in COACH_MERGED));
 export const coachStyle = (id: string | null | undefined) => COACH_STYLES.find((c) => c.id === id) ?? null;
 

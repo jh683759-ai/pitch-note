@@ -184,10 +184,13 @@ export function BoardEditor({
   // 지금 상황에 쓰고 있는 전술 카드 (판에 저장된다. 감독 자동 추천도 여기 들어간다)
   const card = [...picks, ...others].find((c) => c.id === board.extras.cards?.[sit]) ?? null;
   const [showOthers, setShowOthers] = useState(false);
-  // 아래 세트피스 판 인원·선수 이름도 지금 판 그대로 (인원·선수를 바꾸거나 판을 옮기면, 정현님 12/10)
+  // 아래 세트피스 판 인원·선수 이름도 작전판 그대로, 쿼터(판)마다 (정현님 12/10: 쿼터를 고르면 그 쿼터 이름)
   const setPieceKey = JSON.stringify({
-    players: board.players,
-    spots: board.spots.slice(0, board.players).map((sp) => ({ position: sp.position, name: (sp.player_id && byId.get(sp.player_id)?.name) || null })),
+    boards: boards.map((bd) => ({
+      label: bd.title,
+      players: bd.players,
+      spots: bd.spots.slice(0, bd.players).map((sp) => ({ position: sp.position, name: (sp.player_id && byId.get(sp.player_id)?.name) || null })),
+    })),
   } satisfies BoardPlayersEvent);
   useEffect(() => {
     if (!sim) window.dispatchEvent(new CustomEvent(PLAYERS_EVENT, { detail: JSON.parse(setPieceKey) }));
