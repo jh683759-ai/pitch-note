@@ -87,8 +87,8 @@ export type SetPlay = {
   title: string;
   steps: string[];
   board: SetBoard;
-  /** 쿼터(작전판)마다 판: 선수 화면 쿼터 칩 (12/10). 없으면 board 하나 */
-  quarters?: { label: string; board: SetBoard }[];
+  /** 축구 유형 약속 번호 (12/10): 선수 화면 쿼터 칩에서 그 쿼터 인원으로 다시 그린다 */
+  tpl?: { style: string; i: number };
 };
 
 export type CheckinRow = { player_id: string; rpe: number; minutes: number | null; body: Body; sore_parts: string[] };

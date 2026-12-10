@@ -52,7 +52,14 @@ export default async function MyPage() {
       {next && plays.length > 0 && (
         <section className="card p-4">
           <h2 className="mb-2 text-sm font-semibold">세트피스 약속</h2>
-          <SetPlaysList plays={plays} />
+          {/* 정현님 12/10: 다음 경기 작전판 쿼터 칩 → 그 쿼터 자리에 선수 이름 */}
+          <SetPlaysList
+            plays={plays}
+            quarters={(next.boards ?? []).map((b, i) => ({
+              label: b.title || `${i + 1}쿼터`,
+              spots: [...b.spots].sort((x, z) => x.slot - z.slot).map((s) => ({ position: s.position, name: s.name })),
+            }))}
+          />
         </section>
       )}
       {/* 정현님 12/10: 워밍업은 감독 화면처럼 펼쳐 둔다 */}

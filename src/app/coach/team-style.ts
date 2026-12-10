@@ -22,11 +22,10 @@ export async function setTeamStyle(style: string | null, players?: number): Prom
   if (error) return { error: "저장하지 못했어요. (팀 설정 표가 아직 없으면 마이그레이션을 먼저 적용해야 해요)" };
   const { data: m } = await supabase.from("matches").select("id").order("played_on", { ascending: false }).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const { data: b } = m
-    ? await supabase.from("tactic_boards").select("title, players, tactic_board_spots(slot, position, player_id)").eq("match_id", m.id).order("sort_order").limit(4)
+    ? await supabase.from("tactic_boards").select("players, tactic_board_spots(slot, position, player_id)").eq("match_id", m.id).order("sort_order").limit(1).maybeSingle()
     : { data: null };
-  // 쿼터마다 (선수 화면 약속 쿼터 칩, 12/10)
-  const board = b?.length
-    ? b.map((x) => ({ title: x.title, players: x.players, spots: [...x.tactic_board_spots].sort((p, q) => p.slot - q.slot).slice(0, x.players) }))
+  const board = b
+    ? { players: b.players, spots: [...b.tactic_board_spots].sort((x, y) => x.slot - y.slot).slice(0, b.players) }
     : n != null
       ? { players: n, spots: [] }
       : null;
