@@ -962,6 +962,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      team_settings: {
+        Row: {
+          id: boolean;
+          style: string | null;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: boolean;
+          style?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          id?: boolean;
+          style?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       share_links: {
         Row: {
           created_at: string;
@@ -1240,6 +1262,7 @@ export type Database = {
         Returns: undefined;
       };
       save_set_plays: { Args: { p_plays: Json }; Returns: undefined };
+      set_team_style: { Args: { p_style: string | null }; Returns: undefined };
       today_kst: { Args: Record<PropertyKey, never>; Returns: string };
       my_prep: { Args: Record<PropertyKey, never>; Returns: Json };
       my_next_match: { Args: Record<PropertyKey, never>; Returns: Json };

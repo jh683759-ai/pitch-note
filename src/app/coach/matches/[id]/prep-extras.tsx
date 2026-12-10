@@ -5,7 +5,8 @@ import { loadActivePlayers } from "../load";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
 import { StyleSetPlays } from "@/components/style-set-plays";
-import { DEFAULT_PLAYERS, readExtras } from "@/lib/tactics";
+import { DEFAULT_PLAYERS } from "@/lib/tactics";
+import { loadTeamStyle } from "@/lib/team";
 
 /**
  * 경기 전 탭 아래: 조심할 선수(지난 경기 컨디션 체크) → 세트피스 약속 → 10분 워밍업.
@@ -29,14 +30,15 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
     isCoach
       ? supabase
           .from("tactic_boards")
-          .select("extras, players, tactic_board_spots(slot, position, players(name))")
+          .select("players, tactic_board_spots(slot, position, players(name))")
           .eq("match_id", matchId)
           .order("sort_order")
           .limit(1)
           .maybeSingle()
       : null,
   ]);
-  const styleId = readExtras(styleRes?.data?.extras).style ?? null;
+  // 축구 유형은 팀에 하나 (홈에서 고른다, 정현님 12/10). 인원·선수는 이 경기 첫 작전판
+  const styleId = isCoach ? await loadTeamStyle() : null;
   const boardPlayers = styleRes?.data?.players ?? DEFAULT_PLAYERS;
   const boardSpots = [...(styleRes?.data?.tactic_board_spots ?? [])]
     .sort((a, b) => a.slot - b.slot)

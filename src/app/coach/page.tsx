@@ -16,6 +16,8 @@ import {
 import { sharePath, siteUrl } from "@/lib/site";
 import { ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
+import { loadTeamStyle } from "@/lib/team";
+import { TeamStyleCard } from "./team-style-card";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
 import { GuideCard, GuideCardSkeleton } from "./guide-card";
 
@@ -47,6 +49,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
     </Suspense>
   ) : null;
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
+  const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
   }
@@ -64,6 +67,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
       <main className="space-y-3 pt-4">
         <Today />
         <UpcomingStrip isCoach={isCoach}>{upcoming?.points.length ? <Points points={upcoming.points} note="이번 경기 계획" /> : null}</UpcomingStrip>
+        {teamStyleCard}
         <div className="card p-6 text-center">
           <p className="font-medium">첫 경기를 기록하면 여기에 지금 상황과 다음 할 일이 떠요</p>
           <p className="mt-1 text-sm text-muted">경기 후 5분이면 돼요. 출석 → 골·실점 → 메모 순서예요.</p>
@@ -152,6 +156,9 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
           <Points points={focus} note={`${formatMatchDate(latest.played_on)} ${latest.opponent}전에서 정한 것${upcoming && isCoach ? " · 계획에서 가져올 수 있어요" : ""}`} />
         ) : null}
       </UpcomingStrip>
+
+      {/* 우리 팀 축구 유형 + 시뮬레이션 (정현님 12/10: 유형은 홈에서 팀에 하나) */}
+      {teamStyleCard}
 
       {/* 2. 신호: 켜진 것만. 없으면 조용히 한 줄 */}
       {absent.length + causes.length > 0 ? (

@@ -30,7 +30,7 @@ export function PlanForm({
   /** 출석 체크 칸 (누르면 바로 저장돼서 아래 저장 버튼과 상관없다) */
   attendance: React.ReactNode;
   /** 카드 안에서 바로 여는 작전판 편집기 데이터 */
-  boardEditor: { initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null };
+  boardEditor: { initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null; teamStyle: string | null };
 }) {
   // 정현님 12/10: 처음엔 한 칸, '+ 포인트 추가'로 늘린다 (최대 MAX_NEXT_FOCUS)
   const pad = (xs: string[]) => {

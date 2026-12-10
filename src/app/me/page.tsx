@@ -12,6 +12,9 @@ import { getMyCheckin, loadSetPlays } from "@/lib/conditioning-data";
 import { CheckinCard } from "./checkin-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
+import { StyleSim, StyleSummary } from "@/components/style-sim";
+import { loadTeamStyle } from "@/lib/team";
+import { coachStyle } from "@/lib/tactics";
 
 export const metadata = { title: "내 기록 · pitch-note" };
 
@@ -25,6 +28,8 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
     getMyCheckin(),
     loadSetPlays(),
   ]);
+  // 우리 팀 축구 유형: 선수는 언제든 시뮬레이션해 본다 (정현님 12/10)
+  const teamStyle = await loadTeamStyle();
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
@@ -56,6 +61,17 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
         </section>
       )}
       {next && <WarmupCard />}
+
+      {teamStyle && (
+        <section className="card space-y-3 p-4">
+          <h2 className="text-sm font-semibold">
+            우리 팀 축구 <span className="font-normal text-pitch">{coachStyle(teamStyle)?.kind}</span>
+          </h2>
+          <StyleSummary styleId={teamStyle} />
+          <p className="text-xs text-muted">우리 공·상대 공으로 시작해서 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.</p>
+          <StyleSim styleId={teamStyle} />
+        </section>
+      )}
 
       {checkin?.answered && <CheckinCard c={checkin} />}
 

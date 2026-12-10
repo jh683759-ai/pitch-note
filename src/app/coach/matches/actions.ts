@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role";
-import { namesFor, stylePlays } from "@/lib/set-play-board";
+import { saveStyleSetPlays } from "@/lib/team-set-plays";
+import { loadTeamStyle } from "@/lib/team";
 import {
   friendlyMatchError,
   MAX_NEXT_FOCUS,
@@ -348,38 +349,10 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_tactic_boards", { p_match_id: matchId, p_boards: clean });
   if (error) return { error: friendlyMatchError(error) };
-  const setErr = await saveStyleSetPlays(supabase, clean[0]);
+  // 세트피스 약속 = 팀 축구 유형 약속, 인원·선수 이름은 이 경기 첫 작전판 (정현님 12/10)
+  const setErr = await saveStyleSetPlays(supabase, await loadTeamStyle(), clean[0]);
   refresh(matchId);
   return { error: setErr };
-}
-
-/**
- * 세트피스 약속 = 첫 작전판의 축구 유형 약속 (정현님 12/10: 손으로 고치지 않는다).
- * 선수 화면(내 기록·경기 전)이 set_plays를 읽으니 작전판을 저장할 때 같이 바꾼다.
- * 판은 약속 번호·인원·선수 이름만 저장하고 그림은 읽을 때 코드로 다시 그린다 (loadSetPlays).
- * 유형을 안 골랐으면 그대로 둔다.
- */
-async function saveStyleSetPlays(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  board: { players: number; extras: { style?: string | null }; spots: { position: string; player_id: string | null }[] } | undefined,
-): Promise<string | null> {
-  const style = board?.extras.style;
-  const plays = stylePlays(style, board?.players ?? DEFAULT_PLAYERS);
-  if (!board || !style || !plays.length) return null;
-  const ids = board.spots.map((s) => s.player_id).filter((x): x is string => !!x);
-  const { data: people } = ids.length ? await supabase.from("players").select("id, name").in("id", ids) : { data: [] };
-  const name = new Map((people ?? []).map((p) => [p.id, p.name]));
-  const spots = board.spots.map((s) => ({ position: s.position, name: (s.player_id && name.get(s.player_id)) || null }));
-  const { error } = await supabase.rpc("save_set_plays", {
-    p_plays: plays.map((p, i) => ({
-      situation: p.situation,
-      side: p.side,
-      title: p.title,
-      steps: p.steps,
-      board: { tpl: style, i, players: board.players, names: namesFor(p.board.labels, spots) },
-    })),
-  });
-  return error ? "작전판은 저장했지만 세트피스 약속은 저장하지 못했어요. 다시 저장해 주세요." : null;
 }
 
 /** 감독이 대신 참석 응답 (계정 없는 선수, 단톡방으로 답한 선수). answer=null이면 응답 지우기 */
