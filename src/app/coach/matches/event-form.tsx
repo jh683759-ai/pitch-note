@@ -159,12 +159,8 @@ export function EventForm({
 
       <Field
         label={`그 순간 코트 위 필드 4명`}
-        hint={
-          <span className={v.onCourt.length === MAX_ON_COURT ? "text-pitch" : ""}>
-            {v.onCourt.length}명 고름 ({MAX_ON_COURT}명까지)
-            {prefilledFromLast && v.onCourt.length > 0 ? " · 직전 기록 그대로" : ""}
-          </span>
-        }
+        // 정현님 12/10: 몇 명 골랐는지는 안 보여 준다 (4명이 차면 나머지는 눌리지 않는다)
+        hint={prefilledFromLast && v.onCourt.length > 0 ? "직전 기록 그대로" : undefined}
       >
         <Grid>
           {fieldPlayers.map((p) => {

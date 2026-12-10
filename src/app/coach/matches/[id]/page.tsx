@@ -366,8 +366,6 @@ function EventRow({
                   .map((id) => n(id))
                   .join(" ")}`
               : "코트 위 미입력"}
-            {/* 정현님 12/10 '1/4는 뭐야': 숫자 대신 글로 */}
-            {e.onCourt.length > 0 && e.onCourt.length < 4 ? ` (4명 중 ${e.onCourt.length}명만 적음)` : ""}
             {e.goalkeeper_id ? ` · GK ${n(e.goalkeeper_id)}` : ""}
           </span>
         </span>
