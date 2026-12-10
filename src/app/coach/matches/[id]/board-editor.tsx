@@ -860,11 +860,7 @@ export function BoardEditor({
             </p>
           )}
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
-          {style && !preview && (
-            <p className="rounded-lg bg-pitch-soft/60 px-2 py-1.5 text-[11px] leading-snug">
-              <b className="text-pitch">★ {style.kind}</b> {simSit === "attack" ? COACH_WHY[style.id] : style.concept[simSit]}
-            </p>
-          )}
+          {/* 정현님 12/10: 선택지 위 「★ 유형 한 줄」도 뺐다 */}
           <ol className="space-y-1.5">
             {options.map((o, i) => {
               const on = preview?.key === o.key;
