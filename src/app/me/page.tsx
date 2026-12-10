@@ -32,6 +32,11 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
   // 우리 팀 축구 유형: 선수는 언제든 시뮬레이션해 본다 (정현님 12/10)
   const teamStyle = await loadTeamStyle();
   const teamPlayers = teamStyle ? await loadTeamPlayers() : 0;
+  // 다음 경기 첫 작전판(팀 공개)에 감독이 넣은 선수 이름 → 시뮬레이션에도 (정현님 12/10)
+  const firstBoard = next?.boards[0]?.spots;
+  const lineup = firstBoard?.some((sp) => sp.name)
+    ? firstBoard.map((sp) => ({ position: sp.position, name: sp.name, jersey: sp.jersey }))
+    : undefined;
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
@@ -70,8 +75,11 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
             우리 팀 축구 <span className="font-normal text-pitch">{coachStyle(teamStyle)?.kind}</span>
           </h2>
           <StyleSummary styleId={teamStyle} />
-          <p className="text-xs text-muted">우리 공·상대 공으로 시작해서 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.</p>
-          <StyleSim styleId={teamStyle} players={teamPlayers} />
+          <p className="text-xs text-muted">
+            우리 공·상대 공으로 시작해서 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.
+            {lineup ? ` 다음 경기 vs ${next?.opponent} 작전판 이름 그대로예요.` : ""}
+          </p>
+          <StyleSim styleId={teamStyle} players={teamPlayers} lineup={lineup} />
           {/* 다음 경기가 없어도 세트피스 약속은 늘 본다 (정현님 12/10). 저장된 약속(감독 작전판 선수 이름)이 있으면 그것, 없으면 유형 약속 */}
           {!(next && plays.length > 0) && (
             <div className="space-y-3 border-t border-line pt-3">
