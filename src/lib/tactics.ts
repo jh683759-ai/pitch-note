@@ -2903,6 +2903,34 @@ export function ourBlockTargets(
     x: clampPct(50 + (p.x - 50) * st.width + sx),
     y: clampPct(Math.min(st.deep, front + (top - p.y) * st.space)), // 줄 사이 좁게 (풋살 블록은 촘촘)
   }));
+  // 12/10 버그: 너무 촘촘하면 선수 원이 겹쳐 spreadOurs가 한 명을 측면 끝으로 밀어냈다 → 자리끼리(GK 포함) 16 이상 띄운다
+  const SPACE = 16;
+  const gk = { x: 50, y: 92 };
+  for (let it = 0; it < 12; it++) {
+    let moved = false;
+    for (let i = 0; i < spots.length; i++) {
+      for (let j = -1; j < spots.length; j++) {
+        if (j === i) continue;
+        const a = spots[i];
+        const z = j < 0 ? gk : spots[j];
+        const dx = a.x - z.x;
+        const dy = (a.y - z.y) * 1.5;
+        const d = Math.hypot(dx, dy);
+        if (d >= SPACE) continue;
+        // 같은 줄이면 옆으로, 아니면 서로 반대쪽으로 (GK에게선 혼자 비킨다)
+        const [ux, uy] = d < 0.5 ? [i % 2 ? 1 : -1, 0] : [dx / d, dy / d];
+        const push = (SPACE - d) / (j < 0 ? 1 : 2);
+        a.x = clampPct(a.x + ux * push);
+        a.y = clampPct(a.y + (uy * push) / 1.5);
+        if (j >= 0) {
+          z.x = clampPct(z.x - ux * push);
+          z.y = clampPct(z.y - (uy * push) / 1.5);
+        }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
   // 제곱 거리: 한 명이 멀리 뛰는 것보다 다 같이 조금씩 옮기는 쪽을 고른다
   const d = (a: Move, z: Move) => (a.x - z.x) ** 2 + ((a.y - z.y) * 1.5) ** 2;
   const out: Record<number, Move> = {};
@@ -3080,7 +3108,9 @@ export function defendOptions(
       });
     }
     // 바깥으로 몰기 (가운데 쪽에서 붙어 측면으로)
-    if (p1 && !wide) {
+    // 12/10: 멀리 있으면 몰기·가두기는 못 한다 (한 번에 상대 구석까지 순간이동하던 것)
+    const reach = (sl: { slot: number } | undefined, lim: number) => !!sl && d(ours.get(sl.slot)!, B) < lim;
+    if (p1 && !wide && reach(p1, 34)) {
       const carried = { x: clampPct(B.x - inward * 22), y: clampPct(B.y + 6) };
       out.push({
         key: "force",
@@ -3095,7 +3125,7 @@ export function defendOptions(
       });
     }
     // 측면에서 둘이 가두기 → 뺏는다
-    if (p1 && p2 && wide) {
+    if (p1 && p2 && wide && reach(p1, 30) && reach(p2, 40)) {
       const a = goalSide(B, inward * 4);
       const c = { x: clampPct(B.x + inward * 10), y: clampPct(B.y - 2) };
       out.push({
@@ -3126,6 +3156,13 @@ export function defendOptions(
           .map((o, i) => ({ o, i }))
           .filter(({ i }) => i !== hi && i !== r.i)
           .sort((a, z) => a.o.y - z.o.y)[0];
+        // 12/10: 패스 길까지 너무 멀면 한 번에 못 간다 (반쯤만 간다)
+        const far = d(ours.get(guard.slot)!, mid) > 30;
+        if (far) {
+          const g0 = ours.get(guard.slot)!;
+          mid.x = clampPct(g0.x + (mid.x - g0.x) * 0.5);
+          mid.y = clampPct(g0.y + (mid.y - g0.y) * 0.5);
+        }
         out.push({
           key: "cover",
           name: "패스 길 막기",
