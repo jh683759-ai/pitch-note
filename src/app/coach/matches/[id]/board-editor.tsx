@@ -356,16 +356,28 @@ export function BoardEditor({
   // 공이 움직이면 상대도 공 쪽으로 움직인다
   // 처음에도 상대가 우리 선수(GK 포함) 위에 겹치지 않게
   // 수비·수비 전환은 상대가 공을 가진 시뮬레이션: 상대 자리는 고른 선택지의 반응대로
+  // 우리 공: 상대는 우리 선수를 한 명씩 맡아 골문 쪽에 선다 (12/10). 공격 전환은 막 뺏은 순간이라 첫 단계는 그 자리, 두 단계에 걸쳐 돌아온다
+  // 마크맨은 한 박자 늦게: 지난 단계 자리 → 지금 자리의 45%만 따라온다 (뛰어 나간 선수가 그 단계엔 빠져나와 보이게)
+  const fieldView = view.filter((v) => v.slot !== 0);
+  const fieldNow = fieldView.map(posAt);
+  const fieldSeen = fieldView.map((v, k) => {
+    const prev = built > 0 ? endPos(view, bb, sit, v.slot, built - 1) : fieldNow[k];
+    return { x: prev.x + (fieldNow[k].x - prev.x) * 0.45, y: prev.y + (fieldNow[k].y - prev.y) * 0.45 };
+  });
   const oppNow = oppSim
     ? oppAt(bb, sit, built)
-    : (focus ?? 1) > 1
-      ? oppShift(opp, ballAt, sit, view.map(posAt))
-      : keepApart(opp, [...view.map(posAt), ...(ballAt ? [ballAt] : [])]);
+    : sit === "attack"
+      ? oppShift(opp, ballAt, sit, view.map(posAt), fieldNow, 1, fieldSeen)
+      : (focus ?? 1) > 1
+        ? oppShift(opp, ballAt, sit, view.map(posAt), fieldNow, Math.min(1, 0.5 * ((focus ?? 1) - 1)), fieldSeen)
+        : keepApart(opp, [...view.map(posAt), ...(ballAt ? [ballAt] : [])]);
   // 화면에 그릴 때만: 상대 ✕가 우리 선수 이름을 가리지 않게 비켜 그린다. 공 가진 상대는 공과 같이 그대로 (12/8 맥 화면 점검)
   const oursShown = view.map((v) => endPos(view, bb, sit, v.slot, built));
   const oppBallAt = oppSim ? storedBall.at(-1) : undefined;
   // 겹침이 가장 적은 가까운 자리를 고른다 (반지름: 선수 12.5, 상대 10.5, 공 7 — 판 가로 100 기준, 세로는 ×1.5)
   const oppShow = (() => {
+    // 우리 공 시뮬레이션은 겹친 그대로 그린다 (정현님 12/10: 겹치는 건 자연스럽다). 우리 선수가 ✕ 위에 그려져 이름은 보인다
+    if (!oppSim) return oppNow;
     const tokens: { x: number; y: number; r: number }[] = [
       ...oursShown.map((p) => ({ ...p, r: 12.5 })),
       ...(ballAt ? [{ ...ballAt, r: 7 }] : []),

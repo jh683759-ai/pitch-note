@@ -233,9 +233,109 @@ export function playBall(
  * 재생 중 상대 움직임: 공 쪽으로 미끄러진다. 우리 공이면 가장 가까운 상대가 공에 붙고(압박) 나머지는 공 쪽으로 좁힌다.
  * 상대 공이면 공 가진 상대만 공을 따라가고 나머지는 조금 앞으로.
  */
-export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation, ours: Move[] = []): Move[] {
+export function oppShift(
+  opp: Move[],
+  ballAt: Move | undefined,
+  sit: Situation,
+  ours: Move[] = [],
+  /** 우리 필드 선수 지금 자리 (GK 빼고). 주면 우리 공일 때 상대가 사람을 따라 막는다 */
+  field?: Move[],
+  /** 상대가 자리 잡은 정도 0~1 (공격 전환 직후엔 아직 덜 돌아옴) */
+  settle = 1,
+  /** 상대가 본 우리 선수 자리 (한 박자 늦게: 지난 단계 → 지금 사이). 없으면 field */
+  seen?: Move[],
+): Move[] {
   if (!ballAt) return opp;
+  if (field?.length && ourBall(sit)) {
+    // 정현님 12/10: 겹쳐도 된다. 붙어 있다가 어떻게 빠져나오는지가 중요 → 비켜 세우지 않는다
+    const target = markShift(opp, ballAt, field, seen ?? field);
+    return opp.map((o, i) => ({
+      x: clampPct(o.x + (target[i].x - o.x) * settle),
+      y: clampPct(o.y + (target[i].y - o.y) * settle),
+    }));
+  }
   return keepApart(oppMove(opp, ballAt, sit), [...ours, ballAt]);
+}
+
+/**
+ * 우리 공일 때 상대 수비 (정현님 12/10: "상대 수비가 자연스럽게 안 움직인다").
+ * 풋살 기본 수비(사람 마크 + 공 쪽으로 좁히기)를 단순하게:
+ * - 필드 상대마다 우리 선수 한 명을 맡는다. 공 가진 선수·골문에 가까운 선수부터 맡고, 짝은 이동 거리 합이 가장 짧게
+ * - 마크맨은 맡은 선수와 상대 골문 사이(골문 쪽)에 선다. 공 가진 선수에겐 바짝, 나머지는 한 걸음 떨어져 공 쪽으로 기운다
+ * - 공에서 먼 선수를 맡은 상대는 안쪽(가운데)·뒤로 좁혀 도와준다
+ * - [판단] 아마추어 상대는 미드블록: 하프라인 조금 넘어까지만 올라오고, 공 가진 선수에게 붙는 한 명만 더 올라온다
+ * - GK는 골문 앞에서 공 쪽으로만 옆걸음
+ * - 마크맨은 한 박자 늦다(seen): 우리 선수가 뛰어 나가면 그 단계엔 등 뒤에 남는다 = 빠져나온 장면
+ */
+function markShift(opp: Move[], ball: Move, field: Move[], seen: Move[]): Move[] {
+  const goal = { x: 50, y: 0 };
+  const dist = (a: Move, b: Move) => Math.hypot(a.x - b.x, (a.y - b.y) * 1.5);
+  const defs = opp.map((_, i) => i).slice(1);
+  const holder = field.reduce(
+    (best, p, i) => (dist(p, ball) < 8 && (best < 0 || dist(p, ball) < dist(field[best], ball)) ? i : best),
+    -1,
+  );
+  // 위험한 순서: 공 가진 선수 → 골문에 가까운 선수
+  const marked = field
+    .map((p, i) => ({ i, t: i === holder ? -1 : dist(p, goal) }))
+    .sort((a, b) => a.t - b.t)
+    .map((a) => a.i)
+    .slice(0, Math.min(defs.length, field.length));
+  // 짝짓기: 상대 기본 자리에서 맡을 선수까지 거리 합이 가장 짧게 (적으면 전부 따져 보고, 많으면 가까운 순)
+  const pair = new Map<number, number>(); // 상대 index → 우리 field index
+  if (marked.length <= 6) {
+    let bestCost = Infinity;
+    let bestPerm: number[] = [];
+    const perm: number[] = [];
+    const walk = (cost: number) => {
+      if (cost >= bestCost) return;
+      if (perm.length === marked.length) {
+        bestCost = cost;
+        bestPerm = [...perm];
+        return;
+      }
+      for (const d of defs) {
+        if (perm.includes(d)) continue;
+        perm.push(d);
+        walk(cost + dist(opp[d], field[marked[perm.length - 1]]));
+        perm.pop();
+      }
+    };
+    walk(0);
+    bestPerm.forEach((d, k) => pair.set(d, marked[k]));
+  } else {
+    const free = new Set(defs);
+    for (const a of marked) {
+      const d = [...free].reduce((x, y) => (dist(opp[y], field[a]) < dist(opp[x], field[a]) ? y : x));
+      free.delete(d);
+      pair.set(d, a);
+    }
+  }
+  return opp.map((o, i) => {
+    if (i === 0) return { x: clampPct(50 + Math.max(-12, Math.min(12, (ball.x - 50) * 0.3))), y: o.y };
+    const a = pair.get(i);
+    // 남는 상대: 공과 골문 사이 가운데를 지킨다
+    if (a == null) return { x: clampPct(50 + (ball.x - 50) * 0.4), y: clampPct(Math.min(40, 10 + (ball.y - 10) * 0.35)) };
+    const press = a === holder;
+    // 공 가진 선수에겐 지금 자리로 붙고, 나머지는 한 박자 늦게 본 자리로
+    const p = press ? field[a] : seen[a];
+    // 골문 쪽 방향 (세로는 판 비율 1.5)
+    const dx = goal.x - p.x;
+    const dy = (goal.y - p.y) * 1.5;
+    const len = Math.hypot(dx, dy) || 1;
+    const gap = press ? 7 : 10;
+    let x = p.x + (dx / len) * gap;
+    let y = p.y + (dy / len) * (gap / 1.5);
+    if (!press) {
+      // 공 쪽으로 기울기 + 공에서 멀면 안쪽·뒤로 좁히기
+      const far = Math.max(0, Math.min(1, (dist(p, ball) - 25) / 40));
+      x += (ball.x - x) * (0.12 + 0.18 * far) + (50 - x) * 0.25 * far;
+      y -= 4 * far;
+    }
+    // 미드블록: 공 가진 선수에게 붙는 한 명만 조금 더 나온다
+    y = Math.min(y, press ? 72 : 60);
+    return { x: clampPct(x), y: clampPct(y) };
+  });
 }
 
 /** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
