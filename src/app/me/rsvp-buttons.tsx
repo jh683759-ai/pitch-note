@@ -1,22 +1,28 @@
 "use client";
 
-import { useOptimistic, useTransition, useState } from "react";
+import { useEffect, useTransition, useState } from "react";
 import { RSVP, type RsvpAnswer } from "@/lib/matches";
 import { setMyRsvp } from "./actions";
 
 /** 갈게요 / 못 가요 둘 중 하나. 누르면 바로 저장 (다시 눌러 비우지 않는다). */
 export function RsvpButtons({ matchId, answer }: { matchId: string; answer: RsvpAnswer | null }) {
-  const [shown, setShown] = useOptimistic(answer);
+  // 고른 값을 화면에 그대로 둔다 (정현님 12/10: 다시 누르면 취소되는 것처럼 보였다 — 낙관적 표시가 서버 값 오기 전에 풀려서)
+  const [shown, setShown] = useState(answer);
+  useEffect(() => setShown(answer), [answer]);
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
 
-  const press = (v: RsvpAnswer) =>
+  const press = (v: RsvpAnswer) => {
+    // 갈게요·못 가요 둘 중 하나. 이미 고른 걸 다시 눌러도 그대로
+    if (shown === v) return;
+    const before = shown;
+    setShown(v);
     start(async () => {
-      // 정현님 12/10: 갈게요·못 가요 둘 중 하나. 다시 눌러 비우는 선택지는 없다
-      if (shown === v) return;
-      setShown(v);
-      setError((await setMyRsvp(matchId, v)).error);
+      const res = await setMyRsvp(matchId, v);
+      if (res.error) setShown(before);
+      setError(res.error);
     });
+  };
 
   return (
     <div>

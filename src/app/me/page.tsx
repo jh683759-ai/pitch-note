@@ -61,7 +61,8 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
           <SetPlaysList plays={plays} />
         </section>
       )}
-      {next && <WarmupCard />}
+      {/* 정현님 12/10: 워밍업은 감독 화면처럼 펼쳐 둔다 */}
+      {next && <WarmupCard open />}
 
       {teamStyle && (
         <section className="card space-y-3 p-4">
