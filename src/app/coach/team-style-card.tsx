@@ -73,9 +73,10 @@ export function TeamStyleCard({ styleId, players }: { styleId: string | null; pl
           ))}
         </div>
       )}
-      {changed && (
+      {/* 저장 버튼은 늘 보인다 (정현님 12/10 '저장 버튼은 어디 있어?'). 바꾼 게 없으면 눌리지 않는다 */}
+      {draft && (
         <div className="flex gap-2">
-          {saved && (
+          {changed && saved && (
             <button
               type="button"
               onClick={() => {
@@ -87,8 +88,8 @@ export function TeamStyleCard({ styleId, players }: { styleId: string | null; pl
               취소
             </button>
           )}
-          <button type="button" disabled={pending || !draft} onClick={save} className="btn-primary flex-1">
-            {pending ? "저장 중…" : `이 유형·${draftPlayers}명으로 저장`}
+          <button type="button" disabled={pending || !changed} onClick={save} className="btn-primary flex-1 disabled:opacity-50">
+            {pending ? "저장 중…" : changed ? `이 유형·${draftPlayers}명으로 저장` : `저장됨 · ${cur?.kind ?? ""} ${savedPlayers}명`}
           </button>
         </div>
       )}
