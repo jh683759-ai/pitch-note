@@ -3,8 +3,7 @@ import { dDayLabel, formatKickoff, formatMatchDate, matchTypeLabel, resultOf } f
 import { loadMatch, nameMap, type EventWithDetails } from "../load";
 import { BackLink } from "../ui";
 import { ScoreEditor } from "./score-editor";
-import { createClient } from "@/lib/supabase/server";
-import { sharePath, siteUrl } from "@/lib/site";
+import { siteUrl } from "@/lib/site";
 import { CopyButton } from "../../share/share-controls";
 import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
@@ -39,15 +38,7 @@ export default async function MatchPage({
   const [{ match, roster, events, tags, notes }, role, staff] = await Promise.all([loadMatch(id), getRole(), staffNames()]);
   const isCoach = role === "coach";
   const scheduled = match.status === "scheduled";
-  const supabase = await createClient();
-  const { data: link } = await supabase
-    .from("share_links")
-    .select("token")
-    .is("revoked_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const shareUrl = link ? `${await siteUrl()}${sharePath(link.token, { match: id })}` : null;
+  const site = await siteUrl();
 
   const names = nameMap(roster.map((r) => r.player));
   // 코트 위 4명은 누른 순서가 아니라 명단 순서(등번호)로 보여줘야 골마다 비교하기 쉽다
@@ -110,7 +101,7 @@ export default async function MatchPage({
 
       {stage === "attendance" && (
         <>
-          <AttendanceStage match={match} isCoach={isCoach} />
+          <AttendanceStage match={match} isCoach={isCoach} site={site} />
           <StageDone matchId={id} stage={0} done={done("attendance")} />
         </>
       )}
@@ -174,21 +165,12 @@ export default async function MatchPage({
               <p className="text-sm font-medium text-pitch">기록 완료. 수고하셨어요!</p>
               {!isCoach ? (
                 <p className="mt-1 text-xs text-muted">메모와 MVP는 감독이 정리해서 선수들에게 공유해요.</p>
-              ) : shareUrl ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <CopyButton text={shareUrl} label="단톡방용 리뷰 링크 복사" className="btn-primary min-h-10 flex-1 text-sm" />
-                  <a href={shareUrl} target="_blank" rel="noreferrer" className="btn-ghost min-h-10 px-3 text-sm">
-                    미리보기
-                  </a>
-                </div>
               ) : (
-                <p className="mt-1 text-xs text-muted">
-                  선수들과 나누려면{" "}
-                  <Link href="/coach" className="underline">
-                    홈에서 공유 링크
-                  </Link>
-                  를 먼저 만드세요.
-                </p>
+                // 정현님 12/10: 선수는 계정으로. 로그인하면 이 경기 화면(감독 리뷰 + 내 노트)으로 바로 간다
+                <div className="mt-2 space-y-1">
+                  <CopyButton text={`${site}/me/m/${id}`} label="단톡방용 경기 링크 복사" className="btn-primary min-h-10 w-full text-sm" />
+                  <p className="text-xs text-muted">선수는 로그인해서 감독 리뷰를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
+                </div>
               )}
               {isCoach && <p className="mt-2 text-xs text-muted">선수 화면에는 &lsquo;팀 공개&rsquo; 메모와 MVP만 보여요.</p>}
             </div>
