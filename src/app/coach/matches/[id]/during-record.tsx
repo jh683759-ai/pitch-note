@@ -16,7 +16,7 @@ export async function InlineEvent({ matchId }: { matchId: string }) {
   if (played.length === 0)
     return (
       <p className="text-sm text-muted">
-        출전한 선수가 없어요. <a href={`/coach/matches/${matchId}?t=attendance`} className="underline">&lsquo;출석 체크&rsquo; 칩</a>에서 갈게요를 누르면 출전으로 들어가요.
+        출전한 선수가 없어요. <a href={`/coach/matches/${matchId}?t=attendance`} className="underline">&lsquo;출석 체크&rsquo; 칩</a>에서 참가를 누르면 출전으로 들어가요.
       </p>
     );
   const last = events.at(-1);

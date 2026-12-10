@@ -5,7 +5,7 @@ import { RsvpBoard } from "./rsvp-board";
 
 /**
  * 경기 화면 맨 앞 칩 「출석 체크」 (정현님 12/10: 경기 전·중·후 앞에 따로).
- * 시작 전 = 참석 응답(갈게요·못 가요), 시작한 경기 = 실제 출석(출전·벤치·불참). 누르면 바로 저장. 감독만 고치고 기록원은 읽기만.
+ * 버튼은 참가·미참가 두 개 (시작 전 = 참석 응답, 시작한 경기 = 실제 출석). 누르면 바로 저장. 감독만 고치고 기록원은 읽기만.
  */
 export async function AttendanceStage({ match, isCoach }: { match: Match; isCoach: boolean }) {
   const editable = isCoach;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ATTENDANCE, RSVP, type AttendanceStatus, type RsvpAnswer } from "@/lib/matches";
+import { type AttendanceStatus, type RsvpAnswer } from "@/lib/matches";
 import { addGuest, finishMatch, setAttendanceFor, setRsvpForPlayer } from "../actions";
 import { ErrorBox } from "../ui";
 
@@ -26,7 +26,8 @@ const TONE: Record<string, string> = {
 
 /**
  * 출석 체크. 경기 전 = 참석 응답(갈게요·못 가요), 감독은 단톡방으로 답한 선수를 대신 눌러 준다.
- * 경기를 시작하면(started) 실제 출석(출전·벤치·불참)을 바로 바꾼다. 오늘 온 용병도 여기서 추가 (정현님 12/10).
+ * 경기를 시작하면(started) 실제 출석을 바로 바꾼다. 오늘 온 용병도 여기서 추가 (정현님 12/10).
+ * 버튼은 참가·미참가 두 개만 (정현님 12/10). 시작 전 = 참석 응답 yes/no, 시작 뒤 = 출석 played/absent (벤치는 버튼에서 뺌)
  */
 export function RsvpBoard({ matchId, rows: initial, editable, started = false }: { matchId: string; rows: Row[]; editable: boolean; started?: boolean }) {
   const [rows, setRows] = useState(initial);
@@ -70,7 +71,15 @@ export function RsvpBoard({ matchId, rows: initial, editable, started = false }:
       setError(null);
     });
 
-  const options: { value: string; label: string }[] = started ? [...ATTENDANCE] : [...RSVP];
+  const options: { value: string; label: string }[] = started
+    ? [
+        { value: "played", label: "참가" },
+        { value: "absent", label: "미참가" },
+      ]
+    : [
+        { value: "yes", label: "참가" },
+        { value: "no", label: "미참가" },
+      ];
   const current = (r: Row) => (started ? (r.status ?? null) : r.answer);
   const count = (v: string) => rows.filter((r) => current(r) === v).length;
   const none = rows.filter((r) => !current(r) && !r.guest);
@@ -80,18 +89,19 @@ export function RsvpBoard({ matchId, rows: initial, editable, started = false }:
       <p className="text-sm">
         {started ? (
           <>
-            <span className="font-semibold text-pitch">출전 {count("played")}</span>
+            <span className="font-semibold text-pitch">참가 {count("played")}</span>
             <span className="text-muted">
               {" "}
-              · 벤치 {count("bench")} · 불참 {count("absent")}
+              · 미참가 {count("absent")}
+              {count("bench") > 0 ? ` · 벤치 ${count("bench")}` : ""}
             </span>
           </>
         ) : (
           <>
-            <span className="font-semibold text-pitch">갈게요 {count("yes")}</span>
+            <span className="font-semibold text-pitch">참가 {count("yes")}</span>
             <span className="text-muted">
               {" "}
-              · 못 가요 {count("no")} · 아직 {none.length}
+              · 미참가 {count("no")} · 아직 {none.length}
             </span>
           </>
         )}

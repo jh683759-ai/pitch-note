@@ -127,7 +127,7 @@ export default async function MatchPage({
       {stage === "during" && scheduled && (
         <div className="mt-4">
           <p className="card p-4 text-sm text-muted">
-            경기를 시작하면 여기서 출석(출전·벤치·불참)과 골·실점을 적어요. &lsquo;갈게요&rsquo;라고 한 선수가 출전 기본값이에요.
+            경기를 시작하면 여기서 골·실점을 적어요. 출석 체크에서 &lsquo;참가&rsquo;인 선수가 그대로 출전이 돼요.
           </p>
           <FinishButton matchId={id} />
         </div>
