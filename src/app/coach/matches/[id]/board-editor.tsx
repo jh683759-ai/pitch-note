@@ -819,7 +819,6 @@ export function BoardEditor({
           </button>
         )}
       </div>
-      <div className="flex gap-1.5">{restartBtns("min-h-10 flex-1 rounded-lg border border-line text-sm")}</div>
     </div>
   );
   const buildPanel = (
@@ -1276,14 +1275,8 @@ export function BoardEditor({
               </div>
               {sim && (
                 <>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {flowHist.length > 0 && (
-                  <button type="button" onClick={stepBack} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
-                    ← 이전 단계로
-                  </button>
-                )}
-                {restartBtns("min-h-10 rounded-lg border border-line px-2.5 text-xs")}
-              </div>
+              {/* 정현님 12/10: 판 아래는 다시 시작 두 개만 (이전 단계는 선택지 위에 있다) */}
+              <div className="mt-2 flex flex-wrap gap-1.5">{restartBtns("min-h-10 rounded-lg border border-line px-2.5 text-xs")}</div>
               <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
               {ball.length > 1 && (
                 <p className="mt-1 text-center text-xs text-muted tabular-nums">
