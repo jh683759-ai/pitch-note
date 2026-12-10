@@ -83,7 +83,8 @@ export async function PrepExtras({ matchId, isCoach }: { matchId: string; isCoac
         )}
       </section>
 
-      <WarmupCard />
+      {/* 정현님 12/10: 세트피스처럼 펼쳐 둔다 (접기는 그대로 된다) */}
+      <WarmupCard open />
     </div>
   );
 }
