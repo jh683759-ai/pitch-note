@@ -934,6 +934,8 @@ const ALL_COACH_STYLES: CoachStyle[] = [
  * 예전에 저장된 판은 가장 가까운 감독으로 읽는다 (안첼로티 레알의 측면 1:1·안으로 치고 들어오기 → 퍼거슨형).
  */
 export const COACH_MERGED: Record<string, string> = { mourinho: "simeone", ancelotti: "ferguson" };
+/** 작전판에서 축구 유형을 고르면 window에 알리는 이벤트 (detail = 유형 id). 아래 세트피스 약속이 따라온다 */
+export const STYLE_EVENT = "pitchnote:style";
 export const COACH_STYLES: CoachStyle[] = ALL_COACH_STYLES.filter((c) => !(c.id in COACH_MERGED));
 export const coachStyle = (id: string | null | undefined) => COACH_STYLES.find((c) => c.id === id) ?? null;
 

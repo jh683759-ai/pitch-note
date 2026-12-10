@@ -31,6 +31,7 @@ import {
   TRANSITION_GUIDE,
   type Spacing,
   COACH_STYLES,
+  STYLE_EVENT,
   coachStyle,
   passSegments,
   applyTacticCard,
@@ -181,6 +182,8 @@ export function BoardEditor({
     setFlowHist([]);
     setShowStyle(false);
     touch();
+    // 아래 세트피스 약속도 이 유형으로 (저장 전이어도 바로, 정현님 12/10)
+    window.dispatchEvent(new CustomEvent(STYLE_EVENT, { detail: id }));
   };
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)

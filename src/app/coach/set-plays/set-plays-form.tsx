@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ErrorBox, StickyActions, TapChip } from "../matches/ui";
 import { SIDES, SITUATIONS } from "@/lib/conditioning";
-import { COACH_STYLES } from "@/lib/tactics";
+import { COACH_STYLES, STYLE_EVENT } from "@/lib/tactics";
 import { defaultSetBoard, sameBoard, SET_TEMPLATES, type SetBoard } from "@/lib/set-play-board";
 import { SetPlayPitchEditor } from "@/components/set-play-pitch";
 import { saveSetPlays, type SetPlayInput } from "./actions";
@@ -18,6 +18,15 @@ const blank = (situation: string, side: string): Item => {
 };
 const EMPTY: Item[] = [blank("kick_in", "attack"), blank("corner", "defense")];
 const pad = (steps: string[]) => [...steps, "", "", ""].slice(0, Math.max(3, steps.length));
+const fromTemplates = (id: string): Item[] | null => SET_TEMPLATES[id]?.map((x) => ({ ...x, steps: pad(x.steps), base: x.board })) ?? null;
+const ALL_TEMPLATES = Object.values(SET_TEMPLATES).flat();
+/** 감독이 직접 쓴 게 없다 = 비었거나, 어느 유형의 추천 약속 그대로 → 유형이 바뀌면 말없이 바꿔도 된다 */
+const replaceable = (ps: Item[]) =>
+  ps.every(
+    (p) =>
+      (!p.title.trim() && p.steps.every((x) => !x.trim())) ||
+      ALL_TEMPLATES.some((t) => t.title === p.title && t.steps.join("\n") === p.steps.filter((x) => x.trim()).join("\n") && sameBoard(t.board, p.board)),
+  );
 
 /**
  * 약속마다: 상황(킥인·코너·프리킥) × 공격/수비 → 이름 → 순서 최대 4줄.
@@ -41,6 +50,10 @@ export function SetPlaysForm({
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pending, start] = useTransition();
+  /** 작전판에서 고른 축구 유형. 위에서 바꾸면 저장 전이어도 바로 따라온다 (정현님 12/10) */
+  const [style, setStyle] = useState(styleId);
+  /** 바뀔 때마다 판들이 처음부터 저절로 재생 */
+  const [playSignal, setPlaySignal] = useState(0);
 
   const change = (f: (ps: Item[]) => Item[]) => {
     setSaved(false);
@@ -58,14 +71,32 @@ export function SetPlaysForm({
         return sameBoard(p.board, p.base) ? { ...n, board: d, base: d } : { ...n, base: d };
       }),
     );
-  /** 축구 유형 추천 약속으로 채우기 (정현님 12/9: 세트피스도 고른 유형에 맞게) */
-  const applyStyle = (id: string) => {
-    const t = SET_TEMPLATES[id];
+  /** 축구 유형 추천 약속으로 채우기 (정현님 12/9: 세트피스도 고른 유형에 맞게). 채우면 판이 저절로 재생된다 */
+  const applyStyle = (id: string, ask = true) => {
+    const t = fromTemplates(id);
     if (!t) return;
-    const filled = plays.some((p) => p.title.trim() || p.steps.some((x) => x.trim()));
-    if (filled && !window.confirm("지금 적은 약속을 이 유형의 추천 약속으로 바꿀까요?")) return;
-    change(() => t.map((x) => ({ ...x, steps: pad(x.steps), base: x.board })));
+    if (ask && !replaceable(plays) && !window.confirm("지금 적은 약속을 이 유형의 추천 약속으로 바꿀까요?")) return;
+    change(() => t);
+    setPlaySignal((x) => x + 1);
   };
+  // 정현님 12/10: 작전판처럼 축구 유형을 고르면 세트피스도 저절로. 감독이 직접 쓴 약속은 덮지 않는다 (칩에 ★만)
+  const auto = useRef({ plays, applyStyle });
+  auto.current = { plays, applyStyle };
+  const follow = (id: string | null) => {
+    setStyle(id);
+    if (id && replaceable(auto.current.plays)) auto.current.applyStyle(id, false);
+  };
+  const followRef = useRef(follow);
+  followRef.current = follow;
+  useEffect(() => {
+    if (!inline) return;
+    // 처음 열 때: 유형은 골랐는데 약속이 비어 있으면 채워서 재생
+    if (styleId && !initial.length) followRef.current(styleId);
+    const on = (e: Event) => followRef.current((e as CustomEvent<string | null>).detail);
+    window.addEventListener(STYLE_EVENT, on);
+    return () => window.removeEventListener(STYLE_EVENT, on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const save = () =>
     start(async () => {
@@ -82,17 +113,19 @@ export function SetPlaysForm({
     <div className={inline ? "space-y-3" : "space-y-4"}>
       {/* 축구 유형별 추천 약속: 누르면 판·순서까지 채운다 */}
       <div>
-        <p className="mb-1.5 text-xs text-muted">축구 유형에 맞는 추천 약속</p>
+        <p className="mb-1.5 text-xs text-muted">
+          {inline && !style ? "작전판에서 축구 유형을 고르면 추천 약속이 저절로 채워지고 움직여요" : "축구 유형에 맞는 추천 약속"}
+        </p>
         <div className="flex flex-wrap gap-1.5">
           {COACH_STYLES.filter((c) => SET_TEMPLATES[c.id]).map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => applyStyle(c.id)}
-              className={`min-h-10 rounded-lg border px-2.5 text-xs ${c.id === styleId ? "border-pitch font-semibold text-pitch" : "border-line text-muted"}`}
+              className={`min-h-10 rounded-lg border px-2.5 text-xs ${c.id === style ? "border-pitch font-semibold text-pitch" : "border-line text-muted"}`}
             >
               {c.kind}
-              {c.id === styleId && " ★"}
+              {c.id === style && " ★"}
             </button>
           ))}
         </div>
@@ -139,7 +172,10 @@ export function SetPlaysForm({
             />
           </label>
           {/* 세트피스 판: 누가 어디서 어디로 (정현님 12/9) */}
-          <SetPlayPitchEditor board={p.board} steps={p.steps} onChange={(board) => update(i, { board })} onReset={() => update(i, { board: p.base })} />
+          <SetPlayPitchEditor
+            board={p.board} steps={p.steps} onChange={(board) => update(i, { board })} onReset={() => update(i, { board: p.base })}
+            playSignal={playSignal}
+          />
           <fieldset>
             <legend className="mb-1 text-sm font-semibold">순서</legend>
             <div className="space-y-2">
