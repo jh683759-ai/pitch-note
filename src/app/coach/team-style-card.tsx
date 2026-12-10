@@ -12,28 +12,26 @@ import { setTeamStyle } from "./team-style";
  */
 export function TeamStyleCard({ styleId }: { styleId: string | null }) {
   const router = useRouter();
-  const [style, setStyle] = useState(styleId);
+  // 저장된 팀 유형 / 지금 골라 보는 유형 (정현님 12/10: 칩은 골라 보기만, 저장 버튼으로 바꾼다)
+  const [saved, setSaved] = useState(styleId);
+  const [draft, setDraft] = useState(styleId);
   const [open, setOpen] = useState(!styleId);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const [pending, start] = useTransition();
-  const cur = coachStyle(style);
+  const cur = coachStyle(draft);
+  const changed = draft !== saved;
 
-  const pick = (id: string) => {
-    if (id === style) return setOpen(false);
-    const before = style;
-    setStyle(id);
-    setOpen(false);
+  const save = () =>
     start(async () => {
-      const r = await setTeamStyle(id);
-      if (r.error) {
-        setStyle(before);
-        setError(r.error);
-      } else {
-        setError(null);
-        router.refresh();
-      }
+      const r = await setTeamStyle(draft);
+      if (r.error) return setError(r.error);
+      setError(null);
+      setSaved(draft);
+      setDone(true);
+      setOpen(false);
+      router.refresh();
     });
-  };
 
   return (
     <section className="card space-y-3 p-4">
@@ -41,29 +39,45 @@ export function TeamStyleCard({ styleId }: { styleId: string | null }) {
         <h2 className="font-semibold">
           우리 팀 축구 유형
           {cur && <span className="ml-1.5 font-normal text-pitch">{cur.kind}</span>}
+          {changed && <span className="ml-1.5 text-xs font-normal text-muted">(저장 전)</span>}
         </h2>
-        {cur && (
+        {saved && !changed && (
           <button type="button" onClick={() => setOpen((v) => !v)} className="min-h-10 px-1 text-sm text-muted">
             {open ? "접기" : "바꾸기"}
           </button>
         )}
       </div>
-      {open && (
+      {(open || changed) && (
         <div className="flex flex-wrap gap-1.5">
           {COACH_STYLES.map((c) => (
             <button
               key={c.id}
               type="button"
-              disabled={pending}
-              aria-pressed={c.id === style}
-              onClick={() => pick(c.id)}
-              className={`min-h-10 rounded-lg border px-2.5 text-sm ${c.id === style ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line"}`}
+              aria-pressed={c.id === draft}
+              onClick={() => {
+                setDraft(c.id);
+                setDone(false);
+              }}
+              className={`min-h-10 rounded-lg border px-2.5 text-sm ${c.id === draft ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line"}`}
             >
               {c.kind}
             </button>
           ))}
         </div>
       )}
+      {changed && (
+        <div className="flex gap-2">
+          {saved && (
+            <button type="button" onClick={() => setDraft(saved)} className="btn-ghost flex-1">
+              취소
+            </button>
+          )}
+          <button type="button" disabled={pending || !draft} onClick={save} className="btn-primary flex-1">
+            {pending ? "저장 중…" : "이 유형으로 저장"}
+          </button>
+        </div>
+      )}
+      {done && !changed && <p className="text-sm text-pitch">저장했어요. 경기 작전판·세트피스 약속·선수 화면이 이 유형을 따라가요.</p>}
       {error && <p className="text-sm text-danger">{error}</p>}
       {cur ? (
         <>
@@ -72,7 +86,7 @@ export function TeamStyleCard({ styleId }: { styleId: string | null }) {
           <StyleSim styleId={cur.id} />
         </>
       ) : (
-        <p className="text-sm text-muted">하나 고르면 경기 작전판·세트피스 약속·선수 화면이 이 유형을 따라가요.</p>
+        <p className="text-sm text-muted">하나 골라 보고 저장하면 경기 작전판·세트피스 약속·선수 화면이 이 유형을 따라가요.</p>
       )}
     </section>
   );
