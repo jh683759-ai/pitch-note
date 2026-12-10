@@ -17,8 +17,7 @@ import {
   situationOf,
   SITUATIONS,
   cardsFor,
-  oppShift,
-  keepApart,
+  oppTrack,
   autoOpp,
   playBall,
   formOf,
@@ -353,24 +352,23 @@ export function BoardEditor({
     return ms[ms.length - 1];
   };
   const ballAt = focus != null ? ball[Math.min(focus - 1, ball.length - 1)] : ball[0];
-  // 공이 움직이면 상대도 공 쪽으로 움직인다
-  // 처음에도 상대가 우리 선수(GK 포함) 위에 겹치지 않게
   // 수비·수비 전환은 상대가 공을 가진 시뮬레이션: 상대 자리는 고른 선택지의 반응대로
-  // 우리 공: 상대는 우리 선수를 한 명씩 맡아 골문 쪽에 선다 (12/10). 공격 전환은 막 뺏은 순간이라 첫 단계는 그 자리, 두 단계에 걸쳐 돌아온다
-  // 마크맨은 한 박자 늦게: 지난 단계 자리 → 지금 자리의 45%만 따라온다 (뛰어 나간 선수가 그 단계엔 빠져나와 보이게)
+  // 우리 공(공격·공격 전환): 상대는 미드블록으로 막는다. 처음부터 지금 단계까지 이어서 움직여서
+  // 할 일이 안 바뀌면 제자리, 멀리 뛰어 나간 선수는 그 단계엔 빠져나온다 (12/10, oppTrack).
+  // 공격 전환은 막 뺏은 순간이라 처음엔 그 자리에서 돌아오기 시작한다
   const fieldView = view.filter((v) => v.slot !== 0);
-  const fieldNow = fieldView.map(posAt);
-  const fieldSeen = fieldView.map((v, k) => {
-    const prev = built > 0 ? endPos(view, bb, sit, v.slot, built - 1) : fieldNow[k];
-    return { x: prev.x + (fieldNow[k].x - prev.x) * 0.45, y: prev.y + (fieldNow[k].y - prev.y) * 0.45 };
-  });
   const oppNow = oppSim
     ? oppAt(bb, sit, built)
-    : sit === "attack"
-      ? oppShift(opp, ballAt, sit, view.map(posAt), fieldNow, 1, fieldSeen)
-      : (focus ?? 1) > 1
-        ? oppShift(opp, ballAt, sit, view.map(posAt), fieldNow, Math.min(1, 0.5 * ((focus ?? 1) - 1)), fieldSeen)
-        : keepApart(opp, [...view.map(posAt), ...(ballAt ? [ballAt] : [])]);
+    : !ball.length
+      ? opp
+      : oppTrack(
+          opp,
+          Array.from({ length: built + 1 }, (_, k) => ({
+            ball: ball[Math.min(k, ball.length - 1)],
+            field: fieldView.map((v) => endPos(view, bb, sit, v.slot, k)),
+          })),
+          sit === "attack",
+        );
   // 화면에 그릴 때만: 상대 ✕가 우리 선수 이름을 가리지 않게 비켜 그린다. 공 가진 상대는 공과 같이 그대로 (12/8 맥 화면 점검)
   const oursShown = view.map((v) => endPos(view, bb, sit, v.slot, built));
   const oppBallAt = oppSim ? storedBall.at(-1) : undefined;

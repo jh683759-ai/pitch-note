@@ -230,112 +230,158 @@ export function playBall(
   return { path: shot ? [...path, GOAL] : path, shot };
 }
 /**
- * 재생 중 상대 움직임: 공 쪽으로 미끄러진다. 우리 공이면 가장 가까운 상대가 공에 붙고(압박) 나머지는 공 쪽으로 좁힌다.
- * 상대 공이면 공 가진 상대만 공을 따라가고 나머지는 조금 앞으로.
+ * 재생 중 상대 움직임 (상대 공일 때): 공 가진 상대만 공을 따라가고 나머지는 조금 앞으로.
+ * 우리 공일 때는 oppTrack을 쓴다.
  */
-export function oppShift(
-  opp: Move[],
-  ballAt: Move | undefined,
-  sit: Situation,
-  ours: Move[] = [],
-  /** 우리 필드 선수 지금 자리 (GK 빼고). 주면 우리 공일 때 상대가 사람을 따라 막는다 */
-  field?: Move[],
-  /** 상대가 자리 잡은 정도 0~1 (공격 전환 직후엔 아직 덜 돌아옴) */
-  settle = 1,
-  /** 상대가 본 우리 선수 자리 (한 박자 늦게: 지난 단계 → 지금 사이). 없으면 field */
-  seen?: Move[],
-): Move[] {
+export function oppShift(opp: Move[], ballAt: Move | undefined, sit: Situation, ours: Move[] = []): Move[] {
   if (!ballAt) return opp;
-  if (field?.length && ourBall(sit)) {
-    // 정현님 12/10: 겹쳐도 된다. 붙어 있다가 어떻게 빠져나오는지가 중요 → 비켜 세우지 않는다
-    const target = markShift(opp, ballAt, field, seen ?? field);
-    return opp.map((o, i) => ({
-      x: clampPct(o.x + (target[i].x - o.x) * settle),
-      y: clampPct(o.y + (target[i].y - o.y) * settle),
-    }));
-  }
   return keepApart(oppMove(opp, ballAt, sit), [...ours, ballAt]);
 }
 
+/** 우리 공 시뮬레이션 한 단계: 공 자리 + 우리 필드 선수(GK 빼고) 자리 */
+export type TrackFrame = { ball: Move; field: Move[] };
+
 /**
- * 우리 공일 때 상대 수비 (정현님 12/10: "상대 수비가 자연스럽게 안 움직인다").
- * 풋살 기본 수비(사람 마크 + 공 쪽으로 좁히기)를 단순하게:
- * - 필드 상대마다 우리 선수 한 명을 맡는다. 공 가진 선수·골문에 가까운 선수부터 맡고, 짝은 이동 거리 합이 가장 짧게
- * - 마크맨은 맡은 선수와 상대 골문 사이(골문 쪽)에 선다. 공 가진 선수에겐 바짝, 나머지는 한 걸음 떨어져 공 쪽으로 기운다
- * - 공에서 먼 선수를 맡은 상대는 안쪽(가운데)·뒤로 좁혀 도와준다
- * - [판단] 아마추어 상대는 미드블록: 하프라인 조금 넘어까지만 올라오고, 공 가진 선수에게 붙는 한 명만 더 올라온다
+ * 우리 공일 때 상대 수비 — 단계마다 이어서 움직인다 (정현님 12/10: "제자리면 굳이 움직이지 않는다,
+ * 상대도 효율적으로 막아야 하고 쉽게 열어 주면 안 된다").
+ * 근거: FIFA 풋살 WC 2021 분석(미드블록이 가장 흔함, 사람 마크 + 도움·커버, 엇갈리면 넘겨주기, 반대편 윙이 커버,
+ *   피보에게 가는 공은 미리 읽기), FIFA Training Centre 미드블록 훈련(가운데 두 구역에 서고, 공이 자기 진영에
+ *   들어와야 내려선다, 받는 선수에게 패스 순간 붙는다), 압박·커버·균형(FIFA Talent Coach 지역 수비).
+ * - 블록: 미드블록 대형(blockShape)이 한 덩어리로 공 쪽 옆으로 옮겨 가고, 공이 자기 진영 깊이 오면 뒤로 내려선다
+ * - 블록 앞(우리 진영 깊이) 선수는 따라 나오지 않는다. 블록 안에 들어온 선수만 가까운 수비가 맡는다
+ * - 맡은 선수는 웬만하면 계속 맡는다(엇갈려 멀어질 때만 넘겨준다). 맡은 선수와 골문 사이·공 쪽에 선다
+ * - 공 가진 선수가 블록 가까이 오면 가장 가까운 수비가 누른다(첫 수비). 우리 진영 깊이 공이 있으면 누르지 않고 기다린다
+ * - 할 일이 거의 안 바뀌면 그 자리에 그대로 있는다. 한 단계에 갈 수 있는 거리도 정해져 있어
+ *   멀리 뛰어 나간 선수는 그 단계엔 빠져나온다
+ * - [판단] 거리 숫자(블록 높이·옆 이동·한 단계 거리)는 판(가로 100) 위에서 눈으로 맞춘 값
  * - GK는 골문 앞에서 공 쪽으로만 옆걸음
- * - 마크맨은 한 박자 늦다(seen): 우리 선수가 뛰어 나가면 그 단계엔 등 뒤에 남는다 = 빠져나온 장면
  */
-function markShift(opp: Move[], ball: Move, field: Move[], seen: Move[]): Move[] {
+/**
+ * 상대 미드블록 대형 (필드 선수 n명): 하프라인 바로 위(y 46)부터 골문 앞(y 18~24)까지 두세 줄.
+ * 풋살 4명은 2-2 박스(FIFA WC 2021: 리투아니아 지역 2-2), 5명은 2-1-2, 그 이상은 세 줄로 나눈다. [판단] 줄 높이·간격
+ */
+export function blockShape(n: number): Move[] {
+  const row = (k: number, y: number, w = 32) =>
+    Array.from({ length: k }, (_, i) => ({ x: k === 1 ? 50 : Math.round(50 - w + (2 * w * i) / (k - 1)), y }));
+  if (n <= 1) return row(n, 30);
+  if (n === 2) return row(2, 32, 14);
+  if (n === 3) return [...row(1, 46), ...row(2, 26, 16)];
+  if (n === 4) return [...row(2, 44, 14), ...row(2, 24, 14)];
+  if (n === 5) return [...row(2, 46, 16), ...row(1, 33), ...row(2, 20, 16)];
+  const back = Math.ceil(n / 3);
+  const front = Math.floor(n / 3);
+  return [...row(front, 46, 30), ...row(n - back - front, 32, 34), ...row(back, 18, 30)];
+}
+
+export function oppTrack(start: Move[], frames: TrackFrame[], settled: boolean): Move[] {
   const goal = { x: 50, y: 0 };
   const dist = (a: Move, b: Move) => Math.hypot(a.x - b.x, (a.y - b.y) * 1.5);
-  const defs = opp.map((_, i) => i).slice(1);
-  const holder = field.reduce(
-    (best, p, i) => (dist(p, ball) < 8 && (best < 0 || dist(p, ball) < dist(field[best], ball)) ? i : best),
-    -1,
-  );
-  // 위험한 순서: 공 가진 선수 → 골문에 가까운 선수
-  const marked = field
-    .map((p, i) => ({ i, t: i === holder ? -1 : dist(p, goal) }))
-    .sort((a, b) => a.t - b.t)
-    .map((a) => a.i)
-    .slice(0, Math.min(defs.length, field.length));
-  // 짝짓기: 상대 기본 자리에서 맡을 선수까지 거리 합이 가장 짧게 (적으면 전부 따져 보고, 많으면 가까운 순)
-  const pair = new Map<number, number>(); // 상대 index → 우리 field index
-  if (marked.length <= 6) {
-    let bestCost = Infinity;
-    let bestPerm: number[] = [];
-    const perm: number[] = [];
-    const walk = (cost: number) => {
-      if (cost >= bestCost) return;
-      if (perm.length === marked.length) {
-        bestCost = cost;
-        bestPerm = [...perm];
-        return;
-      }
-      for (const d of defs) {
-        if (perm.includes(d)) continue;
-        perm.push(d);
-        walk(cost + dist(opp[d], field[marked[perm.length - 1]]));
-        perm.pop();
-      }
-    };
-    walk(0);
-    bestPerm.forEach((d, k) => pair.set(d, marked[k]));
-  } else {
-    const free = new Set(defs);
-    for (const a of marked) {
-      const d = [...free].reduce((x, y) => (dist(opp[y], field[a]) < dist(opp[x], field[a]) ? y : x));
-      free.delete(d);
-      pair.set(d, a);
+  const defs = start.map((_, i) => i).slice(1);
+  // 블록 자리: 지금 상대 자리에서 가장 가까운 대형 자리를 하나씩 (공격 전환 때 흩어져 있어도 가까운 자리로 돌아간다)
+  const shape = blockShape(defs.length);
+  const home: Move[] = [start[0]];
+  {
+    const free = shape.map((_, j) => j);
+    for (const d of [...defs].sort((a, b) => start[a].y - start[b].y)) {
+      const j = free.reduce((x, y) => (dist(shape[y], start[d]) < dist(shape[x], start[d]) ? y : x));
+      free.splice(free.indexOf(j), 1);
+      home[d] = shape[j];
     }
   }
-  return opp.map((o, i) => {
-    if (i === 0) return { x: clampPct(50 + Math.max(-12, Math.min(12, (ball.x - 50) * 0.3))), y: o.y };
-    const a = pair.get(i);
-    // 남는 상대: 공과 골문 사이 가운데를 지킨다
-    if (a == null) return { x: clampPct(50 + (ball.x - 50) * 0.4), y: clampPct(Math.min(40, 10 + (ball.y - 10) * 0.35)) };
-    const press = a === holder;
-    // 공 가진 선수에겐 지금 자리로 붙고, 나머지는 한 박자 늦게 본 자리로
-    const p = press ? field[a] : seen[a];
-    // 골문 쪽 방향 (세로는 판 비율 1.5)
-    const dx = goal.x - p.x;
-    const dy = (goal.y - p.y) * 1.5;
-    const len = Math.hypot(dx, dy) || 1;
-    const gap = press ? 7 : 10;
-    let x = p.x + (dx / len) * gap;
-    let y = p.y + (dy / len) * (gap / 1.5);
-    if (!press) {
-      // 공 쪽으로 기울기 + 공에서 멀면 안쪽·뒤로 좁히기
-      const far = Math.max(0, Math.min(1, (dist(p, ball) - 25) / 40));
-      x += (ball.x - x) * (0.12 + 0.18 * far) + (50 - x) * 0.25 * far;
-      y -= 4 * far;
+  const frontOf = (anchors: Move[]) => Math.max(...defs.map((d) => anchors[d].y));
+  let pos = start;
+  let pair = new Map<number, number>(); // 상대 index → 우리 field index
+  frames.forEach((f, k) => {
+    const { ball, field } = f;
+    // 1) 블록: 공 쪽으로 옆 이동(조금 좁히며), 공이 자기 진영(y<55) 깊이 오면 내려선다
+    // 공이 우리 진영 깊이 있으면 덜 옮긴다 (아직 위험하지 않다)
+    const near = Math.max(0.3, Math.min(1, (70 - ball.y) / 30));
+    const sx = Math.max(-12, Math.min(12, (ball.x - 50) * 0.3 * near));
+    const drop = ball.y < 55 ? (55 - ball.y) * 0.3 : 0;
+    const anchors = home.map((o, i) =>
+      i === 0 ? o : { x: clampPct(50 + (o.x - 50) * 0.85 + sx), y: clampPct(Math.max(8, o.y - drop)) },
+    );
+    const front = frontOf(anchors);
+    // 2) 맡을 선수: 블록 안이나 바로 앞(front+10)까지 들어온 선수만
+    const inBlock = field.map((p, i) => ({ p, i })).filter(({ p }) => p.y < front + 10);
+    const holder = field.findIndex((p) => dist(p, ball) < 8);
+    // 짝짓기: 거리 합이 가장 작게, 이미 맡던 선수는 덜 비싸게(웬만하면 계속 맡는다), 너무 멀면 안 맡는다
+    const cost = (d: number, a: number) => dist(anchors[d], field[a]) - (pair.get(d) === a ? 12 : 0);
+    // 맡을 수 있는 거리: 골문 가까이 파고든 선수(피보)는 멀어도 꼭 맡는다
+    const reach = (a: number) => 32 + Math.max(0, Math.min(24, (front - field[a].y) * 0.8));
+    const next = new Map<number, number>();
+    const targets = inBlock.map((t) => t.i);
+    let best = Infinity;
+    const choice: number[] = [];
+    const walk = (ti: number, used: Set<number>, sum: number) => {
+      if (sum >= best) return;
+      if (ti === targets.length) {
+        best = sum;
+        next.clear();
+        choice.forEach((d, j) => d >= 0 && next.set(d, targets[j]));
+        return;
+      }
+      const a = targets[ti];
+      // 아무도 안 맡는 것도 선택지 (멀거나 수비가 모자랄 때): 블록 깊이 들어온 선수일수록 비싸다
+      choice[ti] = -1;
+      walk(ti + 1, used, sum + 30 + Math.max(0, front - field[a].y) * 1.5);
+      for (const d of defs) {
+        if (used.has(d) || dist(anchors[d], field[a]) > reach(a)) continue;
+        used.add(d);
+        choice[ti] = d;
+        walk(ti + 1, used, sum + cost(d, a));
+        used.delete(d);
+      }
+      choice.length = ti;
+    };
+    if (targets.length <= 6 && defs.length <= 6) walk(0, new Set(), 0);
+    else
+      for (const a of targets) {
+        const d = defs.filter((x) => ![...next.keys()].includes(x)).sort((x, y) => cost(x, a) - cost(y, a))[0];
+        if (d != null && dist(anchors[d], field[a]) <= reach(a)) next.set(d, a);
+      }
+    pair = next;
+    // 공 가진 선수가 블록 안이 아니어도 블록 바로 앞까지 왔으면 가장 가까운 빈 수비(없으면 가장 가까운 수비)가 누른다
+    let presser = [...pair.entries()].find(([, a]) => a === holder)?.[0];
+    if (presser == null && holder >= 0 && field[holder].y < front + 14) {
+      presser = defs.reduce((x, y) => (dist(anchors[y], ball) < dist(anchors[x], ball) ? y : x));
+      pair.set(presser, holder);
     }
-    // 미드블록: 공 가진 선수에게 붙는 한 명만 조금 더 나온다
-    y = Math.min(y, press ? 72 : 60);
-    return { x: clampPct(x), y: clampPct(y) };
+    // 3) 서야 할 자리
+    const target = start.map((o, i) => {
+      if (i === 0) return { x: clampPct(50 + Math.max(-12, Math.min(12, (ball.x - 50) * 0.3))), y: o.y };
+      const a = pair.get(i);
+      const an = anchors[i];
+      if (a == null) {
+        // 맡은 선수 없음: 블록 자리. 공에서 먼 쪽은 안쪽으로 좁혀 덮는다(균형)
+        const far = Math.max(0, Math.min(1, (dist(an, ball) - 30) / 40));
+        return { x: clampPct(an.x + (ball.x - an.x) * 0.2 * far), y: an.y };
+      }
+      const p = field[a];
+      const dx = goal.x - p.x;
+      const dy = (goal.y - p.y) * 1.5;
+      const len = Math.hypot(dx, dy) || 1;
+      if (i === presser) return { x: clampPct(p.x + (dx / len) * 6), y: clampPct(p.y + (dy / len) * 4) };
+      // 맡은 선수와 골문 사이, 공 쪽으로 조금 (공과 사람을 같이 본다). 블록 자리로 조금 끌려 간격 유지
+      let x = p.x + (dx / len) * 9;
+      let y = p.y + (dy / len) * 6;
+      x += (ball.x - x) * 0.12;
+      x += (an.x - x) * 0.2;
+      y += (an.y - y) * 0.2;
+      return { x: clampPct(x), y: clampPct(y) };
+    });
+    // 4) 움직임: 처음 단계는 바로 그 자리(이미 자리 잡은 수비). 그 뒤로는 조금 바뀌면 그대로, 한 단계 최대 거리까지만
+    pos = pos.map((o, i) => {
+      const t = target[i];
+      if (k === 0 && settled) return t;
+      if (k === 0) return o;
+      const d = dist(o, t);
+      if (d < 9) return o;
+      const step = Math.min(d, i === 0 ? 20 : 28) / d;
+      return { x: clampPct(o.x + (t.x - o.x) * step), y: clampPct(o.y + (t.y - o.y) * step) };
+    });
   });
+  return pos;
 }
 
 /** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
