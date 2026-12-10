@@ -2,7 +2,6 @@ import { dDayLabel, formatKickoff, formatMatchDate } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
 import type { MyNextMatch } from "@/lib/next-match";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
-import { ResourceList } from "./resource-list";
 import { RsvpButtons } from "./rsvp-buttons";
 
 /** 내 페이지 맨 위: 다음 경기 계획 한 카드. 출석 응답 → 경기 포인트 → 내 자리 → 작전판 → 참고(상대·자료). */
@@ -86,16 +85,14 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
           </div>
         )}
 
-        {m.scout.length + m.resources.length > 0 && (
+        {/* 자료는 선수 화면에서 뺐다 (정현님 12/10). 상대 메모만 */}
+        {m.scout.length > 0 && (
           <div className="border-t border-line pt-3">
             <p className="text-xs font-semibold text-muted">참고</p>
-            {m.scout.length > 0 && (
-              <p className="mt-1 text-sm">
-                <span className="mr-2 text-xs text-muted">상대</span>
-                {m.scout.join(" · ")}
-              </p>
-            )}
-            {m.resources.length > 0 && <ResourceList items={m.resources} />}
+            <p className="mt-1 text-sm">
+              <span className="mr-2 text-xs text-muted">상대</span>
+              {m.scout.join(" · ")}
+            </p>
           </div>
         )}
       </div>
