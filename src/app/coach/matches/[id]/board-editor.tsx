@@ -683,7 +683,17 @@ export function BoardEditor({
     setLastResult(null);
     setPick(null);
   };
-  const restart = () => startFrom(oppSim ? "defend" : "attack");
+  // 정현님 12/10: 「처음부터 다시」 대신 공격부터·수비부터 둘 (선수 화면은 경기 흐름 칩이 없어 여기서만 수비를 시작한다)
+  const restartBtns = (cls: string) => (
+    <>
+      <button type="button" onClick={() => startFrom("attack")} className={cls}>
+        ↺ 공격부터 다시
+      </button>
+      <button type="button" onClick={() => startFrom("defend")} className={cls}>
+        ↺ 수비부터 다시
+      </button>
+    </>
+  );
   // 수비하다 뺏으면 공격 전환으로 이어서 (뺏은 선수부터)
   const continueCounter = (slot: number) => {
     snap();
@@ -805,10 +815,8 @@ export function BoardEditor({
             ← 이전 단계로
           </button>
         )}
-        <button type="button" onClick={restart} className="min-h-10 flex-1 rounded-lg border border-line text-sm">
-          처음부터 다시
-        </button>
       </div>
+      <div className="flex gap-1.5">{restartBtns("min-h-10 flex-1 rounded-lg border border-line text-sm")}</div>
     </div>
   );
   const buildPanel = (
@@ -1265,18 +1273,14 @@ export function BoardEditor({
               </div>
               {sim && (
                 <>
-              {(built > 0 || flowHist.length > 0) && (
-                <div className="mt-2 flex gap-1.5">
-                  {flowHist.length > 0 && (
-                    <button type="button" onClick={stepBack} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
-                      ← 이전 단계로
-                    </button>
-                  )}
-                  <button type="button" onClick={restart} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
-                    ↺ 처음부터 다시
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {flowHist.length > 0 && (
+                  <button type="button" onClick={stepBack} className="min-h-10 rounded-lg border border-line px-2.5 text-xs">
+                    ← 이전 단계로
                   </button>
-                </div>
-              )}
+                )}
+                {restartBtns("min-h-10 rounded-lg border border-line px-2.5 text-xs")}
+              </div>
               <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
               {ball.length > 1 && (
                 <p className="mt-1 text-center text-xs text-muted tabular-nums">

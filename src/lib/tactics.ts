@@ -2857,15 +2857,49 @@ export function simWon(view: { slot: number; x: number; y: number }[], b: Board,
  * - 우리 선수는 지금 자리에서 가장 가까운 블록 자리로 (이동 합이 가장 짧게) → 같은 선택을 반복해도 더 내려가지 않는다
  * - [판단] 줄 간격·옆 이동 숫자
  */
-export function ourBlockTargets(field: { slot: number; at: Move }[], ball: Move, low = false): Record<number, Move> {
+/**
+ * 축구 유형별 수비 블록 (정현님 12/10: "똑같이 하면 안 되고 각 축구에 맞게").
+ * minFront = 첫 줄이 올라갈 수 있는 가장 높은 곳(작을수록 높다), gap = 공과 첫 줄 거리, space = 줄 간격 배율,
+ * width = 폭 배율(작을수록 가운데로 좁다), deep = 가장 깊은 줄, slide = 공 쪽 옆 이동 배율
+ * 근거 (숫자는 모두 [판단], 11인제 분석을 풋살 5~6명으로 옮김):
+ * - simeone: 아주 좁고 촘촘한 미드~로우블록 4-4-2, 앞 둘은 누르지 않고 패스 길에 선다, 측면에서 터치라인을 끼고 누른다 (Breaking The Lines·Total Football Analysis, UEFA: 미드블록 49%)
+ * - klopp: 높은 라인으로 중원을 좁혀 떼로 사냥, 뺏긴 즉시 게겐프레스 (FourFourTwo·Liverpool FC)
+ * - pep: 5초 동안 패스 길 중심 즉시 압박, 못 뺏으면 자기 대형으로 돌아간다 (Premier League·Spielverlagerung)
+ * - alonso: 높이 누를 땐 사람 대 사람, 상대가 빠져나가면 공간 수비로, 평소 촘촘한 미드블록 (Coaches' Voice·Bundesliga)
+ * - mourinho: 골문 가까이 좁고 깊은 로우블록, 공 뒤에 다 모여 역습 (FourFourTwo low block·90min Inter 2010)
+ * - ferguson: 납작한 두 줄 4-4-2, 가운데를 잡고 상대가 빌드업할 때 촘촘하게 (Coaches' Voice·Premier League 4-4-2)
+ * - ancelotti: 좁고 촘촘한 4-4-2 미드블록, 필요하면 로우블록까지 (UEFA performance insights·Coaches' Voice)
+ */
+type BlockStyle = { minFront: number; gap: number; space: number; width: number; deep: number; slide: number };
+const BLOCK_BASE: BlockStyle = { minFront: 40, gap: 10, space: 0.6, width: 0.85, deep: 84, slide: 0.3 };
+export const STYLE_BLOCK: Record<string, BlockStyle> = {
+  simeone: { minFront: 48, gap: 10, space: 0.5, width: 0.65, deep: 84, slide: 0.4 },
+  klopp: { minFront: 22, gap: 6, space: 0.5, width: 0.75, deep: 78, slide: 0.35 },
+  pep: { minFront: 26, gap: 8, space: 0.55, width: 0.85, deep: 80, slide: 0.3 },
+  alonso: { minFront: 34, gap: 8, space: 0.55, width: 0.8, deep: 82, slide: 0.3 },
+  mourinho: { minFront: 58, gap: 12, space: 0.5, width: 0.65, deep: 88, slide: 0.35 },
+  ferguson: { minFront: 42, gap: 10, space: 0.65, width: 0.9, deep: 84, slide: 0.3 },
+  ancelotti: { minFront: 44, gap: 10, space: 0.55, width: 0.72, deep: 86, slide: 0.35 },
+};
+
+export function ourBlockTargets(
+  field: { slot: number; at: Move }[],
+  ball: Move,
+  mode: boolean | "high" = false,
+  styleId?: string | null,
+): Record<number, Move> {
   const shape = blockShape(field.length);
   if (!shape.length) return {};
+  const st = (styleId && STYLE_BLOCK[styleId]) || BLOCK_BASE;
+  const low = mode === true;
   const top = Math.max(...shape.map((p) => p.y));
-  const front = Math.min(low ? 82 : 76, Math.max(low ? 58 : 40, ball.y + 10));
-  const sx = Math.max(-12, Math.min(12, (ball.x - 50) * 0.3));
+  // high: 압박하는 순간은 상대 진영에서도 공 뒤로 바짝 붙어 블록을 올린다 (유형 기본보다 높게)
+  const minFront = low ? Math.min(72, Math.max(58, st.minFront + 10)) : mode === "high" ? Math.min(st.minFront, 28) : st.minFront;
+  const front = Math.min(low ? 82 : 76, Math.max(minFront, ball.y + (mode === "high" ? Math.min(st.gap, 7) : st.gap)));
+  const sx = Math.max(-14, Math.min(14, (ball.x - 50) * st.slide));
   const spots = shape.map((p) => ({
-    x: clampPct(50 + (p.x - 50) * 0.85 + sx),
-    y: clampPct(Math.min(84, front + (top - p.y) * 0.6)), // 줄 사이 좁게 (풋살 블록은 촘촘), 골문 앞까지는 안 내려간다
+    x: clampPct(50 + (p.x - 50) * st.width + sx),
+    y: clampPct(Math.min(st.deep, front + (top - p.y) * st.space)), // 줄 사이 좁게 (풋살 블록은 촘촘)
   }));
   // 제곱 거리: 한 명이 멀리 뛰는 것보다 다 같이 조금씩 옮기는 쪽을 고른다
   const d = (a: Move, z: Move) => (a.x - z.x) ** 2 + ((a.y - z.y) * 1.5) ** 2;
@@ -2898,6 +2932,8 @@ export function ourBlockTargets(field: { slot: number; at: Move }[], ball: Move,
       out[f.slot] = spots[j];
     }
   }
+  // 조금만 옮기면 되는 선수는 제자리 (효율적으로, 상대 수비와 같은 규칙)
+  for (const f of field) if (out[f.slot] && Math.hypot(out[f.slot].x - f.at.x, (out[f.slot].y - f.at.y) * 1.5) < 6) delete out[f.slot];
   return out;
 }
 
@@ -2931,6 +2967,30 @@ export function defendOptions(
     return cands.sort((a, z) => score(z) - score(a))[0];
   };
   const stepUp = (m: Move, dy = 8): Move => ({ x: m.x, y: clampPct(m.y + dy) });
+  // 12/10: 한두 명이 붙을 때 나머지도 공(새 위치) 쪽으로 블록째 옮긴다 (예전엔 그대로 서 있었다)
+  const restBlock = (busy: number[], at: Move, mode: boolean | "high" = false) =>
+    ourBlockTargets(
+      field.filter((s) => !busy.includes(s.slot)).map((s) => ({ slot: s.slot, at: ours.get(s.slot)! })),
+      at,
+      mode,
+      styleId,
+    );
+  const pressing = ["counterpress", "press", "trap"].includes((styleId && COACH_DEF[styleId]?.[0]) || "");
+  // 알론소: 높이 누를 때는 사람 대 사람 — 나머지가 가까운 상대의 골문 쪽에 붙는다. 우리 진영에서는 공간 수비(블록) (Coaches' Voice)
+  const manRest = (busy: number[]): Record<number, Move> => {
+    const free = opp.map((o, i) => ({ o, i })).filter(({ i }) => i !== hi && i !== 0);
+    const out: Record<number, Move> = {};
+    for (const s of field.filter((f) => !busy.includes(f.slot))) {
+      const m = ours.get(s.slot)!;
+      if (!free.length) break;
+      const k = free.reduce((a, z, j) => (d(m, z.o) < d(m, free[a].o) ? j : a), 0);
+      const t = free.splice(k, 1)[0].o;
+      out[s.slot] = { x: clampPct(t.x + (50 - t.x) * 0.1), y: clampPct(t.y + 6) };
+    }
+    return out;
+  };
+  const restFor = (busy: number[], at: Move) =>
+    styleId === "alonso" && B.y < 50 ? manRest(busy) : restBlock(busy, at, pressing ? "high" : false);
   const shiftOpp = (moves: Record<number, Move>) => opp.map((o, i) => moves[i] ?? (i === 0 ? o : { x: o.x, y: clampPct(o.y + 3) }));
   const out: DefOption[] = [];
   const wide = Bc.col === 0 || Bc.col === GRID_COLS - 1;
@@ -2944,7 +3004,11 @@ export function defendOptions(
     if (p1 && p2) {
       const close = d(ours.get(p1.slot)!, B) < 28 && d(ours.get(p2.slot)!, B) < 40;
       const r = openOf([]);
-      const ourMoves = { [p1.slot]: goalSide(B, -4), [p2.slot]: { x: clampPct(B.x + inward * 9), y: clampPct(B.y + 2) } };
+      const ourMoves = {
+        ...restBlock([p1.slot, p2.slot], B, pressing ? "high" : false),
+        [p1.slot]: goalSide(B, -4),
+        [p2.slot]: { x: clampPct(B.x + inward * 9), y: clampPct(B.y + 2) },
+      };
       out.push({
         key: "counterpress",
         name: "5초 즉시 압박",
@@ -2961,7 +3025,7 @@ export function defendOptions(
     if (p1) {
       // 나머지는 공 뒤 블록 자리로 (12/10: 무조건 한참 내려가지 않는다)
       const rest = field.filter((s) => s.slot !== p1.slot).map((s) => ({ slot: s.slot, at: ours.get(s.slot)! }));
-      const ourMoves: Record<number, Move> = { ...ourBlockTargets(rest, B), [p1.slot]: goalSide(B) };
+      const ourMoves: Record<number, Move> = { ...ourBlockTargets(rest, B, false, styleId), [p1.slot]: goalSide(B) };
       const carried = stepUp(B, 7);
       out.push({
         key: "delay",
@@ -2981,6 +3045,8 @@ export function defendOptions(
       const ourMoves = ourBlockTargets(
         field.map((s) => ({ slot: s.slot, at: ours.get(s.slot)! })),
         B,
+        false,
+        styleId,
       );
       const r = openOf(Object.values(ourMoves));
       out.push({
@@ -3003,17 +3069,7 @@ export function defendOptions(
         key: "press",
         name: "공 가진 사람 압박",
         how: "가장 가까운 한 명이 골문 쪽에서 붙는다. 나머지는 공 쪽으로 한 칸씩 좁힌다",
-        ours: {
-          [p1.slot]: goalSide(B),
-          ...Object.fromEntries(
-            field
-              .filter((s) => s.slot !== p1.slot)
-              .map((s) => {
-                const m = ours.get(s.slot)!;
-                return [s.slot, { x: clampPct(m.x + (B.x - m.x) * 0.25), y: m.y }];
-              }),
-          ),
-        },
+        ours: { ...restFor([p1.slot], B), [p1.slot]: goalSide(B) },
         main: p1.slot,
         opp: r ? shiftOpp({ [r.i]: stepUp(r.o, 6) }) : shiftOpp({}),
         ball: r ? stepUp(r.o, 6) : B,
@@ -3028,7 +3084,7 @@ export function defendOptions(
         key: "force",
         name: "구석으로 몰기",
         how: "가운데 쪽에서 비스듬히 붙어 측면 구석으로만 가게 만든다",
-        ours: { [p1.slot]: { x: clampPct(B.x + inward * 8), y: clampPct(B.y + 8) } },
+        ours: { ...restFor([p1.slot], carried), [p1.slot]: { x: clampPct(B.x + inward * 8), y: clampPct(B.y + 8) } },
         main: p1.slot,
         opp: shiftOpp({ [hi]: carried }),
         ball: carried,
@@ -3049,7 +3105,7 @@ export function defendOptions(
           return side && (ac.row === 1 || ac.row === GRID_ROWS) ? "구석에 둘이 가두기" : side ? "측면에 둘이 가두기" : "둘이 가두기";
         })(),
         how: "한 명은 앞을, 한 명은 안쪽을 막아 줄 쪽으로 몰아넣는다",
-        ours: { [p1.slot]: a, [p2.slot]: c },
+        ours: { ...restFor([p1.slot, p2.slot], B), [p1.slot]: a, [p2.slot]: c },
         main: p1.slot,
         opp: shiftOpp({}),
         ball: a,
@@ -3072,7 +3128,7 @@ export function defendOptions(
           key: "cover",
           name: "패스 길 막기",
           how: "가장 위험한 받을 사람과 공 사이에 선다. 앞으로 못 주게",
-          ours: { [guard.slot]: mid },
+          ours: { ...restBlock([guard.slot], bi ? back : B), [guard.slot]: mid },
           main: guard.slot,
           opp: bi ? shiftOpp({ [bi.i]: back }) : shiftOpp({}),
           ball: bi ? back : B,
@@ -3104,6 +3160,7 @@ export function defendOptions(
         field.map((s) => ({ slot: s.slot, at: ours.get(s.slot)! })),
         B,
         true,
+        styleId,
       );
       const side = opp
         .map((o, i) => ({ o, i }))
