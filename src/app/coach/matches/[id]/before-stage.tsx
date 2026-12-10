@@ -10,11 +10,11 @@ import { PlanForm } from "./plan-form";
 
 /**
  * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대 메모.
- * 감독은 경기 전에 이 화면에서 바로 고친다. 기록원과 끝난 경기는 읽기만.
+ * 감독은 이 화면에서 바로 고친다 (경기를 시작한 뒤에도). 기록원은 읽기만.
  */
 export async function BeforeStage({ match, notes, isCoach }: { match: Match; notes: MatchNote[]; isCoach: boolean }) {
-  // 계획은 경기 전에만 고친다. 끝난 경기는 그때 계획을 읽기만.
-  const editable = isCoach && match.status === "scheduled";
+  // 정현님 12/10: 감독은 경기를 시작한 뒤에도 계획·작전판·출석 체크를 계속 고친다. 기록원은 읽기만
+  const editable = isCoach;
   const supabase = await createClient();
   const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, prevRes] = await Promise.all([
     loadActivePlayers(),
@@ -38,6 +38,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
           .from("matches")
           .select("match_notes(kind, body, sort_order)")
           .eq("status", "finished")
+          .neq("id", match.id)
           .order("played_on", { ascending: false })
           .order("created_at", { ascending: false })
           .limit(1)
@@ -102,7 +103,9 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
       <RsvpBoard matchId={match.id} rows={rows} editable={editable} />
       {editable && (
         <p className="mt-2 text-xs text-muted">
-          선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기 중 출석의 기본값이 돼요.
+          {match.status === "scheduled"
+            ? "선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기를 시작하면 그대로 출석이 돼요."
+            : "경기를 시작했어요. 여기서 누르면 출석에도 바로 반영돼요 (갈게요 = 출전, 못 가요 = 불참)."}
         </p>
       )}
     </section>

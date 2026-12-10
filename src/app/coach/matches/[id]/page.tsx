@@ -10,7 +10,7 @@ import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
 import { CheckinSummary, PrepExtras } from "./prep-extras";
-import { InlineAttendance, InlineEvent, InlineNotes } from "./during-record";
+import { InlineEvent, InlineNotes } from "./during-record";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -50,7 +50,6 @@ export default async function MatchPage({
   const rosterOrder = new Map(roster.map((r, i) => [r.player.id, i]));
   const tagLabel = new Map(tags.map((t) => [t.id, t.label]));
   const played = roster.filter((r) => r.status === "played");
-  const guests = played.filter((r) => r.membership === "guest").length;
   const goalsLogged = events.filter((e) => e.side === "for").length;
   const concedesLogged = events.length - goalsLogged;
   const missingFor = Math.max((match.our_score ?? 0) - goalsLogged, 0);
@@ -69,37 +68,9 @@ export default async function MatchPage({
   const updatedBy = match.updated_by ? staff.get(match.updated_by) : null;
   const result = resultOf(match.our_score, match.their_score, played.length);
 
-  // 1. 출석: 경기 시작 때 참석 응답으로 자동 저장된다. 적은 게 있으면 한 줄 요약 + 고치기(펼치면 폼),
-  // 아직 없으면(참석 응답이 없던 경기) 폼을 펼쳐 둔다 — 출전 선수가 있어야 골을 적을 수 있다 (정현님 12/10)
-  const attendanceStep =
-    played.length === 0 ? (
-      <Step n={1} title="출석" active={step === 1}>
-        <InlineAttendance matchId={id} />
-      </Step>
-    ) : (
-      <details className="card group mt-4 p-4">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
-          <span className="text-sm">
-            <span className="font-semibold">출석</span>
-            <span className="text-muted">
-              {" "}
-              · 출전 {played.length}
-              {guests ? ` (용병 ${guests})` : ""} · 벤치 {roster.filter((r) => r.status === "bench").length} · 불참{" "}
-              {roster.filter((r) => r.status === "absent").length}
-            </span>
-          </span>
-          <span className="shrink-0 text-sm text-muted group-open:hidden">고치기</span>
-          <span className="hidden shrink-0 text-sm text-muted group-open:inline">접기</span>
-        </summary>
-        <div className="mt-2">
-          <InlineAttendance matchId={id} />
-        </div>
-      </details>
-    );
-
   return (
     // 경기 전 계획을 고치면 아래에 저장 버튼이 붙으니 그만큼 비워 둔다
-    <main className={`pt-6 ${stage === "before" && scheduled && isCoach ? "pb-28" : "pb-10"}`}>
+    <main className={`pt-6 ${stage === "before" && isCoach ? "pb-28" : "pb-10"}`}>
       <BackLink href="/coach/matches">경기 목록</BackLink>
       <div className="mt-2 flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -131,7 +102,7 @@ export default async function MatchPage({
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
           {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
-          {scheduled && <PrepExtras matchId={id} isCoach={isCoach} />}
+          {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
         </>
       )}
 
@@ -153,9 +124,8 @@ export default async function MatchPage({
         <>
           <ScoreEditor matchId={id} our={match.our_score ?? 0} their={match.their_score ?? 0} result={result} />
 
-          {/* 정현님 12/10: 다른 화면으로 넘어가지 않게 다 펼쳐 둔다. 출석 전이면 출석이 위, 적은 뒤엔 골·실점이 위 */}
-          {played.length === 0 && attendanceStep}
-          <Step n={2} title="골 · 실점" active={step === 2}>
+          {/* 정현님 12/10: 다른 화면으로 넘어가지 않게 다 펼쳐 둔다. 출석은 경기 전 탭 '출석 체크'에서 (경기 시작 때 자동 저장) */}
+          <Step n={1} title="골 · 실점" active={step === 2}>
             <InlineEvent matchId={id} />
             {(missingFor > 0 || missingAgainst > 0) && played.length > 0 && (
               <p className="mt-3 text-xs text-danger">
@@ -174,7 +144,6 @@ export default async function MatchPage({
               </>
             )}
           </Step>
-          {played.length > 0 && attendanceStep}
 
           {step === 0 && (
             <Link href={`/coach/matches/${id}`} replace className="btn-ghost mt-4 w-full">

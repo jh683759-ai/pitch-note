@@ -386,6 +386,21 @@ async function saveStyleSetPlays(
 export async function setRsvpForPlayer(matchId: string, playerId: string, answer: RsvpAnswer | null): Promise<ActionResult> {
   if ((await getRole()) !== "coach") return { error: "감독만 대신 응답할 수 있어요." };
   const supabase = await createClient();
+  // 정현님 12/10: 경기를 시작한 뒤에는 경기 전 탭 출석 체크가 실제 출석이다 (경기 중 탭에 출석 카드가 없다).
+  // 출석을 먼저 바꾸고(골 기록에 있는 선수는 출전에서 못 뺀다), 되면 참석 응답도 바꾼다
+  const { data: m } = await supabase.from("matches").select("status").eq("id", matchId).maybeSingle();
+  if (m?.status === "finished") {
+    const [{ data: att }, { data: p }] = await Promise.all([
+      supabase.from("match_attendance").select("player_id, status").eq("match_id", matchId),
+      supabase.from("players").select("membership").eq("id", playerId).maybeSingle(),
+    ]);
+    const rows = (att ?? []).filter((r) => r.player_id !== playerId).map((r) => ({ player_id: r.player_id, status: r.status }));
+    // 갈게요 = 출전, 못 가요·응답 지움 = 고정 멤버는 불참, 용병은 명단에서 뺀다
+    if (answer === "yes") rows.push({ player_id: playerId, status: "played" });
+    else if (p?.membership !== "guest") rows.push({ player_id: playerId, status: "absent" });
+    const { error: attErr } = await supabase.rpc("set_attendance", { p_match_id: matchId, p_rows: rows });
+    if (attErr) return { error: friendlyMatchError(attErr) };
+  }
   const { error } = answer
     ? await supabase.from("match_rsvp").upsert({ match_id: matchId, player_id: playerId, answer })
     : await supabase.from("match_rsvp").delete().eq("match_id", matchId).eq("player_id", playerId);
