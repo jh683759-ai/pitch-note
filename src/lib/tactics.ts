@@ -2848,6 +2848,59 @@ export function simWon(view: { slot: number; x: number; y: number }[], b: Board,
   return b.spots.find((s) => s.slot !== 0 && near(endPos(view, b, sit, s.slot, n), last))?.slot ?? null;
 }
 
+/**
+ * 우리 수비 블록 자리 (정현님 12/10: "저렇게 아래로 내려갈 필요는 없다", 우리 수비도 자연스럽게).
+ * 근거: FIFA 풋살 WC 2021 — 미드블록이 가장 흔하고, 공을 잃으면 공 뒤(골문 쪽)에 있는 선수들이 미드블록으로 선다.
+ *   FIFA Training Centre 미드블록 — 가운데 두 구역에 서고, 공이 우리 진영 깊이 와야 내려선다. 공 쪽으로 한 덩어리로 옮긴다.
+ * - 줄 높이는 공 기준: 첫 줄이 공보다 한 칸(10) 골문 쪽, 하프라인 조금 위(40)보다 높이 가지 않고, 낮은 블록(low)이면 더 내려선다
+ * - 상대 블록 대형(blockShape)을 뒤집어 쓰고, 공 쪽으로 옆 이동
+ * - 우리 선수는 지금 자리에서 가장 가까운 블록 자리로 (이동 합이 가장 짧게) → 같은 선택을 반복해도 더 내려가지 않는다
+ * - [판단] 줄 간격·옆 이동 숫자
+ */
+export function ourBlockTargets(field: { slot: number; at: Move }[], ball: Move, low = false): Record<number, Move> {
+  const shape = blockShape(field.length);
+  if (!shape.length) return {};
+  const top = Math.max(...shape.map((p) => p.y));
+  const front = Math.min(low ? 82 : 76, Math.max(low ? 58 : 40, ball.y + 10));
+  const sx = Math.max(-12, Math.min(12, (ball.x - 50) * 0.3));
+  const spots = shape.map((p) => ({
+    x: clampPct(50 + (p.x - 50) * 0.85 + sx),
+    y: clampPct(Math.min(84, front + (top - p.y) * 0.6)), // 줄 사이 좁게 (풋살 블록은 촘촘), 골문 앞까지는 안 내려간다
+  }));
+  // 제곱 거리: 한 명이 멀리 뛰는 것보다 다 같이 조금씩 옮기는 쪽을 고른다
+  const d = (a: Move, z: Move) => (a.x - z.x) ** 2 + ((a.y - z.y) * 1.5) ** 2;
+  const out: Record<number, Move> = {};
+  if (field.length <= 6) {
+    let best = Infinity;
+    let pick: number[] = [];
+    const perm: number[] = [];
+    const walk = (sum: number) => {
+      if (sum >= best) return;
+      if (perm.length === field.length) {
+        best = sum;
+        pick = [...perm];
+        return;
+      }
+      for (let j = 0; j < spots.length; j++) {
+        if (perm.includes(j)) continue;
+        perm.push(j);
+        walk(sum + d(field[perm.length - 1].at, spots[j]));
+        perm.pop();
+      }
+    };
+    walk(0);
+    pick.forEach((j, k) => (out[field[k].slot] = spots[j]));
+  } else {
+    const free = spots.map((_, j) => j);
+    for (const f of field) {
+      const j = free.reduce((a, z) => (d(f.at, spots[z]) < d(f.at, spots[a]) ? z : a));
+      free.splice(free.indexOf(j), 1);
+      out[f.slot] = spots[j];
+    }
+  }
+  return out;
+}
+
 /** 수비 선택지: 지금 공 가진 상대 기준 */
 export function defendOptions(
   b: Board,
@@ -2906,17 +2959,14 @@ export function defendOptions(
     }
     // 늦추며 복귀: 가장 가까운 한 명이 앞을 막고, 나머지는 골문 쪽으로
     if (p1) {
-      const ourMoves: Record<number, Move> = { [p1.slot]: goalSide(B) };
-      for (const s of field)
-        if (s.slot !== p1.slot) {
-          const m = ours.get(s.slot)!;
-          ourMoves[s.slot] = { x: clampPct(m.x + (50 - m.x) * 0.3), y: clampPct(m.y + 18) };
-        }
+      // 나머지는 공 뒤 블록 자리로 (12/10: 무조건 한참 내려가지 않는다)
+      const rest = field.filter((s) => s.slot !== p1.slot).map((s) => ({ slot: s.slot, at: ours.get(s.slot)! }));
+      const ourMoves: Record<number, Move> = { ...ourBlockTargets(rest, B), [p1.slot]: goalSide(B) };
       const carried = stepUp(B, 7);
       out.push({
         key: "delay",
         name: "늦추며 복귀",
-        how: "가장 가까운 한 명이 덤비지 않고 앞을 막는다. 나머지는 가운데로 모이며 골문 쪽으로 뛴다",
+        how: "가장 가까운 한 명이 덤비지 않고 앞을 막는다. 나머지는 공보다 골문 쪽으로 돌아가 자리를 잡는다",
         ours: ourMoves,
         main: p1.slot,
         opp: shiftOpp({ [hi]: carried }),
@@ -2927,16 +2977,16 @@ export function defendOptions(
     }
     // 가운데부터 복귀: 공 쫓지 말고 골문 앞 가운데로
     {
-      const ourMoves: Record<number, Move> = {};
-      for (const s of field) {
-        const m = ours.get(s.slot)!;
-        ourMoves[s.slot] = { x: clampPct(m.x + (50 - m.x) * 0.45), y: clampPct(Math.max(m.y + 14, 55)) };
-      }
+      // 공 뒤(골문 쪽) 미드블록 자리로. 공이 상대 진영이면 하프라인 근처까지만 (12/10)
+      const ourMoves = ourBlockTargets(
+        field.map((s) => ({ slot: s.slot, at: ours.get(s.slot)! })),
+        B,
+      );
       const r = openOf(Object.values(ourMoves));
       out.push({
         key: "recover",
         name: "가운데부터 복귀",
-        how: "공을 쫓지 말고 모두 골문 앞 가운데로 먼저 돌아간다",
+        how: "공을 쫓지 말고 모두 공보다 골문 쪽으로 돌아가 가운데부터 자리를 잡는다",
         ours: ourMoves,
         main: p1?.slot ?? 1,
         opp: r ? shiftOpp({ [r.i]: stepUp(r.o, 8) }) : shiftOpp({}),
@@ -3049,11 +3099,12 @@ export function defendOptions(
     }
     // 내려서 지키기: 이미 내려와 있으면 더 내려가지 않는다. 이제는 구석으로 몰아 뺏을 때 (정현님 12/7)
     if (!low) {
-      const ourMoves: Record<number, Move> = {};
-      for (const s of field) {
-        const m = ours.get(s.slot)!;
-        ourMoves[s.slot] = { x: clampPct(m.x + (50 - m.x) * 0.3), y: clampPct(Math.max(m.y + 10, 50)) };
-      }
+      // 낮은 블록 자리로 (공 기준, 같은 선택을 반복해도 더 내려가지 않는다)
+      const ourMoves = ourBlockTargets(
+        field.map((s) => ({ slot: s.slot, at: ours.get(s.slot)! })),
+        B,
+        true,
+      );
       const side = opp
         .map((o, i) => ({ o, i }))
         .filter(({ i }) => i !== hi && i !== 0)

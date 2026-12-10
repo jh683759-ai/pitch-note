@@ -443,6 +443,9 @@ export function BoardEditor({
             color: "#ef4444",
           }))
           .filter((a) => Math.hypot(a.ax - a.x, a.ay - a.y) > 2)
+          // 상대 화살표는 가장 크게 움직인 한 명만 (12/10)
+          .sort((a, z) => Math.hypot(z.ax - z.x, z.ay - z.y) - Math.hypot(a.ax - a.x, a.ay - a.y))
+          .slice(0, 1)
       : [];
   const describe = (n: number) => {
     const parts: string[] = [];
@@ -496,7 +499,11 @@ export function BoardEditor({
   const arrows = view
     .flatMap((s) => moveSegments(s, sit))
     // 정현님 12/8: 화살표는 방금 움직인 단계만. 다음 단계로 가면 지운다 (직접 그릴 때만 다 보여 줌)
-    .filter((a) => focus == null || a.step === built);
+    .filter((a) => focus == null || a.step === built)
+    // 정현님 12/10: 화살표가 너무 많다 → 시뮬레이션은 크게 움직인 두 명만 (나머지는 미끄러지는 걸로 보인다)
+    .filter((a) => !sim || Math.hypot(a.ax - a.x, (a.ay - a.y) * 1.5) > 10)
+    .sort((a, z) => (sim ? Math.hypot(z.ax - z.x, (z.ay - z.y) * 1.5) - Math.hypot(a.ax - a.x, (a.ay - a.y) * 1.5) : 0))
+    .slice(0, sim ? 2 : undefined);
   // 수비 시뮬레이션의 패스는 상대 패스 (빨간색). 마지막에 우리가 뺏은 것만 노란색
   const wonNow = oppSim && simWon(view, bb, sit) != null;
   const passes = passSegments(ball)
@@ -716,7 +723,7 @@ export function BoardEditor({
       ? options.map((o) => ({ x: holderAt.x, y: holderAt.y, ax: o.to.x, ay: o.to.y, faded: preview ? preview.key !== o.key : true }))
       : [];
   const ghostRuns = [
-    ...(oppSim && !preview ? options.map((o) => ({ x: o.from.x, y: o.from.y, ax: o.to.x, ay: o.to.y, faded: true })) : []),
+    // 12/10: 고르기 전 선택지마다 흐린 화살표는 뺐다 (번호만). 고르면 그 선택의 움직임만
     ...(preview
       ? preview.runs.map(({ slot, to }) => {
           const from = endPos(view, bb, sit, slot, built);
