@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
+import { type AttendanceStatus, type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
 import { readExtras, readMoves, type DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
@@ -16,9 +16,11 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
   // 정현님 12/10: 감독은 경기를 시작한 뒤에도 계획·작전판·출석 체크를 계속 고친다. 기록원은 읽기만
   const editable = isCoach;
   const supabase = await createClient();
-  const [players, rsvpRes, lineupRes, resRes, membersRes, boardsRes, prevRes] = await Promise.all([
+  const [players, rsvpRes, attRes, lineupRes, resRes, membersRes, boardsRes, prevRes] = await Promise.all([
     loadActivePlayers(),
     supabase.from("match_rsvp").select("player_id, answer, answered_by").eq("match_id", match.id),
+    // 시작한 경기: 출석 체크가 실제 출석(출전·벤치·불참)을 보여 준다
+    match.status === "finished" ? supabase.from("match_attendance").select("player_id, status").eq("match_id", match.id) : null,
     // 감독만 보인다 (RLS)
     supabase.from("match_lineup").select("player_id, position, squad").eq("match_id", match.id),
     supabase.from("match_resources").select("sort_order, resource:resources(id, title, url)").eq("match_id", match.id).order("sort_order"),
@@ -53,9 +55,10 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
   const scout = notes.filter((n) => n.kind === "scout");
   const name = new Map(players.map((p) => [p.id, p.name]));
 
-  // 고정 멤버 + 응답한 용병
+  const att = new Map((attRes?.data ?? []).map((r) => [r.player_id, r.status as AttendanceStatus]));
+  // 고정 멤버 + 응답한(또는 출석에 있는) 용병
   const rows = players
-    .filter((p) => p.membership === "regular" || rsvp.has(p.id))
+    .filter((p) => p.membership === "regular" || rsvp.has(p.id) || att.has(p.id))
     .map((p) => {
       const r = rsvp.get(p.id);
       return {
@@ -64,6 +67,7 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
         jersey: p.jersey_number,
         guest: p.membership === "guest",
         answer: (r?.answer ?? null) as RsvpAnswer | null,
+        status: att.get(p.id) ?? null,
         byPlayer: !!r && !!r.answered_by && r.answered_by === accountOf.get(p.id),
       };
     });
@@ -100,12 +104,12 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
   const attendance = (
     <section className="card p-4">
       <h2 className="mb-1 font-semibold">출석 체크</h2>
-      <RsvpBoard matchId={match.id} rows={rows} editable={editable} />
+      <RsvpBoard matchId={match.id} rows={rows} editable={editable} started={match.status === "finished"} />
       {editable && (
         <p className="mt-2 text-xs text-muted">
           {match.status === "scheduled"
             ? "선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기를 시작하면 그대로 출석이 돼요."
-            : "경기를 시작했어요. 여기서 누르면 출석에도 바로 반영돼요 (갈게요 = 출전, 못 가요 = 불참)."}
+            : "경기를 시작했어요. 여기서 누르면 출석에 바로 저장돼요. 오늘 온 용병은 아래에서 추가해요."}
         </p>
       )}
     </section>
