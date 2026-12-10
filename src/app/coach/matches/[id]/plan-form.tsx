@@ -32,7 +32,11 @@ export function PlanForm({
   /** 카드 안에서 바로 여는 작전판 편집기 데이터 */
   boardEditor: { initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null };
 }) {
-  const pad = (xs: string[]) => [...xs, ...Array(MAX_NEXT_FOCUS).fill("")].slice(0, MAX_NEXT_FOCUS);
+  // 정현님 12/10: 처음엔 한 칸, '+ 포인트 추가'로 늘린다 (최대 MAX_NEXT_FOCUS)
+  const pad = (xs: string[]) => {
+    const filled = xs.filter((x) => x.trim()).slice(0, MAX_NEXT_FOCUS);
+    return filled.length ? filled : [""];
+  };
   const [points, setPoints] = useState(pad(initialPoints));
   const [scout, setScout] = useState(initialScout[0]?.body ?? "");
   const [scoutTeam, setScoutTeam] = useState(initialScout[0]?.visibility === "team");
@@ -83,7 +87,7 @@ export function PlanForm({
       {/* 2. 경기 포인트: 이 화면의 핵심 */}
       <section className={`card space-y-2 p-4 ${empty ? "border-pitch ring-1 ring-pitch/30" : ""}`}>
         <h2 className="font-semibold">경기 포인트</h2>
-        <p className="text-xs text-muted">이번 경기에서 꼭 할 것 1~3개. 선수 내 페이지 맨 위에 떠요.</p>
+        <p className="text-xs text-muted">이번 경기에서 꼭 할 것. 하나면 충분하고 3개까지. 선수 내 페이지 맨 위에 떠요.</p>
         {points.map((p, i) => (
           <div key={i} className="flex items-center gap-2">
             <span className="w-5 shrink-0 text-center font-bold text-pitch">{i + 1}</span>
@@ -96,6 +100,11 @@ export function PlanForm({
             />
           </div>
         ))}
+        {points.length < MAX_NEXT_FOCUS && (
+          <button type="button" onClick={() => touch(setPoints)([...points, ""])} className="min-h-10 text-sm text-muted">
+            + 포인트 추가
+          </button>
+        )}
         {empty && lastFocus.length > 0 && (
           <button type="button" onClick={() => touch(setPoints)(pad(lastFocus))} className="min-h-10 text-sm text-pitch underline">
             지난 경기에서 정한 포인트 가져오기
