@@ -11,7 +11,6 @@ import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   presetSpots,
-  cellAt,
   cellName,
   MAX_MOVES,
   situationOf,
@@ -74,8 +73,6 @@ import {
   simWon,
   type DefOption,
   applyCoachShape,
-  zoneInfo,
-  type Cell,
   type Board,
   type DrawSpot,
   type Formation,
@@ -131,8 +128,6 @@ export function BoardEditor({
   // 지금 보고 그리는 상황 (공격·수비·전환). 다른 상황 화살표는 숨긴다
   const [sit, setSit] = useState<Situation>("attack");
   const [showStyle, setShowStyle] = useState(false);
-  // 누른 칸 (공간 설명을 보여 준다)
-  const [zone, setZone] = useState<Cell | null>(null);
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   // 한 흐름의 단계 번호: 상황이 바뀌거나 이어 가도 1부터 다시 세지 않는다 (정현님 12/8)
   const [flowBase, setFlowBase] = useState(0);
@@ -159,7 +154,6 @@ export function BoardEditor({
   const selSpot = sel != null ? board.spots[sel] : null;
   // 지금 상황의 자리 (수비·전환 포메이션, 간격 좁게)
   const view = flowView(board, sit);
-  const viewOf = (slot: number) => view.find((v) => v.slot === slot) ?? board.spots[slot];
   const ofSit = (moves: Move[]) => moves.filter((m) => situationOf(m) === sit);
   // 공·상대는 자동: 카드로 정한 것이 있으면 그것, 없으면 기본 배치·자동 경로 (정현님 12/4)
   // 정현님 12/4: 공격은 GK 공, 수비는 상대 GK 공, 수비 전환은 상대가 막 뺏은 순간, 공격 전환은 우리가 막 뺏은 순간에서 시작
@@ -279,8 +273,6 @@ export function BoardEditor({
     if (!d) return;
     if (d.kind === "token") {
       setSel((cur) => (cur === d.slot ? null : d.slot));
-      const t = viewOf(d.slot);
-      if (t) setZone(cellAt(t.x, t.y));
       return;
     }
     const p = byId.get(d.id);
@@ -309,11 +301,9 @@ export function BoardEditor({
     }
   };
 
+  // 판 빈 곳을 누르면 선택만 푼다 (정현님 12/10: 공간 설명 카드는 뺐다)
   const onPitchClick = (e: React.MouseEvent) => {
     if (e.target !== e.currentTarget) return;
-    const p = pct(e.clientX, e.clientY);
-    const cell = cellAt(p.x, p.y);
-    setZone(cell);
     setSel(null);
   };
 
@@ -1288,7 +1278,6 @@ export function BoardEditor({
                   passes={[...passes, ...ghostPasses]}
                   grid
                   labels
-                  highlight={zone}
                 />
                 {oppShow.map((o, i) => (
                   <span
@@ -1372,7 +1361,6 @@ export function BoardEditor({
                   {shot && " → 슛"}
                 </p>
               )}
-              {zone && <ZoneCard cell={zone} />}
             </div>
             {/* 선택지: 공 가진 선수 → 실제 2~3인 움직임. 번호를 누르면 판에 미리 보기 */}
             {buildPanel}
@@ -1489,24 +1477,4 @@ function Dot({ c }: { c: string }) {
   return <span className={`mr-1 inline-block h-2 w-2 rounded-full align-middle ${c}`} />;
 }
 
-/** 누른 칸이 어떤 공간인지: 구역·레인 + 공격·수비에서 할 것 한 줄씩 */
-function ZoneCard({ cell }: { cell: Cell }) {
-  const z = zoneInfo(cell);
-  return (
-    <div className="mt-2 rounded-xl border border-line p-3 text-sm">
-      <p>
-        <span className="mr-1.5 font-bold tabular-nums text-pitch">{cell.name}</span>
-        <span className="font-semibold">{z.title}</span>
-      </p>
-      <p className="mt-1">
-        <span className="mr-1 text-xs text-muted">공격</span>
-        {z.attack}
-      </p>
-      <p className="mt-0.5">
-        <span className="mr-1 text-xs text-muted">수비</span>
-        {z.defend}
-      </p>
-    </div>
-  );
-}
 

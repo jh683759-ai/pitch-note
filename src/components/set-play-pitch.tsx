@@ -14,7 +14,7 @@ import type { SetBoard, SetFrame, SetPos } from "@/lib/set-play-board";
 const SLIDE = "transition-[left,top] duration-700 ease-in-out";
 /** 작은 선수 표시(h-7)의 동그라미 가운데가 자리에 오게 (이름은 아래로) */
 const TOKEN_AT = "-translate-x-1/2 -translate-y-[14px]";
-const LABEL_POS: Record<string, string> = { GK: "GK", 고정: "FIXO", 아라: "ALA", 피보: "PIVO" };
+const LABEL_POS: Record<string, string> = { GK: "GK", 픽소: "FIXO", 아라: "ALA", 피보: "PIVO" };
 const OPP_RED = "#f87171";
 
 /** 앞 단계 → 이 단계 움직임: 우리 점선(흰), 상대 점선(빨강), 공 노란 실선 */
