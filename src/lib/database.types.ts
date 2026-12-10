@@ -667,6 +667,7 @@ export type Database = {
           opponent: string;
           our_score: number | null;
           played_on: string;
+          progress: number;
           season_id: string;
           status: string;
           their_score: number | null;
@@ -686,6 +687,7 @@ export type Database = {
           opponent: string;
           our_score?: number | null;
           played_on: string;
+          progress?: number;
           season_id: string;
           status?: string;
           their_score?: number | null;
@@ -704,6 +706,7 @@ export type Database = {
           opponent?: string;
           our_score?: number | null;
           played_on?: string;
+          progress?: number;
           season_id?: string;
           status?: string;
           their_score?: number | null;

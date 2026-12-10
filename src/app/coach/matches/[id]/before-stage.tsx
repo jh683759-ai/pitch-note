@@ -1,30 +1,26 @@
 import { createClient } from "@/lib/supabase/server";
-import { type AttendanceStatus, type Match, type MatchNote, type RsvpAnswer } from "@/lib/matches";
+import { type Match, type MatchNote } from "@/lib/matches";
 import { positionLabel } from "@/lib/players";
 import { readExtras, readMoves, type DrawSpot } from "@/lib/tactics";
 import { RoleList, TacticPitch } from "@/components/tactic-pitch";
 import { loadActivePlayers } from "../load";
-import { RsvpBoard } from "./rsvp-board";
 import { loadBoardEditor } from "./board-data";
 import { PlanForm } from "./plan-form";
 
 /**
- * 경기 전: 출석 체크 → 경기 포인트 → 작전판 → (접힘) 상대 메모.
+ * 경기 전: 경기 포인트 → 작전판 → (접힘) 상대 메모. 출석 체크는 맨 앞 칩으로 따로 (12/10, attendance-stage).
  * 감독은 이 화면에서 바로 고친다 (경기를 시작한 뒤에도). 기록원은 읽기만.
  */
 export async function BeforeStage({ match, notes, isCoach }: { match: Match; notes: MatchNote[]; isCoach: boolean }) {
-  // 정현님 12/10: 감독은 경기를 시작한 뒤에도 계획·작전판·출석 체크를 계속 고친다. 기록원은 읽기만
+  // 정현님 12/10: 감독은 경기를 시작한 뒤에도 계획·작전판을 계속 고친다. 기록원은 읽기만
   const editable = isCoach;
   const supabase = await createClient();
-  const [players, rsvpRes, attRes, lineupRes, resRes, membersRes, boardsRes, prevRes] = await Promise.all([
+  const [players, rsvpRes, lineupRes, resRes, boardsRes, prevRes] = await Promise.all([
     loadActivePlayers(),
     supabase.from("match_rsvp").select("player_id, answer, answered_by").eq("match_id", match.id),
-    // 시작한 경기: 출석 체크가 실제 출석(출전·벤치·불참)을 보여 준다
-    match.status === "finished" ? supabase.from("match_attendance").select("player_id, status").eq("match_id", match.id) : null,
     // 감독만 보인다 (RLS)
     supabase.from("match_lineup").select("player_id, position, squad").eq("match_id", match.id),
     supabase.from("match_resources").select("sort_order, resource:resources(id, title, url)").eq("match_id", match.id).order("sort_order"),
-    supabase.from("members").select("user_id, player_id").eq("status", "player"),
     // 감독만 보인다 (RLS)
     supabase
       .from("tactic_boards")
@@ -47,30 +43,11 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
           .maybeSingle()
       : null,
   ]);
-  const rsvp = new Map((rsvpRes.data ?? []).map((r) => [r.player_id, r]));
-  const accountOf = new Map((membersRes.data ?? []).map((m) => [m.player_id, m.user_id]));
   const lineup = lineupRes.data ?? [];
   const resources = (resRes.data ?? []).map((r) => r.resource).filter((r) => r != null);
   const points = notes.filter((n) => n.kind === "plan");
   const scout = notes.filter((n) => n.kind === "scout");
   const name = new Map(players.map((p) => [p.id, p.name]));
-
-  const att = new Map((attRes?.data ?? []).map((r) => [r.player_id, r.status as AttendanceStatus]));
-  // 고정 멤버 + 응답한(또는 출석에 있는) 용병
-  const rows = players
-    .filter((p) => p.membership === "regular" || rsvp.has(p.id) || att.has(p.id))
-    .map((p) => {
-      const r = rsvp.get(p.id);
-      return {
-        id: p.id,
-        name: p.name,
-        jersey: p.jersey_number,
-        guest: p.membership === "guest",
-        answer: (r?.answer ?? null) as RsvpAnswer | null,
-        status: att.get(p.id) ?? null,
-        byPlayer: !!r && !!r.answered_by && r.answered_by === accountOf.get(p.id),
-      };
-    });
 
   const squads = [1, 2, 3]
     .map((s) => ({
@@ -100,20 +77,6 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
     .filter((n) => n.kind === "next_focus")
     .sort((a, b) => a.sort_order - b.sort_order)
     .map((n) => n.body);
-
-  const attendance = (
-    <section className="card p-4">
-      <h2 className="mb-1 font-semibold">출석 체크</h2>
-      <RsvpBoard matchId={match.id} rows={rows} editable={editable} started={match.status === "finished"} />
-      {editable && (
-        <p className="mt-2 text-xs text-muted">
-          {match.status === "scheduled"
-            ? "선수가 내 페이지에서 직접 누르거나, 단톡방 답을 보고 대신 눌러요. 누르면 바로 저장되고 경기를 시작하면 그대로 출석이 돼요."
-            : "경기를 시작했어요. 여기서 누르면 출석에 바로 저장돼요. 오늘 온 용병은 아래에서 추가해요."}
-        </p>
-      )}
-    </section>
-  );
 
   // 작전판 미리보기 (판이 있을 때). 편집은 계획 화면 카드 안에서 연다.
   const boardPreview = firstBoard ? (
@@ -151,14 +114,12 @@ export async function BeforeStage({ match, notes, isCoach }: { match: Match; not
         initialScout={scout.map((n) => ({ body: n.body, visibility: n.visibility === "team" ? "team" : "coach" }))}
         initialResourceIds={resources.map((r) => r.id)}
         initialLineup={lineup}
-        attendance={attendance}
         boardEditor={editor}
       />
     );
   }
   return (
     <div className="mt-4 space-y-4">
-      {attendance}
       <ReadOnlyPlan
         points={points}
         scout={scout}

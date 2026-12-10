@@ -477,6 +477,13 @@ const rec = await as("authenticated", REC, async () => {
   assert.equal((await q(`select id from goal_events where id = $1`, [g])).length, 1);
   ok("기록원은 경기·골 기록·선수를 지울 수 없다");
 
+  // 경기 화면 단계 진행 (12/10): 기록원도 완료를 누른다, 0~3만
+  assert.equal((await q(`select progress from matches where id = $1`, [m.id]))[0].progress, 0);
+  await q(`update matches set progress = 2 where id = $1 and progress < 2`, [m.id]);
+  assert.equal((await q(`select progress from matches where id = $1`, [m.id]))[0].progress, 2);
+  await rejects(q(`update matches set progress = 4 where id = $1`, [m.id]), /check constraint/, "단계 진행은 0~3만");
+  ok("기록원도 경기 단계를 완료로 올린다 (새 경기는 출석 체크부터)");
+
   // 감독 영역
   assert.equal((await q(`update players set name = '이름바꾸기' where id = $1 returning id`, [P.A])).length, 0);
   ok("기록원은 선수 정보를 못 고친다");

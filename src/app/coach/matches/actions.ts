@@ -61,8 +61,8 @@ export async function createMatch(_prev: ActionResult, form: FormData): Promise<
   if (error) return { error: friendlyMatchError(error) };
 
   refresh();
-  // 1단계 출석부터 바로
-  redirect(`/coach/matches/${data.id}/attendance?new=1`);
+  // 경기 화면 「출석 체크」 칩부터 (정현님 12/10: 등록하고 들어가면 경기 후가 아니라 처음 단계로)
+  redirect(`/coach/matches/${data.id}?new=1`);
 }
 
 export async function updateMatch(id: string, _prev: ActionResult, form: FormData): Promise<ActionResult> {
@@ -417,10 +417,34 @@ export async function finishMatch(matchId: string): Promise<ActionResult> {
     .eq("status", "scheduled");
   if (error) return { error: friendlyMatchError(error) };
   await attendanceFromRsvp(supabase, matchId);
+  // 시작했으면 출석 체크·경기 전은 지난 단계 (다음에 열면 경기 중부터)
+  await advanceProgress(supabase, matchId, 2);
   refresh(matchId);
   revalidatePath("/coach");
   // 정현님 12/10: 출석은 참석 응답으로 자동, 경기 중 탭에는 골·실점이 바로 (출석은 한 줄 요약 + 고치기)
   redirect(`/coach/matches/${matchId}?t=during`);
+}
+
+/** 경기 화면 단계: 0 출석 체크 → 1 경기 전 → 2 경기 중 → 3 경기 후 (matches.progress = 완료한 단계 수) */
+const MATCH_STAGES = ["attendance", "before", "during", "after"] as const;
+
+/** 완료한 단계 수를 올린다 (내려가지 않는다). 열이 아직 없으면(마이그레이션 전) 조용히 넘어간다 */
+async function advanceProgress(supabase: Awaited<ReturnType<typeof createClient>>, matchId: string, to: number) {
+  const { error } = await supabase.from("matches").update({ progress: to }).eq("id", matchId).lt("progress", to);
+  return error;
+}
+
+/**
+ * 「완료」: 이 단계를 끝냈다 → 다음 칩으로 바로 넘어가고, 다음에 경기 화면을 열면 그 칩부터 (정현님 12/10).
+ * stage = 끝낸 단계 (0 출석 체크, 1 경기 전, 2 경기 중).
+ */
+export async function completeStage(matchId: string, stage: number): Promise<ActionResult> {
+  if (!Number.isInteger(stage) || stage < 0 || stage > 2) return { error: "단계 값이 잘못됐어요." };
+  const supabase = await createClient();
+  const error = await advanceProgress(supabase, matchId, stage + 1);
+  if (error) return { error: friendlyMatchError(error) };
+  refresh(matchId);
+  redirect(`/coach/matches/${matchId}?t=${MATCH_STAGES[stage + 1]}`);
 }
 
 /**

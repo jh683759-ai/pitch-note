@@ -11,10 +11,14 @@ import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
 import { CheckinSummary, PrepExtras } from "./prep-extras";
 import { InlineEvent, InlineNotes } from "./during-record";
+import { AttendanceStage } from "./attendance-stage";
+import { StageDone } from "./stage-done";
 
 export const metadata = { title: "경기 · pitch-note" };
 
+// 정현님 12/10: 출석 체크를 맨 앞 칩으로. 완료를 누르면 다음 칩, 다음에 열면 그 칩부터 (matches.progress)
 const STAGES = [
+  { key: "attendance", label: "출석 체크" },
   { key: "before", label: "경기 전" },
   { key: "during", label: "경기 중" },
   { key: "after", label: "경기 후" },
@@ -60,8 +64,12 @@ export default async function MatchPage({
   // 지금 해야 할 단계 하나만 강조한다
   // 기록원은 3단계(메모)가 없다. 메모·MVP는 감독이 쓴다.
   const step = played.length === 0 ? 1 : missingFor + missingAgainst > 0 ? 2 : isCoach && review.length + focus.length === 0 ? 3 : 0;
-  // 지금 단계: 경기 전이면 '전', 기록이 남았으면 '중', 다 적었으면 '후'. 탭을 누르면 그 단계로.
-  const auto: Stage = scheduled ? "before" : step === 1 || step === 2 ? "during" : "after";
+  // 지금 단계 = 완료한 단계 다음 칩 (progress). 열이 아직 없으면(마이그레이션 전) 예전처럼: 경기 전이면 '전', 기록이 남았으면 '중', 다 적었으면 '후'.
+  const progress = typeof match.progress === "number" ? Math.min(3, Math.max(0, match.progress)) : null;
+  const auto: Stage =
+    progress != null ? STAGES[progress].key : scheduled ? "before" : step === 1 || step === 2 ? "during" : "after";
+  const stageIdx = (k: Stage) => STAGES.findIndex((x) => x.key === k);
+  const done = (k: Stage) => progress != null && progress > stageIdx(k);
   const stage: Stage = STAGES.some((x) => x.key === sp.t) ? (sp.t as Stage) : auto;
   const kickoff = formatKickoff(match.kickoff_time);
   const createdBy = match.created_by ? staff.get(match.created_by) : null;
@@ -95,7 +103,16 @@ export default async function MatchPage({
 
       <StageTabs id={id} stage={stage} auto={auto} />
       {isNew && (
-        <p className="mt-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">다음 경기를 만들었어요. 경기 포인트만 써도 충분해요.</p>
+        <p className="mt-3 rounded-xl bg-pitch-soft px-4 py-3 text-sm text-pitch">
+          {scheduled ? "다음 경기를 만들었어요." : "경기를 만들었어요."} 출석 체크부터 하고 완료를 누르면 다음 단계로 넘어가요.
+        </p>
+      )}
+
+      {stage === "attendance" && (
+        <>
+          <AttendanceStage match={match} isCoach={isCoach} />
+          <StageDone matchId={id} stage={0} done={done("attendance")} />
+        </>
       )}
 
       {stage === "before" && (
@@ -103,6 +120,7 @@ export default async function MatchPage({
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
           {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
           {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
+          <StageDone matchId={id} stage={1} done={done("before")} />
         </>
       )}
 
@@ -124,7 +142,7 @@ export default async function MatchPage({
         <>
           <ScoreEditor matchId={id} our={match.our_score ?? 0} their={match.their_score ?? 0} result={result} />
 
-          {/* 정현님 12/10: 다른 화면으로 넘어가지 않게 다 펼쳐 둔다. 출석은 경기 전 탭 '출석 체크'에서 (경기 시작 때 자동 저장) */}
+          {/* 정현님 12/10: 다른 화면으로 넘어가지 않게 다 펼쳐 둔다. 출석은 맨 앞 '출석 체크' 칩에서 (경기 시작 때 자동 저장) */}
           <Step n={1} title="골 · 실점" active={step === 2}>
             <InlineEvent matchId={id} />
             {(missingFor > 0 || missingAgainst > 0) && played.length > 0 && (
@@ -145,11 +163,7 @@ export default async function MatchPage({
             )}
           </Step>
 
-          {step === 0 && (
-            <Link href={`/coach/matches/${id}`} replace className="btn-ghost mt-4 w-full">
-              경기 후 · 메모와 리뷰 공유 →
-            </Link>
-          )}
+          <StageDone matchId={id} stage={2} done={done("during")} />
         </>
       )}
 
@@ -231,7 +245,7 @@ export default async function MatchPage({
 
 function StageTabs({ id, stage, auto }: { id: string; stage: Stage; auto: Stage }) {
   return (
-    <nav aria-label="경기 단계" className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-line/60 p-1">
+    <nav aria-label="경기 단계" className="mt-4 grid grid-cols-4 gap-1 rounded-xl bg-line/60 p-1">
       {STAGES.map((x) => (
         <Link
           key={x.key}

@@ -28,7 +28,8 @@ export function PlanForm({
   initialResourceIds: string[];
   initialLineup: { player_id: string; position: string | null; squad: number | null }[];
   /** 출석 체크 칸 (누르면 바로 저장돼서 아래 저장 버튼과 상관없다) */
-  attendance: React.ReactNode;
+  /** 예전 출석 체크 자리 (12/10부터 맨 앞 칩으로 옮겨 비어 있다) */
+  attendance?: React.ReactNode;
   /** 카드 안에서 바로 여는 작전판 편집기 데이터 */
   boardEditor: { initialBoards: Board[]; roster: RosterPlayer[]; previous: BoardPrevious | null; teamStyle: string | null; teamPlayers: number };
 }) {
