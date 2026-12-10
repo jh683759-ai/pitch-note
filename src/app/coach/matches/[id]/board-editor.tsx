@@ -111,6 +111,7 @@ export function BoardEditor({
   mode = "match",
   teamStyle = null,
   teamPlayers = DEFAULT_PLAYERS,
+  viewOnly = false,
 }: {
   initialBoards: Board[];
   roster?: RosterPlayer[];
@@ -122,6 +123,8 @@ export function BoardEditor({
   teamStyle?: string | null;
   /** 팀 기본 인원 (홈에서 저장). 새 판은 이 인원으로 시작한다 */
   teamPlayers?: number;
+  /** 선수 화면 (정현님 12/10): 인원·경기 흐름·상황·컨셉·전술 카드 없이 판 시뮬레이션과 선택지만 */
+  viewOnly?: boolean;
 }) {
   const sim = mode === "sim";
   // 판 유형이 팀 유형과 다르면 팀 유형 모양으로 맞춘다 (선수 자리는 그대로)
@@ -1001,7 +1004,8 @@ export function BoardEditor({
           <span className="text-muted"> · {style ? `${style.kind} (홈에서 바꿔요)` : "홈에서 먼저 골라요"}</span>
         </p>
       )}
-      {/* 인원 (경기마다 다르다) + 쿼터 나누기 */}
+      {/* 인원 (경기마다 다르다) + 쿼터 나누기. 선수 화면에서는 못 바꾼다 */}
+      {!viewOnly && (
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">인원</span>
         <div className="flex items-center rounded-xl border border-line">
@@ -1027,6 +1031,7 @@ export function BoardEditor({
         </div>
         <span className="text-xs text-muted">GK 포함</span>
       </div>
+      )}
 
       {/* 정현님 12/8: 감독을 반드시 고른다. 고르기 전에는 판을 보여 주지 않는다 (수동 설정 없음) */}
       {!style ? (
@@ -1035,8 +1040,8 @@ export function BoardEditor({
         </p>
       ) : (
         <>
-          {/* 시뮬레이션(경기 흐름·상황·컨셉·전술 카드)은 홈·선수 화면에서만 (정현님 12/10) */}
-          {sim && (
+          {/* 시뮬레이션(경기 흐름·상황·컨셉·전술 카드)은 홈에서만. 선수 화면은 판과 선택지만 (정현님 12/10) */}
+          {sim && !viewOnly && (
             <>
           {/* 정현님 12/4: 공격·수비를 나누지 않고 한 흐름으로. 뺏기면 수비 전환, 뺏으면 공격 전환으로 저절로 넘어간다 */}
           <div className="flex flex-wrap items-center gap-1.5">

@@ -70,8 +70,8 @@ export default async function MyPage({ searchParams }: { searchParams: Promise<{
             우리 팀 축구 <span className="font-normal text-pitch">{coachStyle(teamStyle)?.kind}</span>
           </h2>
           <StyleSummary styleId={teamStyle} />
-          <p className="text-xs text-muted">우리 공·상대 공으로 시작해서 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.</p>
-          <StyleSim styleId={teamStyle} players={teamPlayers} />
+          <p className="text-xs text-muted">판 옆 선택지를 눌러 보세요. 우리 팀이 어떻게 움직이는지 볼 수 있어요.</p>
+          <StyleSim styleId={teamStyle} players={teamPlayers} viewOnly />
           {/* 다음 경기가 없어도 세트피스 약속은 늘 본다 (정현님 12/10). 저장된 약속(감독 작전판 선수 이름)이 있으면 그것, 없으면 유형 약속 */}
           {!(next && plays.length > 0) && (
             <div className="space-y-3 border-t border-line pt-3">

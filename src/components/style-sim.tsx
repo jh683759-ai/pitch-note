@@ -12,12 +12,15 @@ export function StyleSim({
   styleId,
   players = DEFAULT_PLAYERS,
   onPlayers,
+  viewOnly = false,
 }: {
   styleId: string;
   /** 시작 인원 (팀 기본 인원) */
   players?: number;
   /** 인원을 바꾸면 알린다 (홈에서 팀 인원으로 저장할 때) */
   onPlayers?: (n: number) => void;
+  /** 선수 화면: 인원 조절·설명 없이 판과 선택지만 (정현님 12/10) */
+  viewOnly?: boolean;
 }) {
   const initial = useMemo(() => [applyCoachShape(emptyBoard("우리 팀", players), styleId)], [styleId, players]);
   if (!coachStyle(styleId)) return null;
@@ -28,6 +31,7 @@ export function StyleSim({
       mode="sim"
       teamStyle={styleId}
       initialBoards={initial}
+      viewOnly={viewOnly}
       onChange={(bs) => onPlayers?.(bs[0]?.players ?? players)}
     />
   );
