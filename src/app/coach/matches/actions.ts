@@ -349,8 +349,8 @@ export async function saveTacticBoards(matchId: string, boards: Board[]): Promis
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_tactic_boards", { p_match_id: matchId, p_boards: clean });
   if (error) return { error: friendlyMatchError(error) };
-  // 세트피스 약속 = 팀 축구 유형 약속, 인원·선수 이름은 이 경기 첫 작전판 (정현님 12/10)
-  const setErr = await saveStyleSetPlays(supabase, await loadTeamStyle(), clean[0]);
+  // 세트피스 약속 = 팀 축구 유형 약속, 인원·선수 이름은 이 경기 작전판(쿼터)마다 (정현님 12/10)
+  const setErr = await saveStyleSetPlays(supabase, await loadTeamStyle(), clean);
   refresh(matchId);
   return { error: setErr };
 }
