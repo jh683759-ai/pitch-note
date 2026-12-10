@@ -69,18 +69,33 @@ export default async function MatchPage({
   const updatedBy = match.updated_by ? staff.get(match.updated_by) : null;
   const result = resultOf(match.our_score, match.their_score, played.length);
 
-  // 1. 출석: 경기 중 탭에 폼째 펼쳐 둔다 (정현님 12/10)
-  const attendanceStep = (
-    <Step n={1} title="출석" active={step === 1}>
-      {played.length > 0 && (
-        <p className="mb-1 text-sm text-muted">
-          저장된 출석: 출전 {played.length}명{guests ? ` (용병 ${guests})` : ""} · 벤치 {roster.filter((r) => r.status === "bench").length} · 불참{" "}
-          {roster.filter((r) => r.status === "absent").length}
-        </p>
-      )}
-      <InlineAttendance matchId={id} />
-    </Step>
-  );
+  // 1. 출석: 경기 시작 때 참석 응답으로 자동 저장된다. 적은 게 있으면 한 줄 요약 + 고치기(펼치면 폼),
+  // 아직 없으면(참석 응답이 없던 경기) 폼을 펼쳐 둔다 — 출전 선수가 있어야 골을 적을 수 있다 (정현님 12/10)
+  const attendanceStep =
+    played.length === 0 ? (
+      <Step n={1} title="출석" active={step === 1}>
+        <InlineAttendance matchId={id} />
+      </Step>
+    ) : (
+      <details className="card group mt-4 p-4">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2">
+          <span className="text-sm">
+            <span className="font-semibold">출석</span>
+            <span className="text-muted">
+              {" "}
+              · 출전 {played.length}
+              {guests ? ` (용병 ${guests})` : ""} · 벤치 {roster.filter((r) => r.status === "bench").length} · 불참{" "}
+              {roster.filter((r) => r.status === "absent").length}
+            </span>
+          </span>
+          <span className="shrink-0 text-sm text-muted group-open:hidden">고치기</span>
+          <span className="hidden shrink-0 text-sm text-muted group-open:inline">접기</span>
+        </summary>
+        <div className="mt-2">
+          <InlineAttendance matchId={id} />
+        </div>
+      </details>
+    );
 
   return (
     // 경기 전 계획을 고치면 아래에 저장 버튼이 붙으니 그만큼 비워 둔다
@@ -342,12 +357,13 @@ function EventRow({
           </span>
           <span className="block truncate text-xs text-muted">
             {e.onCourt.length
-              ? [...e.onCourt]
+              ? `코트 위 ${[...e.onCourt]
                   .sort((a, b) => (order.get(a) ?? 99) - (order.get(b) ?? 99))
                   .map((id) => n(id))
-                  .join(" ")
+                  .join(" ")}`
               : "코트 위 미입력"}
-            {e.onCourt.length > 0 && e.onCourt.length < 4 ? ` (${e.onCourt.length}/4)` : ""}
+            {/* 정현님 12/10 '1/4는 뭐야': 숫자 대신 글로 */}
+            {e.onCourt.length > 0 && e.onCourt.length < 4 ? ` (4명 중 ${e.onCourt.length}명만 적음)` : ""}
             {e.goalkeeper_id ? ` · GK ${n(e.goalkeeper_id)}` : ""}
           </span>
         </span>

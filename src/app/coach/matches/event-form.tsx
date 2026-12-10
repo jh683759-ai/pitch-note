@@ -161,8 +161,8 @@ export function EventForm({
         label={`그 순간 코트 위 필드 4명`}
         hint={
           <span className={v.onCourt.length === MAX_ON_COURT ? "text-pitch" : ""}>
-            {v.onCourt.length}/{MAX_ON_COURT}
-            {prefilledFromLast && v.onCourt.length > 0 ? " · 직전 기록에서 가져옴" : ""}
+            {v.onCourt.length}명 고름 ({MAX_ON_COURT}명까지)
+            {prefilledFromLast && v.onCourt.length > 0 ? " · 직전 기록 그대로" : ""}
           </span>
         }
       >

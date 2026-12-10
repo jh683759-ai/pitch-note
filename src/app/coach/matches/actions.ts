@@ -396,7 +396,34 @@ export async function finishMatch(matchId: string): Promise<ActionResult> {
     .eq("id", matchId)
     .eq("status", "scheduled");
   if (error) return { error: friendlyMatchError(error) };
+  await attendanceFromRsvp(supabase, matchId);
   refresh(matchId);
   revalidatePath("/coach");
-  redirect(`/coach/matches/${matchId}/attendance?new=1`);
+  // 정현님 12/10: 출석은 참석 응답으로 자동, 경기 중 탭에는 골·실점이 바로 (출석은 한 줄 요약 + 고치기)
+  redirect(`/coach/matches/${matchId}?t=during`);
+}
+
+/**
+ * 경기 시작 때 참석 응답으로 출석을 저장한다 (출석 화면에서 저장 버튼만 누른 것과 같다):
+ * 갈게요 = 출전, 못 가요 = 불참, 답 안 한 고정 멤버 = 불참, 답 안 한 용병은 명단에서 뺀다.
+ * 이미 적은 출석이 있거나 '갈게요'가 한 명도 없으면 건드리지 않는다 (그땐 경기 중 탭에 출석 폼이 펼쳐진다).
+ */
+async function attendanceFromRsvp(supabase: Awaited<ReturnType<typeof createClient>>, matchId: string) {
+  const [{ count }, { data: rsvp }, { data: players }] = await Promise.all([
+    supabase.from("match_attendance").select("player_id", { count: "exact", head: true }).eq("match_id", matchId),
+    supabase.from("match_rsvp").select("player_id, answer").eq("match_id", matchId),
+    supabase.from("players").select("id, membership").eq("is_active", true),
+  ]);
+  if (count || !rsvp?.some((r) => r.answer === "yes")) return;
+  const answer = new Map(rsvp.map((r) => [r.player_id, r.answer]));
+  const rows: { player_id: string; status: AttendanceStatus }[] = [];
+  for (const p of players ?? []) {
+    const a = answer.get(p.id);
+    if (a === "yes") rows.push({ player_id: p.id, status: "played" });
+    else if (p.membership === "regular") rows.push({ player_id: p.id, status: "absent" });
+  }
+  // 보관된 선수가 '갈게요'라고 했으면 그대로 출전
+  for (const r of rsvp) if (r.answer === "yes" && !rows.some((x) => x.player_id === r.player_id)) rows.push({ player_id: r.player_id, status: "played" });
+  // 실패해도 경기 시작은 된다 (경기 중 탭에 출석 폼이 펼쳐진다)
+  await supabase.rpc("set_attendance", { p_match_id: matchId, p_rows: rows });
 }
