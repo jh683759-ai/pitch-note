@@ -30,13 +30,11 @@ export default async function MyStylePage() {
         <p className="text-xs text-muted">옆에 선택지를 눌러 보세요.</p>
         <StyleSim styleId={teamStyle} players={teamPlayers} viewOnly quarters={quarters} />
       </section>
-      {/* 다음 경기가 있으면 세트피스 약속은 내 기록의 다음 경기 아래에. 없으면 여기서 늘 본다 (정현님 12/10) */}
-      {!(next && plays.length > 0) && (
-        <section className="card space-y-3 p-4">
-          <h2 className="text-sm font-semibold">세트피스 약속</h2>
-          {plays.length > 0 ? <SetPlaysList plays={plays} /> : <TeamSetPlays styleId={teamStyle} players={teamPlayers} />}
-        </section>
-      )}
+      {/* 정현님 12/11: 세트피스 약속도 이 페이지에. 다음 경기 작전판이 있으면 쿼터 칩 → 그 쿼터 선수 이름 */}
+      <section className="card space-y-3 p-4">
+        <h2 className="text-sm font-semibold">세트피스 약속</h2>
+        {plays.length > 0 ? <SetPlaysList plays={plays} quarters={quarters} /> : <TeamSetPlays styleId={teamStyle} players={teamPlayers} />}
+      </section>
     </main>
   );
 }
