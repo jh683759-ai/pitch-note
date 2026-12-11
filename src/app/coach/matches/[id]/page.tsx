@@ -127,7 +127,7 @@ export default async function MatchPage({
       )}
       {stage === "after" && scheduled && (
         <p className="card mt-4 p-4 text-sm text-muted">
-          경기가 끝나면 여기서 잘된 점·개선점, MVP, 다음 경기 포인트를 적고 단톡방에 리뷰 링크를 보내요.
+          경기가 끝나면 여기서 잘된 점·안된 점·다음에 개선할 부분과 MVP를 적고 단톡방에 리뷰 링크를 보내요.
         </p>
       )}
 
@@ -180,13 +180,13 @@ export default async function MatchPage({
 
           {/* 3. 메모: 감독은 폼째 펼쳐 둔다 (정현님 12/10), 기록원은 읽기만 */}
           {isCoach ? (
-            <Step n={1} title="메모 · MVP · 다음 경기 포인트" active={step === 3}>
+            <Step n={1} title="복습 노트 · MVP" active={step === 3}>
               <InlineNotes matchId={id} />
             </Step>
           ) : (
           <Step
             n={1}
-            title="메모 · 다음 경기 포인트"
+            title="복습 노트"
             active={step === 3}
           >
             {match.mvp_player_id && (
@@ -198,7 +198,7 @@ export default async function MatchPage({
             {!isCoach && review.length + focus.length === 0 ? (
               <p className="text-sm text-muted">메모와 MVP는 감독이 써요.</p>
             ) : review.length + focus.length === 0 ? (
-              <p className="text-sm text-muted">잘된 점 한 줄, 개선점 한 줄, 다음 경기 포인트 1~3개면 충분해요.</p>
+              <p className="text-sm text-muted">잘된 점 한 줄, 안된 점 한 줄, 다음에 개선할 부분 1~3개면 충분해요.</p>
             ) : (
               <ul className="space-y-1.5 text-sm">
                 {review.map((n) => (

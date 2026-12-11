@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import Link from "next/link";
+import { ReviewNote } from "@/components/review-note";
 import { createClient } from "@/lib/supabase/server";
 import { formatMatchDate, todayKST } from "@/lib/matches";
 import {
@@ -19,19 +19,17 @@ import { getRole } from "@/lib/role";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 import { TeamStyleCard } from "./team-style-card";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
-import { GuideCard, GuideCardSkeleton } from "./guide-card";
 
 export const metadata = { title: "홈 · pitch-note" };
 
 // 감독 홈: 지금 상황과 다음 할 일만. 숫자는 표본이 충분할 때만 보인다.
-export default async function CoachHome({ searchParams }: { searchParams: Promise<{ g?: string }> }) {
-  const skip = Math.max(0, Math.min(99, Number((await searchParams).g) || 0));
+export default async function CoachHome() {
   const supabase = await createClient();
   const isCoach = (await getRole()) === "coach";
   const [matchesRes, summaryRes, playersRes, shareRes, pendingRes, upcoming] = await Promise.all([
     supabase
       .from("matches")
-      .select("id, played_on, created_at, opponent, our_score, their_score, season_id, status, match_notes(kind, body, sort_order)")
+      .select("id, played_on, created_at, opponent, our_score, their_score, season_id, status, match_notes(kind, body, sort_order, player_id)")
       .eq("status", "finished")
       .order("played_on", { ascending: false })
       .limit(200),
@@ -42,12 +40,7 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
     supabase.from("members").select("user_id", { count: "exact", head: true }).eq("status", "pending"),
     loadUpcoming(),
   ]);
-  // 감독 노트: 감독만. 무거운 AI 호출이 있어도 홈의 나머지는 먼저 뜬다.
-  const guide = isCoach ? (
-    <Suspense fallback={<GuideCardSkeleton />}>
-      <GuideCard skip={skip} />
-    </Suspense>
-  ) : null;
+  // 12/11 정현님: AI '오늘의 질문'(감독 노트 GuideCard)은 일단 뺀다. 대신 경기 복습 노트 (코드·coach_reflections는 그대로)
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
   const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
@@ -76,7 +69,6 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
             + 경기 기록
           </Link>
         </div>
-        {guide}
         {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} site={site} />}
       </main>
     );
@@ -97,7 +89,8 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
 
   // --- 다음 할 일 ------------------------------------------------------------
   const latestSummary = summary.get(latest.id);
-  const latestNotes = [...(latest.match_notes ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+  // 감독이 쓴 메모만 (선수 소감은 player_id가 있다)
+  const latestNotes = [...(latest.match_notes ?? [])].filter((n) => !n.player_id).sort((a, b) => a.sort_order - b.sort_order);
   const focus = latestNotes.filter((n) => n.kind === "next_focus").map((n) => n.body);
   const about = `${formatMatchDate(latest.played_on)} ${latest.opponent}전`;
   // 출석·경기 포인트가 비어 있다는 안내는 홈에 띄우지 않는다 (경기 화면 안에서만 챙긴다)
@@ -179,8 +172,8 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
         <p className="px-1 text-[13px] text-muted">✓ 지금 특별히 챙길 신호는 없어요</p>
       )}
 
-      {/* 감독 노트: 질문 하나. 답은 감독이 */}
-      {guide}
+      {/* 경기 복습 노트: 지난 경기 잘된 점·안된 점·다음에 개선할 부분 (12/11, AI 질문 대신) */}
+      {isCoach && <ReviewNote about={about} href={`/coach/matches/${latest.id}?t=after`} notes={latestNotes} />}
 
       {/* 3. 시즌 */}
       <section className="card p-4">

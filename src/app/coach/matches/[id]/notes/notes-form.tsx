@@ -58,11 +58,11 @@ export function NotesForm({
   return (
     <div className={inline ? "space-y-6" : "mt-6 space-y-6 pb-28"}>
       <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 전방 압박으로 2골. 박아라-정피보 연계 좋음" />
-      <Block label="개선점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 전환 수비가 늦음" />
+      <Block label="안된 점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 전환 수비가 늦음" />
 
       <fieldset>
-        <legend className="mb-1 text-sm font-semibold">다음 경기 포인트</legend>
-        <p className="mb-2 text-xs text-muted">많으면 아무것도 기억 못 해요. 하나면 충분하고 3개까지.</p>
+        <legend className="mb-1 text-sm font-semibold">다음에 개선할 부분</legend>
+        <p className="mb-2 text-xs text-muted">다음 경기에 가져갈 것. 많으면 아무것도 기억 못 해요. 하나면 충분하고 3개까지.</p>
         <div className="space-y-2">
           {focus.map((f, i) => (
             <div key={i} className="flex items-center gap-2">
