@@ -17,7 +17,7 @@ import { sharePath, siteUrl } from "@/lib/site";
 import { CopyButton, ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
-import { TeamStyleCard } from "./team-style-card";
+import { coachStyle } from "@/lib/tactics";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
 
 export const metadata = { title: "홈 · pitch-note" };
@@ -42,7 +42,8 @@ export default async function CoachHome() {
   ]);
   // 12/11 정현님: AI '오늘의 질문'(감독 노트 GuideCard)은 일단 뺀다. 대신 경기 복습 노트 (코드·coach_reflections는 그대로)
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
-  const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
+  // 정현님 12/11: 홈에는 짧은 카드만, 누르면 유형 페이지(고르기·시뮬레이션·세트피스)
+  const teamStyleCard = isCoach ? <TeamStyleLink styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
   }
@@ -381,4 +382,27 @@ function mergeSeasons(rows: Combo[]): Combo[] {
     }
   }
   return [...byKey.values()];
+}
+
+/** 홈의 우리 팀 축구 유형 카드 (한 줄). 누르면 /coach/style */
+function TeamStyleLink({ styleId, players }: { styleId: string | null; players: number }) {
+  const style = coachStyle(styleId);
+  return (
+    <Link href="/coach/style" className="card flex items-center gap-3 p-4">
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">
+          우리 팀 축구 유형
+          {style && (
+            <span className="ml-1.5 font-normal text-pitch">
+              {style.kind} · {players}명
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block truncate text-sm text-muted">
+          {style ? style.idea : "아직 안 골랐어요. 골라 두면 작전판·세트피스가 따라가요"}
+        </span>
+      </span>
+      <span className="shrink-0 text-sm text-muted">시뮬레이션 ›</span>
+    </Link>
+  );
 }
