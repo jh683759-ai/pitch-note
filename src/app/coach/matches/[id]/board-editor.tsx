@@ -551,6 +551,8 @@ export function BoardEditor({
     react: Move | null;
     apply: (b: Board) => Board;
     result: string | null;
+    /** 끊길 자리 (막힌 길). 12/11 정현님: 고르면 그냥 연결된다 (표시만) */
+    risk?: Move;
   };
   // 슛도 그 감독다운 이유를 붙인다 (정현님 12/7)
   const coachWhyOf = (k: string, mine: boolean, def: boolean) =>
@@ -615,6 +617,7 @@ export function BoardEditor({
             to: o.ball,
             runs: Object.entries(o.moves).map(([slot, to]) => ({ slot: Number(slot), to })),
             receiver: o.receiver,
+            risk: o.risk,
             react: null,
             apply: (b: Board) => {
               const start = withSimStart(b, sit, view);
@@ -929,6 +932,7 @@ export function BoardEditor({
                     <span className="min-w-0 flex-1 font-semibold">
                       {o.name}
                       {o.mine && !locked && <span className="ml-1 text-pitch">★</span>}
+                      {o.risk && <span className="ml-1 rounded bg-danger/10 px-1 text-[10px] font-semibold text-danger">끊길 위험</span>}
                     </span>
                   </button>
                   {on && (
@@ -940,6 +944,11 @@ export function BoardEditor({
                       <p>
                         <b className="text-pitch">왜</b> {o.why}
                       </p>
+                      {o.risk && (
+                        <p className="text-danger">
+                          <b>끊길 위험</b> 길에 상대가 서 있어요. 정확하게 차거나 잘 몰아야 통해요
+                        </p>
+                      )}
                       {/* 정현님 12/10: 선택지 설명은 어떻게·왜만 (「○○ 축구인 이유」는 뺐다) */}
                       <button
                         type="button"

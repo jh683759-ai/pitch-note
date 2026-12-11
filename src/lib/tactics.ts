@@ -226,7 +226,7 @@ export function playBall(
   const last = path.at(-1);
   // 선택해서 만든 판은 '슛'을 골대 칸(맨 위)으로 저장한다 → 그대로 슛
   if (last && last.y <= 4 && path.length > 1) return { path: [...path.slice(0, -1), GOAL], shot: true };
-  const shot = ourBall(sit) && !!last && last.y <= 45;
+  const shot = ourBall(sit) && !!last && canShoot(last, view.length);
   return { path: shot ? [...path, GOAL] : path, shot };
 }
 /**
@@ -2009,7 +2009,21 @@ export function dribbleOptions(p: Move): { label: string; to: Move }[] {
 }
 
 /** 슛 거리: 상대 진영 (공 칸 4줄 이상) */
-export const canShoot = (p: Move) => p.y <= 45;
+/**
+ * 슛을 고를 수 있는 자리 (12/11 정현님: 하프라인 근처에서도 슛이 떴다. 예전엔 y 45 = 골문에서 18m 안이면 다 슛).
+ * 근거: 인도네시아 풋살 리그 슛 분석 — 골이 된 슛 평균 5.3m, 안 된 슛 11.4m
+ *   https://dialnet.unirioja.es/descarga/articulo/9021577.pdf
+ *   FA 여자 풋살 WC 2025 분석 — 골 45%가 가운데 반원(6m) 안 https://community.thefa.com/coaching/b/insights-analysis-blogs/posts/what-can-futsal-teach-us-about-goalscoring
+ * → 골문에서 12m 안(풋살), 그리고 끝줄 가까운 측면 구석(각도 없음)은 뺀다 [판단: 12m·각도]
+ * 7·9·11명은 축구장이라 더 길다: 골은 대부분 페널티 박스(16.5m) 안 → 박스 앞 아크까지(9명 20m·11명 22m) [판단]. 경기장 크기는 대한축구협회 유소년 기준 근사 [판단]
+ */
+const FIELD_M = (n: number) => (n <= 6 ? { w: 20, l: 40, r: 12 } : n <= 7 ? { w: 35, l: 55, r: 16 } : n <= 9 ? { w: 50, l: 70, r: 20 } : { w: 68, l: 105, r: 22 });
+export const canShoot = (p: Move, n = 5) => {
+  const f = FIELD_M(n);
+  const dx = (Math.abs(p.x - 50) * f.w) / 100;
+  const dy = (p.y * f.l) / 100;
+  return Math.hypot(dx, dy) <= f.r && dx <= dy * 1.5 + f.w * 0.15;
+};
 
 /** 지금까지 만든 단계 수 (움직임·저장된 공 기준. 자동 슛은 빼고) */
 export function builtSteps(b: Board, sit: Situation) {
@@ -2138,6 +2152,8 @@ export type BuildOption = {
   /** 이번 단계에 움직이는 선수 → 도착 칸 (안 적힌 선수는 제자리, 픽소는 공을 받쳐 준다) */
   moves: Record<number, Move>;
   receiver: number | null;
+  /** 길에 상대가 서 있어 끊길 자리 (12/11 정현님: 막힌 길도 빼지 않고 '끊길 위험'으로 보여 준다. 고르면 그냥 연결) */
+  risk?: Move;
 };
 
 /**
@@ -2149,7 +2165,8 @@ export const COACH_MOVES: Record<string, MoveKey[]> = {
   simeone: ["long", "farpost", "diag", "carry"],
   // 12/8 추가: 알론소 carry(비르츠가 미드 사이 공간으로 몰고 감, Bundesliga.com), 퍼거슨 carry(측면 1:1 돌파, PL 4-4-2 해설), 안첼로티 reset(역습이 안 되면 지킨다)
   alonso: ["overlap", "pivot3", "diag", "switch", "short", "carry"],
-  pep: ["short", "wall", "follow", "reset", "switch"],
+  // 12/11: 펩 윙어는 넓게 서서 1:1 (Coaches' Voice 포지셔널 플레이). 측면 끝까지 가서 슛 각도가 없을 때 안쪽으로 파고든다
+  pep: ["short", "wall", "follow", "reset", "switch", "cut"],
   klopp: ["straight", "pivot3", "diag", "carry"],
   mourinho: ["short", "reset", "carry", "switch", "long"],
   ferguson: ["overlap", "farpost", "cut", "switch", "diag", "carry"],
@@ -2190,20 +2207,26 @@ export function buildOptions(
   const open = (cl: Cell | null) => free(cl) && !oppCells.has(cl!.name);
   // 땅볼 패스·드리블 길 한가운데 상대가 서 있으면 그 길은 없다 (롱킥·슛은 띄우니 뺀다). [판단] 6·0.12~0.9
   // 길 한가운데(0.12~0.9)에서 가장 가까운 상대까지 거리
-  const laneGap = (a: Move, z: Move) => {
+  const laneHit = (a: Move, z: Move) => {
     const vx = z.x - a.x;
     const vy = (z.y - a.y) * 1.5;
     const L = vx * vx + vy * vy;
-    if (L < 36) return 99;
     let g = 99;
+    let at: Move | null = null;
+    if (L < 36) return { g, at };
     for (const o of opps) {
       const wx = o.x - a.x;
       const wy = (o.y - a.y) * 1.5;
       const t = (vx * wx + vy * wy) / L;
-      if (t > 0.12 && t < 0.9) g = Math.min(g, Math.hypot(wx - t * vx, wy - t * vy));
+      const d = Math.hypot(wx - t * vx, wy - t * vy);
+      if (t > 0.12 && t < 0.9 && d < g) {
+        g = d;
+        at = { x: o.x, y: o.y };
+      }
     }
-    return g;
+    return { g, at };
   };
+  const laneGap = (a: Move, z: Move) => laneHit(a, z).g;
   const laneBlocked = (a: Move, z: Move) => laneGap(a, z) < 6;
   // 12/11: 한 단계에 뛸 수 있는 거리 (수비 34와 같게). 대각 침투 등에서 하프라인 아래에서 상대 GK 옆까지 한 번에 뛰던 것
   const RUN = 34;
@@ -2234,7 +2257,8 @@ export function buildOptions(
     const ball = o.receiver != null && moves[o.receiver] ? moves[o.receiver] : o.ball;
     const opt = { ...o, moves, ball } as BuildOption;
     if (o.key !== "long" && o.key !== "shot" && laneBlocked(hp, ball)) {
-      blocked.push({ o: opt, gap: laneGap(hp, ball) });
+      const hit = laneHit(hp, ball);
+      blocked.push({ o: { ...opt, risk: hit.at ?? ball }, gap: hit.g });
       return false;
     }
     out.push(opt);
@@ -2496,7 +2520,9 @@ export function buildOptions(
     }
   }
   // 먼 포스트: 측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 선수가 먼 포스트로 뛴다
-  if ((H.col === 0 || H.col === GRID_COLS - 1) && H.row >= 4) {
+  // 12/11 정현님: 측면 중간 높이(골문에서 13~20m)에서도 크로스가 떴다 → 골문에서 10m 안 측면만 [판단: 10m]
+  //   FIFA 풋살 측면 공격 '측면 선수가 두 번 터치 안에 슛하거나, 반대편에서 먼 포스트로 뛰는 동료에게' https://fifatrainingcentre.com/media/native/test/futsal_shots_from_wide_areas.pdf
+  if ((H.col === 0 || H.col === GRID_COLS - 1) && H.row >= 5 && hp.y <= 25) {
     const fp = cellAtCR(H.col < GRID_COLS / 2 ? 2 : 1, GRID_ROWS);
     // 먼 골대 = 반대편에서 가장 앞에 있는 공격수 (보통 피보, 다음 반대편 아라의 백도어). 픽소는 로테이션으로 이미 상대 진영에 올라와 있을 때만 (정현님 12/7, FIFA Training Centre·futsal.tech)
     const far = (s: Spot) => Math.abs(c(s.slot).col - H.col);
@@ -2515,21 +2541,16 @@ export function buildOptions(
         receiver: t.slot,
       });
   }
-  // 12/11: 길이 다 막혔으면 가장 덜 막힌 하나는 남긴다 (압박받으며 억지로라도 내준다. 아무것도 못 고르고 멈추던 것)
-  if (!out.length && blocked.length) out.push(blocked.sort((a, z) => z.gap - a.gap)[0].o);
-  if (canShoot(hp)) out.push({ key: "shot", name: "슛", how: "상대 진영이면 망설이지 말고 슛", ball: GOAL, moves: {}, receiver: null });
+  // 12/11 정현님: 막힌 길을 빼니 선택지가 너무 줄었다 → 빼지 않고 '끊길 위험'으로 남긴다 (같은 움직임은 가장 덜 막힌 것 하나)
+  for (const x of [...blocked].sort((a, z) => z.gap - a.gap)) if (!out.some((o) => o.key === x.o.key)) out.push(x.o);
+  if (canShoot(hp, b.spots.length)) out.push({ key: "shot", name: "슛", how: "골문 가까이 왔으면 망설이지 말고 슛", ball: GOAL, moves: {}, receiver: null });
 
   const pref = (styleId && COACH_MOVES[styleId]) || [];
-  // 12/11 정현님: 실리 축구인데 유형 선택지가 다 막혀 다른 유형 기본 선택지(벽패스 등)가 떴다.
-  // 유형 선택지·슛이 하나도 없으면, 막힌 유형 선택지 중 상대 몸을 지나지 않는(패스 선에서 상대가 5 이상 떨어진) 것 하나는 남긴다 [판단: 5, ✕ 표시보다 넉넉히]
-  if (pref.length && !out.some((o) => o.key === "shot" || pref.includes(o.key))) {
-    const mineBlocked = blocked.filter((x) => pref.includes(x.o.key) && x.gap >= 5 && !out.includes(x.o)).sort((a, z) => z.gap - a.gap)[0];
-    if (mineBlocked) out.push(mineBlocked.o);
-  }
   const rank = (k: MoveKey) => (k === "shot" ? -1 : pref.includes(k) ? pref.indexOf(k) : 10);
+  // 안전한 길 먼저, 끊길 위험은 뒤로
   return out
     .map((o, i) => ({ o, i }))
-    .sort((a, z) => rank(a.o.key) - rank(z.o.key) || a.i - z.i)
+    .sort((a, z) => Number(!!a.o.risk) - Number(!!z.o.risk) || rank(a.o.key) - rank(z.o.key) || a.i - z.i)
     .map((x) => x.o);
 }
 
