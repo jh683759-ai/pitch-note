@@ -75,6 +75,7 @@ export default async function MyPage() {
           {/* 정현님 12/11: 판 위에 우리 팀 축구 컨셉 한 줄 */}
           {coachStyle(teamStyle) && (
             <p className="text-sm">
+              <span className="mr-1.5 font-semibold">우리 팀 경기 컨셉</span>
               <span className="font-semibold text-pitch">{coachStyle(teamStyle)!.kind}</span>
               <span className="text-muted"> · {coachStyle(teamStyle)!.idea}</span>
             </p>
