@@ -111,7 +111,7 @@ export default async function MatchPage({
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
           {isCoach && <PlayerRequests matchId={id} />}
-          {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
+          {/* 조심할 선수 (12/11 세트피스 약속·워밍업은 뺌) */}
           {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
           <StageDone matchId={id} stage={1} done={done("before")} />
         </>
