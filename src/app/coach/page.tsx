@@ -173,7 +173,7 @@ export default async function CoachHome() {
       )}
 
       {/* 경기 복습 노트: 지난 경기 잘된 점·안된 점·다음에 개선할 부분 (12/11, AI 질문 대신) */}
-      {isCoach && <ReviewNote about={about} href={`/coach/matches/${latest.id}?t=after`} notes={latestNotes} />}
+      {isCoach && <ReviewNote about={about} href={`/coach/matches/${latest.id}/notes`} notes={latestNotes} />}
 
       {/* 3. 시즌 */}
       <section className="card p-4">

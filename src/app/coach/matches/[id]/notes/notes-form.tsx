@@ -16,6 +16,7 @@ export function NotesForm({
   mvp: initialMvp,
   played,
   inline = false,
+  stayHref,
 }: {
   matchId: string;
   good: NoteDraft;
@@ -25,6 +26,8 @@ export function NotesForm({
   played: { id: string; name: string; jersey: number | null }[];
   /** 경기 후 탭에 펼쳐 둔다: 카드 안 저장, 저장해도 화면 그대로 (정현님 12/10) */
   inline?: boolean;
+  /** inline 저장 뒤 머무를 주소 (기본: 경기 후 탭) */
+  stayHref?: string;
 }) {
   const router = useRouter();
   /** 마지막으로 저장한 값. 지금 값과 같을 때만 '저장했어요' */
@@ -51,7 +54,7 @@ export function NotesForm({
       setError(res.error);
       if (inline && !res.error) {
         setSavedSnap(snap);
-        router.replace(`/coach/matches/${matchId}?t=after`, { scroll: false });
+        router.replace(stayHref ?? `/coach/matches/${matchId}?t=after`, { scroll: false });
       }
     });
 
