@@ -681,7 +681,7 @@ export function BoardEditor({
       roll && sit === "transition"
         ? " · 압박 시간이 지나 자리 잡은 수비로"
         : roll && sit === "counter"
-          ? " · 역습이 멈춰 차근차근 하는 공격으로"
+          ? " · 역습이 멈춰 지공으로"
           : "";
     setLastResult(`${o.result ?? ""}${phaseNote}`.trim() || null);
     setPick(null);

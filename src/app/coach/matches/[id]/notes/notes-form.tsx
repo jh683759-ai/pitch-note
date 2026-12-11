@@ -57,8 +57,8 @@ export function NotesForm({
 
   return (
     <div className={inline ? "space-y-6" : "mt-6 space-y-6 pb-28"}>
-      <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 앞에서 눌러서 2골. 박아라-정피보 연계 좋음" />
-      <Block label="안된 점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 수비로 돌아오는 게 늦음" />
+      <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 전방 압박으로 2골. 박아라-정피보 연계 좋음" />
+      <Block label="안된 점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 수비 전환이 늦음" />
 
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">다음에 개선할 부분</legend>

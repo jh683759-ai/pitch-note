@@ -11,7 +11,7 @@ import type { SetBoard } from "./set-play-board";
 export const WARMUP: { min: number; name: string; how: string }[] = [
   { min: 2, name: "가볍게 달리기", how: "코트 두 바퀴, 무릎 들기·엉덩이 차기 섞어서" },
   { min: 1, name: "스쿼트 + 런지", how: "천천히 10개씩. 무릎이 안쪽으로 모이지 않게" },
-  { min: 1, name: "서서 허벅지 뒤 늘리기", how: "한 발로 서서 상체를 앞으로 숙였다 펴기, 양쪽 6개" },
+  { min: 1, name: "서서 햄스트링 늘리기", how: "한 발로 서서 상체를 앞으로 숙였다 펴기, 양쪽 6개" },
   { min: 1, name: "한 발 균형", how: "한 발로 서서 공 주고받기, 양쪽 30초" },
   { min: 1, name: "옆 점프·착지", how: "옆으로 뛰고 무릎 굽혀 2초 버티기, 양쪽 5개" },
   { min: 2, name: "방향 전환 달리기", how: "5m 달리고 꺾기, 점점 빠르게" },
