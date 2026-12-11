@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { positionLabel } from "@/lib/players";
 import { formatMatchDate } from "@/lib/matches";
 import { getMyPage } from "@/lib/me";
 import { PlayerGrowth } from "@/components/player-growth";
@@ -13,6 +12,8 @@ import { SetPlaysList } from "@/components/set-plays-list";
 import { TeamSetPlays } from "@/components/team-set-plays";
 import { StyleSim } from "@/components/style-sim";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
+
+import { coachStyle } from "@/lib/tactics";
 
 export const metadata = { title: "내 기록 · pitch-note" };
 
@@ -44,7 +45,8 @@ export default async function MyPage() {
         </span>
         <div>
           <h1 className="text-2xl font-bold">{p.name}</h1>
-          <p className="text-sm text-muted">{positionLabel(p.main_position)} · 내 기록</p>
+          {/* 정현님 12/11: 선수 화면은 포지션 없이 번호·이름만 */}
+          <p className="text-sm text-muted">내 기록</p>
         </div>
       </div>
 
@@ -70,6 +72,13 @@ export default async function MyPage() {
       {teamStyle && (
         <section className="card space-y-3 p-4">
           {/* 정현님 12/10: 판 위 「우리 팀 축구」 제목·유형 설명을 뺐다. 안내 한 줄만 */}
+          {/* 정현님 12/11: 판 위에 우리 팀 축구 컨셉 한 줄 */}
+          {coachStyle(teamStyle) && (
+            <p className="text-sm">
+              <span className="font-semibold text-pitch">{coachStyle(teamStyle)!.kind}</span>
+              <span className="text-muted"> · {coachStyle(teamStyle)!.idea}</span>
+            </p>
+          )}
           <p className="text-xs text-muted">옆에 선택지를 눌러 보세요.</p>
           {/* 정현님 12/10: 다음 경기 작전판 쿼터 칩 → 그 쿼터 선수 이름으로 시뮬레이션 */}
           <StyleSim styleId={teamStyle} players={teamPlayers} viewOnly quarters={quarters} />
