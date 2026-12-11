@@ -8,8 +8,12 @@ const OFFLINE_HTML = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta
 <div><p style="font-weight:700;color:#0f5132">pitch-note</p><p>인터넷에 연결되지 않았어요.<br>연결되면 다시 열어 주세요.</p>
 <button onclick="location.reload()" style="margin-top:12px;min-height:48px;padding:0 20px;border:0;border-radius:12px;background:#0f5132;color:#fff;font-weight:600">다시 시도</button></div></body></html>`;
 
+// 온라인이면 끼어들지 않는다: 예전엔 모든 페이지 이동을 대신 받아 실패하면 무조건 "인터넷 연결 안 됨"을 띄워서,
+// 인터넷이 되는데도 (서버 응답이 잠깐 끊기거나 리다이렉트 처리 실패 등) 경기 화면이 안 열리고 이 안내만 보였다 (정현님 12/11).
+// 기기가 정말 오프라인일 때만 안내를 보여준다.
 self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate") return;
+  if (self.navigator.onLine !== false) return;
   event.respondWith(
     fetch(event.request).catch(
       () => new Response(OFFLINE_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } }),
