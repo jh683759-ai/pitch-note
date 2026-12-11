@@ -2374,7 +2374,14 @@ export function buildOptions(
   }
   // 피보에게 길게: 우리 진영(1~3줄)에서 한 번에. 아라들은 세컨볼 자리로 한 줄 올라간다
   // 12/11: 1·2줄만이라 하프라인 근처 픽소가 공을 잡으면 실리 축구다운 선택지가 없었다 [판단: 하프라인까지는 롱볼 거리]
-  if (pivot && H.row <= 3 && c(pivot.slot).row > H.row + 1) {
+  // 12/11 정현님 '이거 실리 맞아?': 피보가 둘이면 첫 피보로 가서 반대편 피보에게 상대 셋을 가로질러 찼다.
+  //   길이 트인 피보(상대가 길에서 먼), 같으면 가까운 피보에게
+  const longTo = field
+    .filter((s) => s.position === "PIVO" && c(s.slot).row > H.row + 1)
+    .map((s) => ({ s, gap: Math.min(6, laneGap(hp, pos.get(s.slot)!)), d: dist(c(s.slot), H) }))
+    .sort((a, z) => z.gap - a.gap || a.d - z.d)[0]?.s;
+  if (longTo && H.row <= 3) {
+    const pivot = longTo;
     const moves: Record<number, Move> = {};
     for (const s of field)
       if (s.position === "ALA") {
@@ -2514,7 +2521,7 @@ export function buildOptions(
 
   const pref = (styleId && COACH_MOVES[styleId]) || [];
   // 12/11 정현님: 실리 축구인데 유형 선택지가 다 막혀 다른 유형 기본 선택지(벽패스 등)가 떴다.
-  // 유형 선택지·슛이 하나도 없으면, 막힌 유형 선택지 중 상대 몸을 지나지 않는(패스 선에서 상대가 5 이상 떨어진) 것 하나는 남긴다 [판단: 5, 상대 표시 반지름보다 큼]
+  // 유형 선택지·슛이 하나도 없으면, 막힌 유형 선택지 중 상대 몸을 지나지 않는(패스 선에서 상대가 5 이상 떨어진) 것 하나는 남긴다 [판단: 5, ✕ 표시보다 넉넉히]
   if (pref.length && !out.some((o) => o.key === "shot" || pref.includes(o.key))) {
     const mineBlocked = blocked.filter((x) => pref.includes(x.o.key) && x.gap >= 5 && !out.includes(x.o)).sort((a, z) => z.gap - a.gap)[0];
     if (mineBlocked) out.push(mineBlocked.o);

@@ -630,6 +630,7 @@ export function BoardEditor({
   const MAIN = 4 + (allOptions[0]?.key === "shot" ? 1 : 0);
   // 이 자리에서 감독 선택지가 하나도 없으면(막다른 곳) 기본 선택지 둘만 (흐름이 멈추지 않게)
   // 상대 슛 순간에는 선택지 없음 (판의 번호도 안 보이게)
+  const styleFallback = !oppShot && locked && !coachOnly.length && allOptions.length > 0;
   const options = oppShot ? [] : locked ? (coachOnly.length ? coachOnly : allOptions.slice(0, 2)) : moreOpts ? allOptions : allOptions.slice(0, MAIN);
   const preview = options.find((o) => o.key === pick) ?? null;
   const [lastResult, setLastResult] = useState<string | null>(null);
@@ -907,6 +908,10 @@ export function BoardEditor({
           )}
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
           {/* 정현님 12/10: 선택지 위 「★ 유형 한 줄」도 뺐다 */}
+          {/* 12/11: 유형 움직임이 이 자리에서 다 막혀 기본 선택지를 보여 줄 때는 그렇다고 알린다 (다른 유형처럼 보이지 않게) */}
+          {styleFallback && (
+            <p className="text-[11px] leading-snug text-muted">이 자리에선 {style!.kind} 움직임이 막혀 있어요. 기본 선택지로 풀어 나가요.</p>
+          )}
           <ol className="space-y-1.5">
             {options.map((o, i) => {
               const on = preview?.key === o.key;
