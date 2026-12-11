@@ -26,6 +26,7 @@ export default async function MyPage() {
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
+  const attendedCount = p.matches.filter((r) => r.status === "played" || r.status === "bench").length;
   // 다음 경기 작전판 쿼터마다 자리·선수 이름: 세트피스·시뮬레이션 쿼터 칩 (정현님 12/10)
   const quarters = (next?.boards ?? []).map((b, i) => ({
     label: b.title || `${i + 1}쿼터`,
@@ -99,15 +100,21 @@ export default async function MyPage() {
         </Link>
       )}
 
-      {p.todo_match && (
-        <Link href={`/me/m/${p.todo_match.id}`} className="card flex items-center gap-3 border-pitch p-4 ring-1 ring-pitch/30">
+      {/* 정현님 12/11: 경기 소감은 지난 경기 목록에서 골라 쓰고 고친다 (/me/notes). 안 쓴 최근 경기가 있으면 강조 */}
+      {attendedCount > 0 && (
+        <Link
+          href="/me/notes"
+          className={`card flex items-center gap-3 p-4 ${p.todo_match ? "border-pitch ring-1 ring-pitch/30" : ""}`}
+        >
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold">경기 소감 쓰기</span>
+            <span className="block font-semibold">경기 소감</span>
             <span className="block truncate text-sm text-muted">
-              {formatMatchDate(p.todo_match.played_on)} vs {p.todo_match.opponent} · 한 줄이면 충분해요
+              {p.todo_match
+                ? `${formatMatchDate(p.todo_match.played_on)} vs ${p.todo_match.opponent} 소감을 아직 안 썼어요`
+                : `지난 경기 ${attendedCount}개 · 골라서 보고 고쳐요`}
             </span>
           </span>
-          <span className="text-pitch">→</span>
+          <span className={p.todo_match ? "text-pitch" : "text-sm text-muted"}>{p.todo_match ? "→" : "›"}</span>
         </Link>
       )}
 

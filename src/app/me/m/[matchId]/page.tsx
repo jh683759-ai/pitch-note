@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { getMyMatch } from "@/lib/me";
 import { formatMatchDate } from "@/lib/matches";
 import { BackLink } from "@/app/coach/matches/ui";
@@ -11,12 +11,13 @@ export const metadata = { title: "경기 · pitch-note" };
 export default async function MyMatchPage({ params }: { params: Promise<{ matchId: string }> }) {
   const { matchId } = await params;
   const res = await getMyMatch(matchId);
-  if (!res) notFound();
+  // 없는 경기·아직 안 끝난 경기(예정으로 되돌린 경기 등)는 404 대신 소감 목록으로 (정현님 12/11)
+  if (!res) redirect("/me/notes");
   const { match, notes } = res;
 
   return (
     <main className="space-y-4">
-      <BackLink href="/me">내 기록</BackLink>
+      <BackLink href="/me/notes">경기 소감</BackLink>
       <h1 className="text-xl font-bold">
         {formatMatchDate(match.played_on)} vs {match.opponent}{" "}
         <span className="tabular-nums text-muted">
