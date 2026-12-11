@@ -13,6 +13,8 @@ import {
   DEFAULT_PLAYERS,
   presetSpots,
   cellName,
+  placeWords,
+  toward,
   MAX_MOVES,
   situationOf,
   SITUATIONS,
@@ -453,7 +455,9 @@ export function BoardEditor({
       : [];
   const describe = (n: number) => {
     const parts: string[] = [];
-    if (n < ball.length) parts.push(shot && n === ball.length - 1 ? "슛!" : `공 → ${cellName(ball[n])}`);
+    // 12/11: 칸 이름(D6·C3) 대신 말로. 선수 자리는 판에 보이니 누가 움직였는지만
+    if (n < ball.length) parts.push(shot && n === ball.length - 1 ? "슛!" : `공이 ${toward(placeWords(ball[n]))}`);
+    const movers: string[] = [];
     for (const s of view) {
       const ms = ofSit(s.moves);
       const m = ms[n - 1];
@@ -461,8 +465,9 @@ export function BoardEditor({
       const from = m.chain && n > 1 ? ms[n - 2] : s;
       if (Math.abs(from.x - m.x) + Math.abs(from.y - m.y) < 0.5) continue; // 제자리
       const nm = s.player_id ? (byId.get(s.player_id)?.name ?? positionLabel(s.position)) : positionLabel(s.position);
-      parts.push(`${nm} ${cellName(m)}`);
+      movers.push(nm);
     }
+    if (movers.length) parts.push(`움직인 선수: ${movers.join("·")}`);
     return `${flowBase + n}단계 · ${parts.join(" · ")}`;
   };
   const caption = building ? (built > 0 ? describe(built) : null) : focus != null ? describe(focus) : null;
@@ -676,7 +681,7 @@ export function BoardEditor({
       roll && sit === "transition"
         ? " · 압박 시간이 지나 자리 잡은 수비로"
         : roll && sit === "counter"
-          ? " · 역습이 멈춰 공격(지공)으로"
+          ? " · 역습이 멈춰 차근차근 하는 공격으로"
           : "";
     setLastResult(`${o.result ?? ""}${phaseNote}`.trim() || null);
     setPick(null);
@@ -730,7 +735,7 @@ export function BoardEditor({
     update((b) => startTransitionAt(b, ours, o, at));
     setFlowBase((f) => f + built);
     setSit("transition");
-    setLastResult(`${cellName(at)}에서 뺏김 (${nameOf(holder!)})`);
+    setLastResult(`${placeWords(at)}에서 뺏김 (${nameOf(holder!)})`);
     setPick(null);
   };
   // 판 위 선택지 화살표 (번호를 눌러 미리 보기 → '이걸로')
@@ -892,12 +897,12 @@ export function BoardEditor({
           {oppSim ? (
             <p className="text-xs">
               <span className="mr-1 inline-block h-2 w-2 rounded-full bg-red-500 align-middle" />
-              <b className="text-sm">상대 공</b> · {oppBall ? cellName(oppBall) : ""}
+              <b className="text-sm">상대 공</b> · {oppBall ? `${placeWords(oppBall)} (${cellName(oppBall)})` : ""}
             </p>
           ) : (
             <p className="text-xs">
               <span className="mr-1 inline-block h-2 w-2 rounded-full bg-white align-middle ring-2 ring-black/40" />
-              <b className="text-sm">{nameOf(holder!)}</b> 공 · {cellName(holderAt!)}
+              <b className="text-sm">{nameOf(holder!)}</b> 공 · {placeWords(holderAt!)} ({cellName(holderAt!)})
             </p>
           )}
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
@@ -1302,12 +1307,6 @@ export function BoardEditor({
               {/* 정현님 12/10: 판 아래는 다시 시작 두 개만 (이전 단계는 선택지 위에 있다) */}
               <div className="mt-2 flex flex-wrap gap-1.5">{restartBtns("min-h-10 rounded-lg border border-line px-2.5 text-xs")}</div>
               <p className="mt-1 min-h-4 text-xs text-muted">{caption ?? startText[simSit]}</p>
-              {ball.length > 1 && (
-                <p className="mt-1 text-center text-xs text-muted tabular-nums">
-                  공 {(shot ? ball.slice(0, -1) : ball).map(cellName).join(" → ")}
-                  {shot && " → 슛"}
-                </p>
-              )}
                 </>
               )}
             </div>

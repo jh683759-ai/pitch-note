@@ -846,6 +846,24 @@ export function cellCenter(c: Cell): Move {
   return { x: Math.round(((c.col + 0.5) * 100) / GRID_COLS), y: Math.round(100 - ((c.row - 0.5) * 100) / GRID_ROWS) };
 }
 
+
+/**
+ * 칸을 말로 (12/11 정현님: 판 아래 'D6·C3' 같은 칸 이름만으로는 바로 안 읽힌다).
+ * 열: A = 왼쪽 측면, B·C = 가운데, D = 오른쪽 측면. 줄: 1 우리 골문 앞, 2 우리 진영, 3·4 하프라인 근처, 5 상대 진영, 6 상대 골문 앞
+ */
+export function placeWords(p: Move): string {
+  const c = cellOf(p);
+  const side = c.col === 0 ? "왼쪽 측면" : c.col === GRID_COLS - 1 ? "오른쪽 측면" : "가운데";
+  const depth = c.row >= GRID_ROWS ? "상대 골문 앞" : c.row === GRID_ROWS - 1 ? "상대 진영" : c.row >= 3 ? "하프라인 근처" : c.row === 2 ? "우리 진영" : "우리 골문 앞";
+  return `${side} ${depth}`;
+}
+/** 받침에 맞춘 '로/으로' (ㄹ 받침은 '로') */
+export const toward = (w: string) => {
+  const code = w.charCodeAt(w.length - 1) - 0xac00;
+  const jong = code >= 0 && code < 11172 ? code % 28 : 0;
+  return `${w}${jong === 0 || jong === 8 ? "로" : "으로"}`;
+};
+
 export const cellName = (m: Move) => cellAt(m.x, m.y).name;
 
 /** 칸이 어떤 공간인지: 구역(1/3) × 레인(측면/가운데). 지금 할 것 위주로 짧게 */
