@@ -131,11 +131,21 @@ export default async function MatchPage({
             {events.length > 0 && (
               <>
                 <h3 className="mt-5 text-sm font-semibold">적은 기록 {events.length}개</h3>
-                <ol className="mt-1 divide-y divide-line">
-                  {events.map((e) => (
-                    <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
-                  ))}
-                </ol>
+                {/* 정현님 12/11: 쿼터별로 묶어 보여 준다 (쿼터를 안 적은 예전 기록은 맨 끝) */}
+                {byQuarter(events).map(([q, list]) => (
+                  <div key={q ?? "none"} className="mt-2">
+                    {(q != null || byQuarter(events).length > 1) && (
+                      <p className="text-xs font-semibold text-muted">
+                        {q != null ? `${q}쿼터` : "쿼터 안 적음"} · {list.filter((e) => e.side === "for").length}:{list.filter((e) => e.side !== "for").length}
+                      </p>
+                    )}
+                    <ol className="mt-1 divide-y divide-line">
+                      {list.map((e) => (
+                        <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
+                      ))}
+                    </ol>
+                  </div>
+                ))}
               </>
             )}
           </Step>
@@ -326,4 +336,14 @@ function EventRow({
 
 function Visibility({ v }: { v: string }) {
   return <span className={`shrink-0 text-xs ${v === "team" ? "text-pitch" : "text-muted"}`}>{v === "team" ? "팀 공개" : "감독만"}</span>;
+}
+
+/** 기록을 쿼터별로 (1쿼터부터, 쿼터 없는 기록은 맨 끝). 쿼터 안에서는 적은 순서 그대로 */
+function byQuarter(events: EventWithDetails[]): [number | null, EventWithDetails[]][] {
+  const m = new Map<number | null, EventWithDetails[]>();
+  for (const e of events) {
+    const q = e.period ?? null;
+    m.set(q, [...(m.get(q) ?? []), e]);
+  }
+  return [...m.entries()].sort(([a], [b]) => (a ?? 99) - (b ?? 99));
 }

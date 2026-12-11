@@ -18,6 +18,7 @@ export function EventForm({
   prefilledFromLast,
   canDelete,
   inline = false,
+  maxQuarter = 0,
 }: {
   matchId: string;
   eventId: string | null;
@@ -29,6 +30,8 @@ export function EventForm({
   canDelete: boolean;
   /** 경기 중 탭에 펼쳐 둔다: 카드 안 저장, 저장하면 화면 그대로 다음 기록 (정현님 12/10) */
   inline?: boolean;
+  /** 이 경기에서 이미 쓴 가장 큰 쿼터 (칩 개수) */
+  maxQuarter?: number;
 }) {
   const router = useRouter();
   const [v, setV] = useState<GoalEventInput>(initial);
@@ -87,8 +90,33 @@ export function EventForm({
       if (inline) router.replace(`/coach/matches/${matchId}?t=during`, { scroll: false });
     });
 
+  // 쿼터 칩: 기본 4개, 이미 쓴 쿼터가 더 크면 거기까지, 「+」로 하나씩 (최대 10)
+  const [quarterCount, setQuarterCount] = useState(Math.max(4, maxQuarter, v.quarter ?? 0));
+
   return (
     <div className={inline ? "space-y-5" : "mt-5 space-y-6 pb-28"}>
+      {/* 정현님 12/11: 쿼터별로 기록. 직전 기록의 쿼터가 기본 */}
+      <Field label="몇 쿼터">
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from({ length: quarterCount }, (_, i) => i + 1).map((q) => (
+            <button
+              key={q}
+              type="button"
+              aria-pressed={v.quarter === q}
+              onClick={() => patch({ quarter: v.quarter === q ? null : q })}
+              className={`min-h-10 min-w-12 rounded-lg border px-3 text-sm ${v.quarter === q ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line"}`}
+            >
+              {q}쿼터
+            </button>
+          ))}
+          {quarterCount < 10 && (
+            <button type="button" onClick={() => setQuarterCount((n) => n + 1)} className="min-h-10 rounded-lg px-2 text-sm text-muted">
+              + 쿼터
+            </button>
+          )}
+        </div>
+      </Field>
+
       {/* 우리 골 / 실점 */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-line/40 p-1">
         <TapChip selected={isFor} onClick={() => switchSide("for")}>

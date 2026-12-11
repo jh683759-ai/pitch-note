@@ -46,6 +46,7 @@ export async function EventPage({
       ) : (
         <EventForm
           key={event?.id ?? `new-${events.length}`}
+          maxQuarter={Math.max(0, ...events.map((e) => e.period ?? 0))}
           matchId={matchId}
           eventId={event?.id ?? null}
           players={played.map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, gk: p.main_position === "GK" }))}
@@ -61,6 +62,7 @@ export async function EventPage({
                   tagIds: event.tagIds,
                   onCourt: event.onCourt,
                   note: event.note ?? "",
+                  quarter: event.period ?? null,
                 }
               : {
                   side,
@@ -71,6 +73,7 @@ export async function EventPage({
                   tagIds: [],
                   onCourt: (last?.onCourt ?? []).filter((id) => played.some((p) => p.id === id) && id !== defaultGk),
                   note: "",
+                  quarter: last?.period ?? 1,
                 }
           }
           prefilledFromLast={!event && Boolean(last?.onCourt.length)}

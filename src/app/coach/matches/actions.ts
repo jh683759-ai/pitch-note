@@ -156,6 +156,8 @@ export type GoalEventInput = {
   tagIds: number[];
   onCourt: string[];
   note: string;
+  /** 쿼터 (정현님 12/11). goal_events.period에 저장 */
+  quarter?: number | null;
 };
 
 export async function saveGoalEvent(
@@ -175,7 +177,7 @@ export async function saveGoalEvent(
   const startError = await ensureStarted(supabase, matchId);
   if (startError) return { error: friendlyMatchError(startError) };
   const isFor = input.side === "for";
-  const { error } = await supabase.rpc("save_goal_event", {
+  const { data: savedId, error } = await supabase.rpc("save_goal_event", {
     p_match_id: matchId,
     p_event_id: eventId,
     p_side: input.side,
@@ -188,11 +190,17 @@ export async function saveGoalEvent(
     p_note: input.note,
   });
   if (error) return { error: friendlyMatchError(error) };
+  // 쿼터는 저장 함수에 없어서 따로 (원래 있던 goal_events.period 열, 1~10)
+  if (input.quarter !== undefined && savedId) {
+    const q = input.quarter != null && Number.isInteger(input.quarter) && input.quarter >= 1 && input.quarter <= 10 ? input.quarter : null;
+    const { error: qError } = await supabase.from("goal_events").update({ period: q }).eq("id", savedId);
+    if (qError) return { error: friendlyMatchError(qError) };
+  }
 
   refresh(matchId);
   if (next === "stay") return { error: null };
   if (next === "another") redirect(`/coach/matches/${matchId}/events/new?side=${input.side}&saved=1`);
-  redirect(`/coach/matches/${matchId}`);
+  redirect(`/coach/matches/${matchId}?t=during`);
 }
 
 export async function deleteGoalEvent(matchId: string, eventId: string): Promise<ActionResult> {
@@ -201,7 +209,7 @@ export async function deleteGoalEvent(matchId: string, eventId: string): Promise
   const { error } = await supabase.from("goal_events").delete().eq("id", eventId).eq("match_id", matchId);
   if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
-  redirect(`/coach/matches/${matchId}?deleted=1`);
+  redirect(`/coach/matches/${matchId}?t=during&deleted=1`);
 }
 
 // ---------------------------------------------------------------------------
@@ -422,8 +430,7 @@ async function startMatch(supabase: Awaited<ReturnType<typeof createClient>>, ma
     .eq("status", "scheduled");
   if (error) return error;
   await attendanceFromRsvp(supabase, matchId);
-  // 시작했으면 출석 체크·경기 전은 지난 단계 (다음에 열면 경기 중부터)
-  await advanceProgress(supabase, matchId, 2);
+  // 정현님 12/11: 기본 탭은 「완료」로만 넘어간다 (시작했다고 단계를 건너뛰지 않음)
   return null;
 }
 

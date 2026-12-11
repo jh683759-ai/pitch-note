@@ -39,7 +39,9 @@ export async function InlineEvent({ matchId }: { matchId: string }) {
         tagIds: [],
         onCourt: (last?.onCourt ?? []).filter((id) => played.some((p) => p.id === id) && id !== defaultGk),
         note: "",
+        quarter: last?.period ?? 1,
       }}
+      maxQuarter={Math.max(0, ...events.map((e) => e.period ?? 0))}
       prefilledFromLast={Boolean(last?.onCourt.length)}
       canDelete={role === "coach"}
     />
