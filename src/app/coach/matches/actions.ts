@@ -407,18 +407,36 @@ export async function setAttendanceFor(matchId: string, playerId: string, status
   return { error: null };
 }
 
-/** 경기가 끝나면 같은 경기를 '끝난 경기 0:0'으로 바꾸고 출석부터 적는다 */
-export async function finishMatch(matchId: string): Promise<ActionResult> {
-  const supabase = await createClient();
+/** 경기 시작: 같은 경기를 '끝난 경기 0:0'으로 바꾸고 참석 응답으로 출석을 저장한다 */
+async function startMatch(supabase: Awaited<ReturnType<typeof createClient>>, matchId: string) {
   const { error } = await supabase
     .from("matches")
     .update({ status: "finished", our_score: 0, their_score: 0 })
     .eq("id", matchId)
     .eq("status", "scheduled");
-  if (error) return { error: friendlyMatchError(error) };
+  if (error) return error;
   await attendanceFromRsvp(supabase, matchId);
   // 시작했으면 출석 체크·경기 전은 지난 단계 (다음에 열면 경기 중부터)
   await advanceProgress(supabase, matchId, 2);
+  return null;
+}
+
+/**
+ * 정현님 12/11: 「경기 시작 · 기록하기」 버튼 없이, 경기 날(또는 지난 날) 경기 중·경기 후 탭을 열면 바로 시작한다.
+ * 경기 날 전에는 시작하지 않는다 (미리 들여다봐도 선수 다음 경기 카드가 사라지지 않게). 경기 화면이 그리기 전에 부른다.
+ */
+export async function autoStartMatch(matchId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("matches").select("status, played_on").eq("id", matchId).maybeSingle();
+  if (!data || data.status !== "scheduled" || data.played_on > todayKST()) return false;
+  return !(await startMatch(supabase, matchId));
+}
+
+/** 경기 날 전에 미리 시작할 때 (버튼) */
+export async function finishMatch(matchId: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const error = await startMatch(supabase, matchId);
+  if (error) return { error: friendlyMatchError(error) };
   refresh(matchId);
   revalidatePath("/coach");
   // 정현님 12/10: 출석은 참석 응답으로 자동, 경기 중 탭에는 골·실점이 바로 (출석은 한 줄 요약 + 고치기)

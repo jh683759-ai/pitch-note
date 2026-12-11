@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { dDayLabel, formatKickoff, formatMatchDate, matchTypeLabel, resultOf } from "@/lib/matches";
+import { redirect } from "next/navigation";
+import { dDayLabel, formatKickoff, formatMatchDate, matchTypeLabel, resultOf, todayKST } from "@/lib/matches";
 import { loadMatch, nameMap, type EventWithDetails } from "../load";
 import { BackLink } from "../ui";
 import { ScoreEditor } from "./score-editor";
@@ -8,6 +9,7 @@ import { CopyButton } from "../../share/share-controls";
 import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
+import { autoStartMatch } from "../actions";
 import { InlineEvent, InlineNotes } from "./during-record";
 import { AttendanceStage } from "./attendance-stage";
 import { StageDone } from "./stage-done";
@@ -35,6 +37,8 @@ export default async function MatchPage({
   const { id } = await params;
   const sp = await searchParams;
   const isNew = sp.new === "1";
+  // 정현님 12/11: 경기 날 경기 중·경기 후 탭을 열면 시작 버튼 없이 바로 기록 (경기 데이터를 읽기 전에)
+  if (sp.t === "during" || sp.t === "after") await autoStartMatch(id);
   const [{ match, roster, events, tags, notes }, role, staff] = await Promise.all([loadMatch(id), getRole(), staffNames()]);
   const isCoach = role === "coach";
   const scheduled = match.status === "scheduled";
@@ -62,6 +66,8 @@ export default async function MatchPage({
   const stageIdx = (k: Stage) => STAGES.findIndex((x) => x.key === k);
   const done = (k: Stage) => progress != null && progress > stageIdx(k);
   const stage: Stage = STAGES.some((x) => x.key === sp.t) ? (sp.t as Stage) : auto;
+  // 주소에 t 없이 경기 중·후가 기본으로 열렸으면 t를 붙여 다시 연다 → 위에서 바로 시작
+  if (scheduled && !sp.t && (stage === "during" || stage === "after") && match.played_on <= todayKST()) redirect(`/coach/matches/${id}?t=${stage}`);
   const kickoff = formatKickoff(match.kickoff_time);
   const createdBy = match.created_by ? staff.get(match.created_by) : null;
   const updatedBy = match.updated_by ? staff.get(match.updated_by) : null;
@@ -118,14 +124,14 @@ export default async function MatchPage({
       {stage === "during" && scheduled && (
         <div className="mt-4">
           <p className="card p-4 text-sm text-muted">
-            경기를 시작하면 여기서 골·실점을 적어요. 출석 체크에서 &lsquo;참가&rsquo;인 선수가 그대로 출전이 돼요.
+            경기 날({formatMatchDate(match.played_on)})에 이 탭을 열면 바로 골·실점을 적을 수 있어요. 출석 체크에서 &lsquo;참가&rsquo;인 선수가 그대로 출전이 돼요.
           </p>
           <FinishButton matchId={id} />
         </div>
       )}
       {stage === "after" && scheduled && (
         <p className="card mt-4 p-4 text-sm text-muted">
-          경기가 끝나면 여기서 잘된 점·안된 점·다음에 개선할 부분과 MVP를 적고 단톡방에 리뷰 링크를 보내요.
+          경기 날({formatMatchDate(match.played_on)})에 이 탭을 열면 바로 잘된 점·안된 점·다음에 개선할 부분과 MVP를 적고 단톡방에 리뷰 링크를 보내요.
         </p>
       )}
 
