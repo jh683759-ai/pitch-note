@@ -1,7 +1,7 @@
-import { formatMatchDate, type Visibility } from "@/lib/matches";
+import { formatMatchDate, MAX_ON_COURT, type Visibility } from "@/lib/matches";
 import { getRole } from "@/lib/role";
 import { createClient } from "@/lib/supabase/server";
-import { loadMatch, loadPreviousMatch } from "../load";
+import { loadQuarterLineups, loadMatch, loadPreviousMatch } from "../load";
 import { EventForm } from "../event-form";
 import { NotesForm, type NoteDraft } from "./notes/notes-form";
 
@@ -12,7 +12,7 @@ import { NotesForm, type NoteDraft } from "./notes/notes-form";
 
 /** 새 골·실점 폼. 저장하면 기록 수가 바뀌어 다음 기록용으로 다시 열린다 (직전 기록의 코트 위 4명·GK를 그대로) */
 export async function InlineEvent({ matchId }: { matchId: string }) {
-  const [{ match, roster, events, tags }, role] = await Promise.all([loadMatch(matchId), getRole()]);
+  const [{ match, roster, events, tags }, role, lineups] = await Promise.all([loadMatch(matchId), getRole(), loadQuarterLineups(matchId)]);
   const played = await playedOrComing(match.status, matchId, roster);
   if (played.length === 0)
     return (
@@ -21,7 +21,11 @@ export async function InlineEvent({ matchId }: { matchId: string }) {
       </p>
     );
   const last = events.at(-1);
-  const defaultGk = last?.goalkeeper_id ?? played.find((p) => p.main_position === "GK")?.id ?? null;
+  // 정현님 12/11: 같은 쿼터의 직전 기록이 있으면 그대로(교체 반영), 없으면 그 쿼터 작전판 배치
+  const quarter = last?.period ?? 1;
+  const fromBoard = last && last.period === quarter ? null : lineups[quarter];
+  const ok = (id: string | null | undefined) => !!id && played.some((p) => p.id === id);
+  const defaultGk = fromBoard ? (ok(fromBoard.gk) ? fromBoard.gk : null) : (last?.goalkeeper_id ?? played.find((p) => p.main_position === "GK")?.id ?? null);
   return (
     <EventForm
       inline
@@ -37,12 +41,13 @@ export async function InlineEvent({ matchId }: { matchId: string }) {
         isOwnGoal: false,
         goalkeeperId: defaultGk,
         tagIds: [],
-        onCourt: (last?.onCourt ?? []).filter((id) => played.some((p) => p.id === id) && id !== defaultGk),
+        onCourt: (fromBoard ? fromBoard.onCourt : (last?.onCourt ?? [])).filter((id) => ok(id) && id !== defaultGk).slice(0, MAX_ON_COURT),
         note: "",
-        quarter: last?.period ?? 1,
+        quarter,
       }}
+      lineups={lineups}
       maxQuarter={Math.max(0, ...events.map((e) => e.period ?? 0))}
-      prefilledFromLast={Boolean(last?.onCourt.length)}
+      prefilledFromLast={!fromBoard && Boolean(last?.onCourt.length)}
       canDelete={role === "coach"}
     />
   );
