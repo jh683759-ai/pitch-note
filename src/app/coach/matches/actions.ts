@@ -203,6 +203,33 @@ export async function saveGoalEvent(
   redirect(`/coach/matches/${matchId}?t=during`);
 }
 
+/**
+ * 정현님 12/11: 판정이 노골이면 경기 중 탭에서 바로 기록 취소. 기록을 지우고 그 쪽 스코어를 1 내린다
+ * (스코어는 남은 기록 수 아래로는 안 내린다). 삭제처럼 감독만 (기록원은 삭제 권한이 없다, RLS).
+ */
+export async function cancelGoalEvent(matchId: string, eventId: string): Promise<ActionResult> {
+  if ((await getRole()) !== "coach") return { error: "기록 취소는 감독만 할 수 있어요. 감독에게 부탁하세요." };
+  const supabase = await createClient();
+  const { data: ev } = await supabase.from("goal_events").select("side").eq("id", eventId).eq("match_id", matchId).maybeSingle();
+  if (!ev) return { error: "이미 지워진 기록이에요." };
+  const { error } = await supabase.from("goal_events").delete().eq("id", eventId).eq("match_id", matchId);
+  if (error) return { error: friendlyMatchError(error) };
+  const [{ data: m }, { data: left }] = await Promise.all([
+    supabase.from("matches").select("our_score, their_score").eq("id", matchId).maybeSingle(),
+    supabase.from("goal_events").select("side").eq("match_id", matchId),
+  ]);
+  if (m) {
+    const logged = (side: string) => (left ?? []).filter((x) => x.side === side).length;
+    const patch =
+      ev.side === "for"
+        ? { our_score: Math.max(logged("for"), (m.our_score ?? 0) - 1) }
+        : { their_score: Math.max(logged("against"), (m.their_score ?? 0) - 1) };
+    await supabase.from("matches").update(patch).eq("id", matchId);
+  }
+  refresh(matchId);
+  return { error: null };
+}
+
 export async function deleteGoalEvent(matchId: string, eventId: string): Promise<ActionResult> {
   if ((await getRole()) !== "coach") return { error: COACH_ONLY_DELETE };
   const supabase = await createClient();

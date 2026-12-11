@@ -11,6 +11,7 @@ import { InlineEvent, InlineNotes } from "./during-record";
 import { AttendanceStage } from "./attendance-stage";
 import { StageDone } from "./stage-done";
 import { PlayerRequests } from "./player-requests";
+import { CancelEvent } from "./cancel-event";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -141,7 +142,7 @@ export default async function MatchPage({
                     )}
                     <ol className="mt-1 divide-y divide-line">
                       {list.map((e) => (
-                        <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
+                        <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} canCancel={isCoach} />
                       ))}
                     </ol>
                   </div>
@@ -284,7 +285,9 @@ function EventRow({
   names,
   order,
   tagLabel,
+  canCancel = false,
 }: {
+  canCancel?: boolean;
   e: EventWithDetails;
   matchId: string;
   names: Map<string, string>;
@@ -305,8 +308,8 @@ function EventRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <li>
-      <Link href={`/coach/matches/${matchId}/events/${e.id}`} className="flex gap-3 py-2.5">
+    <li className="flex items-center gap-1">
+      <Link href={`/coach/matches/${matchId}/events/${e.id}`} className="flex min-w-0 flex-1 gap-3 py-2.5">
         <span
           className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
             isFor ? "bg-pitch-soft text-pitch" : "bg-danger/10 text-danger"
@@ -330,6 +333,8 @@ function EventRow({
           </span>
         </span>
       </Link>
+      {/* 정현님 12/11: 노골 판정 등 → 바로 취소 (스코어도 1 내림) */}
+      {canCancel && <CancelEvent matchId={matchId} eventId={e.id} label={isFor ? "골" : "실점"} />}
     </li>
   );
 }
