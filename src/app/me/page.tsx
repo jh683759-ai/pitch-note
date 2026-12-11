@@ -13,8 +13,6 @@ import { TeamSetPlays } from "@/components/team-set-plays";
 import { StyleSim } from "@/components/style-sim";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 
-import { coachStyle } from "@/lib/tactics";
-
 export const metadata = { title: "내 기록 · pitch-note" };
 
 // 선수 첫 화면: 지금 할 일(다음 경기 → 소감 쓰기 → 내 준비)이 위, 기록은 아래.
@@ -72,14 +70,8 @@ export default async function MyPage() {
       {teamStyle && (
         <section className="card space-y-3 p-4">
           {/* 정현님 12/10: 판 위 「우리 팀 축구」 제목·유형 설명을 뺐다. 안내 한 줄만 */}
-          {/* 정현님 12/11: 판 위에 우리 팀 축구 컨셉 한 줄 */}
-          {coachStyle(teamStyle) && (
-            <p className="text-sm">
-              <span className="mr-1.5 font-semibold">우리 팀 경기 컨셉</span>
-              <span className="font-semibold text-pitch">{coachStyle(teamStyle)!.kind}</span>
-              <span className="text-muted"> · {coachStyle(teamStyle)!.idea}</span>
-            </p>
-          )}
+          {/* 정현님 12/11: 판 위 제목은 「우리 팀 컨셉」만 (유형 이름은 안 씀) */}
+          <h2 className="text-sm font-semibold">우리 팀 컨셉</h2>
           <p className="text-xs text-muted">옆에 선택지를 눌러 보세요.</p>
           {/* 정현님 12/10: 다음 경기 작전판 쿼터 칩 → 그 쿼터 선수 이름으로 시뮬레이션 */}
           <StyleSim styleId={teamStyle} players={teamPlayers} viewOnly quarters={quarters} />
