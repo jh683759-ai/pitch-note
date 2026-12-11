@@ -384,6 +384,18 @@ export function oppTrack(start: Move[], frames: TrackFrame[], settled: boolean):
   return pos;
 }
 
+/**
+ * 상대 GK는 골문 앞(자기 페널티 구역 안)을 떠나지 않는다 (정현님 12/11: "골키퍼가 이렇게 나와 있으면 안되지").
+ * 옆으로는 골대 폭 조금 넘게(x 36~64), 앞으로는 y 12까지. [판단] 숫자는 판 위 페널티 구역(y≈17)에 맞춘 값
+ */
+export function oppGKHome(opp: Move[]): Move[] {
+  if (!opp.length) return opp;
+  const g = opp[0];
+  const x = Math.min(64, Math.max(36, g.x));
+  const y = Math.min(12, g.y);
+  return x === g.x && y === g.y ? opp : [{ x, y }, ...opp.slice(1)];
+}
+
 /** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
 export function keepApart(opp: Move[], ours: Move[], min = 16): Move[] {
   const placed: Move[] = [];
@@ -3052,7 +3064,7 @@ export function defendOptions(
       });
     }
     // 늦추며 복귀: 가장 가까운 한 명이 앞을 막고, 나머지는 골문 쪽으로
-    if (p1) {
+    if (p1 && hi !== 0) {
       // 나머지는 공 뒤 블록 자리로 (12/10: 무조건 한참 내려가지 않는다)
       const rest = field.filter((s) => s.slot !== p1.slot).map((s) => ({ slot: s.slot, at: ours.get(s.slot)! }));
       const ourMoves: Record<number, Move> = { ...ourBlockTargets(rest, B, false, styleId), [p1.slot]: goalSide(B) };
@@ -3113,7 +3125,8 @@ export function defendOptions(
     // 바깥으로 몰기 (가운데 쪽에서 붙어 측면으로)
     // 12/10: 멀리 있으면 몰기·가두기는 못 한다 (한 번에 상대 구석까지 순간이동하던 것)
     const reach = (sl: { slot: number } | undefined, lim: number) => !!sl && d(ours.get(sl.slot)!, B) < lim;
-    if (p1 && !wide && reach(p1, 34)) {
+    // 12/11: 공 가진 상대가 GK면 몰고 나오지 않는다 (GK는 패스로 시작)
+    if (p1 && hi !== 0 && !wide && reach(p1, 34)) {
       const carried = { x: clampPct(B.x - inward * 22), y: clampPct(B.y + 6) };
       out.push({
         key: "force",
@@ -3157,7 +3170,8 @@ export function defendOptions(
         const back = { x: clampPct(B.x - inward * 14), y: clampPct(B.y - 6) };
         const bi = opp
           .map((o, i) => ({ o, i }))
-          .filter(({ i }) => i !== hi && i !== r.i)
+          // 12/11: GK는 백패스 받으러 골문을 떠나지 않는다 (정현님: 상대 GK가 중원까지 나와 있었다)
+          .filter(({ i }) => i !== hi && i !== r.i && i !== 0)
           .sort((a, z) => a.o.y - z.o.y)[0];
         // 12/10: 패스 길까지 너무 멀면 한 번에 못 간다 (반쯤만 간다)
         const far = d(ours.get(guard.slot)!, mid) > 30;
@@ -3236,9 +3250,11 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
   if (!ball.length || n >= MAX_MOVES || ball.length > MAX_BALL - 1) return b;
   while (ball.length < n + 1) ball.push(ball.at(-1)!);
   const path = [...(b.extras.oppPath?.[sit] ?? [])];
-  const opp = keepApart(
-    o.opp,
-    Object.values({ ...Object.fromEntries(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)])), ...o.ours }),
+  const opp = oppGKHome(
+    keepApart(
+      o.opp,
+      Object.values({ ...Object.fromEntries(b.spots.map((s) => [s.slot, endPos(view, b, sit, s.slot, n)])), ...o.ours }),
+    ),
   );
   const ballTo = o.won ? o.ball : (opp.find((p) => near(p, o.ball)) ?? opp[o.opp.findIndex((p) => near(p, o.ball))] ?? o.ball);
   // 12/10: 한 단계에 갈 수 있는 거리 제한 (상대 수비 28과 비슷하게 34, 판의 절반을 한 번에 뛰던 것).
