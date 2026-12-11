@@ -103,6 +103,8 @@ export async function setScore(id: string, our: number, their: number): Promise<
     return { error: "스코어는 0~99 사이로 입력하세요." };
   }
   const supabase = await createClient();
+  const startError = await ensureStarted(supabase, id);
+  if (startError) return { error: friendlyMatchError(startError) };
   const { error } = await supabase.from("matches").update({ our_score: our, their_score: their }).eq("id", id);
   if (error) return { error: friendlyMatchError(error) };
   refresh(id);
@@ -170,6 +172,8 @@ export async function saveGoalEvent(
   if (input.note.length > 200) return { error: "메모는 200자 이내로 입력하세요." };
 
   const supabase = await createClient();
+  const startError = await ensureStarted(supabase, matchId);
+  if (startError) return { error: friendlyMatchError(startError) };
   const isFor = input.side === "for";
   const { error } = await supabase.rpc("save_goal_event", {
     p_match_id: matchId,
@@ -219,6 +223,8 @@ export async function saveReview(
   if (filled.some((n) => n.body.trim().length > 1000)) return { error: "메모 한 칸은 1000자 이내로 입력하세요." };
 
   const supabase = await createClient();
+  const startError = await ensureStarted(supabase, matchId);
+  if (startError) return { error: friendlyMatchError(startError) };
   const { error } = await supabase.rpc("save_match_review", {
     p_match_id: matchId,
     p_notes: filled,
@@ -422,17 +428,18 @@ async function startMatch(supabase: Awaited<ReturnType<typeof createClient>>, ma
 }
 
 /**
- * 정현님 12/11: 「경기 시작 · 기록하기」 버튼 없이, 경기 날(또는 지난 날) 경기 중·경기 후 탭을 열면 바로 시작한다.
- * 경기 날 전에는 시작하지 않는다 (미리 들여다봐도 선수 다음 경기 카드가 사라지지 않게). 경기 화면이 그리기 전에 부른다.
+ * 정현님 12/11: 「경기 시작 · 기록하기」 버튼 없이 경기 중·경기 후 탭에서 바로 적는다.
+ * 탭을 열기만 해서는 시작하지 않고(선수 다음 경기 카드 유지), 스코어·골/실점·복습 노트를 처음 저장할 때 시작한다.
  */
-export async function autoStartMatch(matchId: string): Promise<boolean> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("matches").select("status, played_on").eq("id", matchId).maybeSingle();
-  if (!data || data.status !== "scheduled" || data.played_on > todayKST()) return false;
-  return !(await startMatch(supabase, matchId));
+async function ensureStarted(supabase: Awaited<ReturnType<typeof createClient>>, matchId: string) {
+  const { data } = await supabase.from("matches").select("status").eq("id", matchId).maybeSingle();
+  if (data?.status !== "scheduled") return null;
+  const error = await startMatch(supabase, matchId);
+  if (!error) revalidatePath("/coach");
+  return error;
 }
 
-/** 경기 날 전에 미리 시작할 때 (버튼) */
+/** 예전 「경기 시작 · 기록하기」 버튼 (화면에선 안 쓴다) */
 export async function finishMatch(matchId: string): Promise<ActionResult> {
   const supabase = await createClient();
   const error = await startMatch(supabase, matchId);

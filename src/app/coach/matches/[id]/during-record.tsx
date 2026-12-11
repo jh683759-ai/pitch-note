@@ -1,5 +1,6 @@
 import { formatMatchDate, type Visibility } from "@/lib/matches";
 import { getRole } from "@/lib/role";
+import { createClient } from "@/lib/supabase/server";
 import { loadMatch, loadPreviousMatch } from "../load";
 import { EventForm } from "../event-form";
 import { NotesForm, type NoteDraft } from "./notes/notes-form";
@@ -11,8 +12,8 @@ import { NotesForm, type NoteDraft } from "./notes/notes-form";
 
 /** 새 골·실점 폼. 저장하면 기록 수가 바뀌어 다음 기록용으로 다시 열린다 (직전 기록의 코트 위 4명·GK를 그대로) */
 export async function InlineEvent({ matchId }: { matchId: string }) {
-  const [{ roster, events, tags }, role] = await Promise.all([loadMatch(matchId), getRole()]);
-  const played = roster.filter((r) => r.status === "played").map((r) => r.player);
+  const [{ match, roster, events, tags }, role] = await Promise.all([loadMatch(matchId), getRole()]);
+  const played = await playedOrComing(match.status, matchId, roster);
   if (played.length === 0)
     return (
       <p className="text-sm text-muted">
@@ -48,6 +49,7 @@ export async function InlineEvent({ matchId }: { matchId: string }) {
 /** 경기 후 탭에 펼쳐 두는 메모·MVP 폼 (메모 화면과 같다). 지난 경기 포인트를 위에 보여 준다 */
 export async function InlineNotes({ matchId }: { matchId: string }) {
   const { match, notes, roster } = await loadMatch(matchId);
+  const played = await playedOrComing(match.status, matchId, roster);
   const previous = await loadPreviousMatch(match);
   const draft = (kind: string): NoteDraft => {
     const n = notes.find((x) => x.kind === kind);
@@ -78,8 +80,24 @@ export async function InlineNotes({ matchId }: { matchId: string }) {
         improve={draft("improve")}
         focus={focus}
         mvp={match.mvp_player_id}
-        played={roster.filter((r) => r.status === "played").map((r) => ({ id: r.player.id, name: r.player.name, jersey: r.player.jersey_number }))}
+        played={played.map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number }))}
       />
     </>
   );
+}
+
+type RosterPlayer = Awaited<ReturnType<typeof loadMatch>>["roster"][number]["player"];
+
+/**
+ * 출전 선수. 아직 시작 안 한 경기(정현님 12/11: 시작 버튼 없이 바로 적는다)는 참가 응답 '갈게요' 선수.
+ * 처음 저장할 때 같은 기준으로 출석이 저장된다 (attendanceFromRsvp).
+ */
+async function playedOrComing(status: string, matchId: string, roster: Awaited<ReturnType<typeof loadMatch>>["roster"]): Promise<RosterPlayer[]> {
+  if (status !== "scheduled") return roster.filter((r) => r.status === "played").map((r) => r.player);
+  const supabase = await createClient();
+  const { data: rsvp } = await supabase.from("match_rsvp").select("player_id").eq("match_id", matchId).eq("answer", "yes");
+  const ids = (rsvp ?? []).map((r) => r.player_id);
+  if (ids.length === 0) return [];
+  const { data } = await supabase.from("players").select("id, name, jersey_number, main_position, membership, is_active").in("id", ids).order("jersey_number", { nullsFirst: false });
+  return data ?? [];
 }
