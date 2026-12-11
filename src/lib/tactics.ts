@@ -2189,18 +2189,22 @@ export function buildOptions(
   const oppCells = new Set(opps.map((p) => cellOf(p).name));
   const open = (cl: Cell | null) => free(cl) && !oppCells.has(cl!.name);
   // 땅볼 패스·드리블 길 한가운데 상대가 서 있으면 그 길은 없다 (롱킥·슛은 띄우니 뺀다). [판단] 6·0.12~0.9
-  const laneBlocked = (a: Move, z: Move) => {
+  // 길 한가운데(0.12~0.9)에서 가장 가까운 상대까지 거리
+  const laneGap = (a: Move, z: Move) => {
     const vx = z.x - a.x;
     const vy = (z.y - a.y) * 1.5;
     const L = vx * vx + vy * vy;
-    if (L < 36) return false;
-    return opps.some((o) => {
+    if (L < 36) return 99;
+    let g = 99;
+    for (const o of opps) {
       const wx = o.x - a.x;
       const wy = (o.y - a.y) * 1.5;
       const t = (vx * wx + vy * wy) / L;
-      return t > 0.12 && t < 0.9 && Math.hypot(wx - t * vx, wy - t * vy) < 6;
-    });
+      if (t > 0.12 && t < 0.9) g = Math.min(g, Math.hypot(wx - t * vx, wy - t * vy));
+    }
+    return g;
   };
+  const laneBlocked = (a: Move, z: Move) => laneGap(a, z) < 6;
   // 12/11: 한 단계에 뛸 수 있는 거리 (수비 34와 같게). 대각 침투 등에서 하프라인 아래에서 상대 GK 옆까지 한 번에 뛰던 것
   const RUN = 34;
   const capRun = (slot: number, t: Move): Move => {
@@ -2220,20 +2224,21 @@ export function buildOptions(
   const out: BuildOption[] = [];
   // 길이 막혀 뺀 선택지 (다 막혔을 때 가장 덜 막힌 하나는 남긴다)
   const blocked: { o: BuildOption; gap: number }[] = [];
-  const add = (o: Omit<BuildOption, "ball"> & { ball: Move | null }) => {
-    if (!o.ball) return;
-    if (out.some((x) => x.key === o.key)) return;
+  // 넣었으면 true. 막혀서 못 넣으면 false → 대각·직선 침투는 다음 동료로 다시 찾는다 (12/11: 첫 동료 길이 막히면 그 유형 선택지가 통째로 사라져 실리 축구에 펩 선택지만 뜨던 것)
+  const add = (o: Omit<BuildOption, "ball"> & { ball: Move | null }): boolean => {
+    if (!o.ball) return false;
+    if (out.some((x) => x.key === o.key)) return false;
     const moving = new Set(Object.keys(o.moves).map(Number));
     const moves = Object.fromEntries(Object.entries(o.moves).map(([k, m]) => [k, clear(Number(k), capRun(Number(k), m), moving)]));
     // 받는 사람이 이번 단계에 움직이면 공은 그 사람이 도착하는 곳으로 (공이 혼자 남지 않게)
     const ball = o.receiver != null && moves[o.receiver] ? moves[o.receiver] : o.ball;
     const opt = { ...o, moves, ball } as BuildOption;
     if (o.key !== "long" && o.key !== "shot" && laneBlocked(hp, ball)) {
-      const gap = Math.min(...opps.map((q) => Math.hypot(q.x - (hp.x + ball.x) / 2, (q.y - (hp.y + ball.y) / 2) * 1.5)));
-      blocked.push({ o: opt, gap });
-      return;
+      blocked.push({ o: opt, gap: laneGap(hp, ball) });
+      return false;
     }
     out.push(opt);
+    return true;
   };
   const ahead = field.filter((s) => c(s.slot).row >= H.row);
   const byNear = (a: Spot, z: Spot) => dist(c(a.slot), H) - dist(c(z.slot), H);
@@ -2264,15 +2269,17 @@ export function buildOptions(
     const run = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS, c(t.slot).row + 2));
     if (run && run.row > c(t.slot).row && free(run)) {
       const to = cellCenter(run);
-      add({
-        key: "diag",
-        name: "대각 패스 + 직선 침투",
-        how: "동료가 라인 따라 곧게 뛰고, 그 앞으로 대각 패스",
-        ball: to,
-        moves: { [t.slot]: to },
-        receiver: t.slot,
-      });
-      break;
+      if (
+        add({
+          key: "diag",
+          name: "대각 패스 + 직선 침투",
+          how: "동료가 라인 따라 곧게 뛰고, 그 앞으로 대각 패스",
+          ball: to,
+          moves: { [t.slot]: to },
+          receiver: t.slot,
+        })
+      )
+        break;
     }
   }
   // 직선 패스 + 대각 침투: 동료가 내 레인 앞으로 대각으로 파고들고, 나는 곧게 찔러 준다
@@ -2281,15 +2288,17 @@ export function buildOptions(
       const run = cellAtCR(H.col, Math.min(GRID_ROWS, Math.max(H.row + 2, c(t.slot).row + 1)));
       if (run && free(run)) {
         const to = cellCenter(run);
-        add({
-          key: "straight",
-          name: "직선 패스 + 대각 침투",
-          how: "동료가 내 앞쪽으로 대각으로 파고들고, 나는 곧게 찔러 준다",
-          ball: to,
-          moves: { [t.slot]: to },
-          receiver: t.slot,
-        });
-        break;
+        if (
+          add({
+            key: "straight",
+            name: "직선 패스 + 대각 침투",
+            how: "동료가 내 앞쪽으로 대각으로 파고들고, 나는 곧게 찔러 준다",
+            ball: to,
+            moves: { [t.slot]: to },
+            receiver: t.slot,
+          })
+        )
+          break;
       }
     }
   // 벽패스 (2:1): 옆·앞 가까운 동료에게 주고 수비 뒤로 달려 돌려받는다
@@ -2363,8 +2372,9 @@ export function buildOptions(
         });
     }
   }
-  // 피보에게 길게: 뒤(1·2줄)에서 한 번에. 아라들은 세컨볼 자리로 한 줄 올라간다
-  if (pivot && H.row <= 2) {
+  // 피보에게 길게: 우리 진영(1~3줄)에서 한 번에. 아라들은 세컨볼 자리로 한 줄 올라간다
+  // 12/11: 1·2줄만이라 하프라인 근처 픽소가 공을 잡으면 실리 축구다운 선택지가 없었다 [판단: 하프라인까지는 롱볼 거리]
+  if (pivot && H.row <= 3 && c(pivot.slot).row > H.row + 1) {
     const moves: Record<number, Move> = {};
     for (const s of field)
       if (s.position === "ALA") {
@@ -2503,6 +2513,12 @@ export function buildOptions(
   if (canShoot(hp)) out.push({ key: "shot", name: "슛", how: "상대 진영이면 망설이지 말고 슛", ball: GOAL, moves: {}, receiver: null });
 
   const pref = (styleId && COACH_MOVES[styleId]) || [];
+  // 12/11 정현님: 실리 축구인데 유형 선택지가 다 막혀 다른 유형 기본 선택지(벽패스 등)가 떴다.
+  // 유형 선택지·슛이 하나도 없으면, 막힌 유형 선택지 중 상대 몸을 지나지 않는(패스 선에서 상대가 5 이상 떨어진) 것 하나는 남긴다 [판단: 5, 상대 표시 반지름보다 큼]
+  if (pref.length && !out.some((o) => o.key === "shot" || pref.includes(o.key))) {
+    const mineBlocked = blocked.filter((x) => pref.includes(x.o.key) && x.gap >= 5 && !out.includes(x.o)).sort((a, z) => z.gap - a.gap)[0];
+    if (mineBlocked) out.push(mineBlocked.o);
+  }
   const rank = (k: MoveKey) => (k === "shot" ? -1 : pref.includes(k) ? pref.indexOf(k) : 10);
   return out
     .map((o, i) => ({ o, i }))
