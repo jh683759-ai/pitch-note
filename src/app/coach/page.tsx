@@ -75,16 +75,16 @@ export default async function CoachHome() {
   }
 
   const latest = all[0];
-  const seasonMatches: FinishedMatch[] = all.filter((m) => m.season_id === latest.season_id);
+  // 정현님 12/11: 일단 시즌으로 나누지 않고 전체 경기 기록 (DB 시즌 구조는 그대로)
+  const recordMatches: FinishedMatch[] = all;
   const recentIds = all.map((m) => m.id);
   const summary = new Map((summaryRes.data ?? []).map((s) => [s.match_id, s]));
 
-  const [seasonRes, attendanceRes, tagRes, lineupRes, pairRes] = await Promise.all([
-    supabase.from("seasons").select("name").eq("id", latest.season_id).maybeSingle(),
+  const [attendanceRes, tagRes, lineupRes, pairRes] = await Promise.all([
     supabase.from("match_attendance").select("match_id, player_id, status").in("match_id", recentIds.slice(0, 3)),
-    supabase.from("tag_counts").select("match_id, kind, label, events, season_id").eq("season_id", latest.season_id),
-    supabase.from("lineup_goal_diff").select("*").eq("season_id", latest.season_id),
-    supabase.from("pair_goal_diff").select("*").eq("season_id", latest.season_id),
+    supabase.from("tag_counts").select("match_id, kind, label, events, season_id"),
+    supabase.from("lineup_goal_diff").select("*"),
+    supabase.from("pair_goal_diff").select("*"),
   ]);
 
   // --- 다음 할 일 ------------------------------------------------------------
@@ -108,26 +108,26 @@ export default async function CoachHome() {
   const absent = absentStreak(recentIds, attendanceRes.data ?? [], players);
   const causes = repeatedCauses(recentIds, tagRes.data ?? []);
 
-  // --- 시즌 -------------------------------------------------------------------
-  const record = seasonRecord(seasonMatches);
-  const trend = seasonMatches.slice(0, TREND_MATCHES).reverse();
+  // --- 경기 기록 (전체) ---------------------------------------------------------------
+  const record = seasonRecord(recordMatches);
+  const trend = recordMatches.slice(0, TREND_MATCHES).reverse();
   const goalType = topGoalType(tagRes.data ?? []);
 
   // --- 조합 (4명 조합이 표본이 모자라면 두 명 조합) ---------------------------
-  const lineups: Combo[] = (lineupRes.data ?? []).map((r) => ({
+  const lineups: Combo[] = mergeSeasons((lineupRes.data ?? []).map((r) => ({
     ids: r.player_ids ?? [],
     goals_for: Number(r.goals_for ?? 0),
     goals_against: Number(r.goals_against ?? 0),
     goal_diff: Number(r.goal_diff ?? 0),
     events: Number(r.events ?? 0),
-  }));
-  const pairs: Combo[] = (pairRes.data ?? []).map((r) => ({
+  })));
+  const pairs: Combo[] = mergeSeasons((pairRes.data ?? []).map((r) => ({
     ids: [r.player_a, r.player_b].filter((x): x is string => !!x),
     goals_for: Number(r.goals_for ?? 0),
     goals_against: Number(r.goals_against ?? 0),
     goal_diff: Number(r.goal_diff ?? 0),
     events: Number(r.events ?? 0),
-  }));
+  })));
   const lineupPick = bestAndWorst(lineups);
   const combo = lineupPick ? { kind: "4명 조합", ...lineupPick } : (() => {
     const p = bestAndWorst(pairs);
@@ -175,10 +175,10 @@ export default async function CoachHome() {
       {/* 경기 복습 노트: 지난 경기 잘된 점·안된 점·다음에 개선할 부분 (12/11, AI 질문 대신) */}
       {isCoach && <ReviewNote about={about} href="/coach/notes" notes={latestNotes} />}
 
-      {/* 3. 시즌 */}
+      {/* 3. 경기 기록 (시즌 구분 없이) */}
       <section className="card p-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">{seasonRes.data?.name ?? "이번 시즌"}</h2>
+          <h2 className="font-semibold">경기 기록</h2>
           <Link href="/coach/matches" className="text-sm text-muted">
             경기 {record.played}개 ›
           </Link>
@@ -364,4 +364,21 @@ function ComboRow({ label, tone, names, c }: { label: string; tone: "pitch" | "d
       </span>
     </div>
   );
+}
+
+/** 시즌별로 나뉜 조합 줄을 같은 선수 조합끼리 더한다 (홈은 시즌 구분 없이 본다) */
+function mergeSeasons(rows: Combo[]): Combo[] {
+  const byKey = new Map<string, Combo>();
+  for (const r of rows) {
+    const key = [...r.ids].sort().join(",");
+    const prev = byKey.get(key);
+    if (!prev) byKey.set(key, { ...r });
+    else {
+      prev.goals_for += r.goals_for;
+      prev.goals_against += r.goals_against;
+      prev.goal_diff += r.goal_diff;
+      prev.events += r.events;
+    }
+  }
+  return [...byKey.values()];
 }
