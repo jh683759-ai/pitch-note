@@ -2346,8 +2346,11 @@ export function buildOptions(
     const t = [...ahead].sort(byNear)[0];
     if (t) {
       const tc = c(t.slot);
-      const sup = cellAtCR(tc.col + (H.col < tc.col ? -1 : H.col > tc.col ? 1 : inward(tc)), Math.max(1, tc.row - 1));
-      if (sup && free(sup) && sup.name !== H.name)
+      // 12/11: 받은 사람 한 줄 뒤로 가면 옆 동료에게 줄 때 내가 뒤로 물러났다 (뒤로 12 넘게 7천여 장면) → 내 줄보다 뒤로는 안 간다.
+      //   패스하고 새 패스 길로 움직인다(앞·옆). 그 자리가 내 칸이면 받은 사람 옆 칸으로 [판단]
+      const sc = tc.col + (H.col < tc.col ? -1 : H.col > tc.col ? 1 : inward(tc));
+      const sup = [cellAtCR(sc, Math.max(H.row, tc.row - 1)), cellAtCR(sc, Math.max(H.row, tc.row))].find((cl) => cl && free(cl) && cl.name !== H.name) ?? null;
+      if (sup)
         add({
           key: "follow",
           name: "패스하고 따라가기",
@@ -2421,6 +2424,7 @@ export function buildOptions(
       receiver: pivot.slot,
     });
   }
+  let switchFallback: Spot | null = null;
   // 반대 전환: 반대편 측면 동료에게 길게 (그쪽은 비어 있다), 받는 사람은 한 줄 올라가며 받는다
   if (!hIsGK) {
     // 12/8: 반대 '측면'(A↔D)으로만. FIFA '한쪽으로 끌어당긴 뒤 반대 측면의 빈 공간으로'
@@ -2434,7 +2438,10 @@ export function buildOptions(
     // 직전 패스가 반대쪽 절반에서 측면 끝으로 온 것도 전환으로 본다
     const justSwitched =
       !!prev && (prev[1].col === 0 || prev[1].col === GRID_COLS - 1) && prev[0].col < GRID_COLS / 2 !== prev[1].col < GRID_COLS / 2;
-    const t = field.filter((s) => c(s.slot).col === farCol).sort((a, z) => c(z.slot).row - c(a.slot).row)[0];
+    // 12/11: 상대 골문 앞까지 와서 반대편 한참 뒤 동료에게 길게 돌리던 것 → 한 줄 넘게 뒤에 있는 동료에게는 전환하지 않는다 [판단]
+    const far = field.filter((s) => c(s.slot).col === farCol).sort((a, z) => c(z.slot).row - c(a.slot).row);
+    switchFallback = far[0] && !justSwitched ? far[0] : null;
+    const t = far.filter((s) => c(s.slot).row >= H.row - 1)[0];
     if (t && !justSwitched) {
       const up = cellAtCR(c(t.slot).col, Math.min(GRID_ROWS - 1, c(t.slot).row + 1));
       const to = up && free(up) ? cellCenter(up) : pos.get(t.slot)!;
@@ -2540,6 +2547,16 @@ export function buildOptions(
         moves: { [t.slot]: cellCenter(fp) },
         receiver: t.slot,
       });
+  }
+  // 다른 선택지가 하나도 없으면 반대편 동료에게라도 넘긴다 (12/11: 뒤로 긴 전환을 막았더니 멈추는 판이 생겼다)
+  if (!out.length && !blocked.length && switchFallback) {
+    const t = switchFallback;
+    add({ key: "switch", name: "반대 전환", how: "막혔으면 반대편 동료에게 넘겨 다시 시작한다", ball: pos.get(t.slot)!, moves: {}, receiver: t.slot });
+  }
+  // 그래도 없으면 가장 가까운 동료에게 짧게 (모두 앞으로 올라가 뒤로 돌릴 사람도 없을 때. 12/11 멈춤 2~3%)
+  if (!out.length && !blocked.length) {
+    const t = field.filter((s) => s.slot !== holder).sort(byNear)[0];
+    if (t) add({ key: "short", name: "가까운 동료에게 짧게", how: "막혔으면 가장 가까운 동료에게 짧게 주고 다시 찾는다", ball: pos.get(t.slot)!, moves: {}, receiver: t.slot });
   }
   // 12/11 정현님: 막힌 길을 빼니 선택지가 너무 줄었다 → 빼지 않고 '끊길 위험'으로 남긴다 (같은 움직임은 가장 덜 막힌 것 하나)
   for (const x of [...blocked].sort((a, z) => z.gap - a.gap)) if (!out.some((o) => o.key === x.o.key)) out.push(x.o);
