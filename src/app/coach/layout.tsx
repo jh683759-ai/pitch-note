@@ -62,14 +62,13 @@ export default async function CoachLayout({ children }: { children: React.ReactN
     : await supabase.from("members").select("display_name").eq("user_id", user.id).maybeSingle();
   const displayName = who?.display_name ?? String(user.user_metadata?.display_name ?? "");
 
-  // 가운데 '기록'이 경기 직후 가장 많이 누르는 버튼. 기록원은 선수·자료 탭이 없다.
+  // 감독은 홈·경기·선수 세 개 (정현님 12/11: 기록·자료 탭 뺌. 새 경기는 경기 목록·홈에서, 자료 화면은 링크 없이 남겨 둠).
+  // 기록원은 가운데 '기록'이 경기 직후 가장 많이 누르는 버튼이라 그대로.
   const tabs: Tab[] = isCoach
     ? [
         { href: "/coach", label: "홈", icon: "home" },
         { href: "/coach/matches", label: "경기", icon: "calendar" },
-        { href: "/coach/matches/new", label: "기록", icon: "plus", primary: true },
         { href: "/coach/players", label: "선수", icon: "people" },
-        { href: "/coach/resources", label: "자료", icon: "doc" },
       ]
     : [
         { href: "/coach", label: "홈", icon: "home" },
