@@ -12,6 +12,7 @@ import { AttendanceStage } from "./attendance-stage";
 import { StageDone } from "./stage-done";
 import { PlayerRequests } from "./player-requests";
 import { CancelEvent } from "./cancel-event";
+import { PlayerMessages } from "./player-messages";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -169,7 +170,7 @@ export default async function MatchPage({
                   <p className="text-xs text-muted">선수는 로그인해서 감독 복습 노트를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
                 </div>
               )}
-              {isCoach && <p className="mt-2 text-xs text-muted">선수 화면에는 &lsquo;팀 공개&rsquo;로 둔 복습 노트와 MVP만 보여요.</p>}
+              {isCoach && <p className="mt-2 text-xs text-muted">선수 경기 소감 화면에 복습 노트·MVP·쿼터별 기록이 보여요. 로그인 없는 링크는 경기 결과만.</p>}
             </div>
           )}
 
@@ -177,6 +178,7 @@ export default async function MatchPage({
           {isCoach ? (
             <Step n={1} title="복습 노트 · MVP" active={step === 3}>
               <InlineNotes matchId={id} />
+              <PlayerMessages matchId={id} />
             </Step>
           ) : (
           <Step

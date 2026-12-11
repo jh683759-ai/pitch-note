@@ -77,7 +77,6 @@ export function NotesForm({
                 placeholder={i === 0 ? "예) 공 뺏기면 3초 안에 압박" : ""}
                 className="input"
               />
-              <VisibilityToggle value={f.visibility} onChange={(visibility) => setFocusAt(i, { visibility })} />
             </div>
           ))}
         </div>
@@ -97,7 +96,7 @@ export function NotesForm({
           <legend className="mb-1 text-sm font-semibold">
             오늘의 MVP <span className="font-normal text-muted">(선택)</span>
           </legend>
-          <p className="mb-2 text-xs text-muted">골이 아니어도 돼요. 공유 링크와 카톡 미리보기에 이름이 나가요.</p>
+          <p className="mb-2 text-xs text-muted">골이 아니어도 돼요. 선수 화면과 공유 링크에 이름이 나가요.</p>
           <div className="grid grid-cols-3 gap-2">
             {played.map((p) => (
               <TapChip key={p.id} selected={mvp === p.id} onClick={() => setMvp(mvp === p.id ? null : p.id)}>
@@ -110,7 +109,7 @@ export function NotesForm({
       )}
 
       <p className="text-xs text-muted">
-        &lsquo;팀 공개&rsquo;로 둔 노트만 선수용 공유 링크에 보여요. 처음에는 모두 &lsquo;감독만&rsquo;이에요.
+        복습 노트는 우리 팀 선수들이 경기 소감 화면에서 봐요 (선수 계정으로 로그인).
       </p>
 
       <ErrorBox error={error} />
@@ -145,7 +144,6 @@ function Block({
     <div>
       <div className="mb-1 flex items-center justify-between">
         <span className="text-sm font-semibold">{label}</span>
-        <VisibilityToggle value={value.visibility} onChange={(visibility) => onChange({ visibility })} />
       </div>
       <textarea
         aria-label={label}
@@ -157,19 +155,5 @@ function Block({
         className="input"
       />
     </div>
-  );
-}
-
-function VisibilityToggle({ value, onChange }: { value: Visibility; onChange: (v: Visibility) => void }) {
-  const team = value === "team";
-  return (
-    <button
-      type="button"
-      aria-pressed={team}
-      onClick={() => onChange(team ? "coach" : "team")}
-      className={`h-10 shrink-0 rounded-lg border px-3 text-xs font-medium ${team ? "border-pitch bg-pitch-soft text-pitch" : "border-line text-muted"}`}
-    >
-      {team ? "팀 공개" : "감독만"}
-    </button>
   );
 }

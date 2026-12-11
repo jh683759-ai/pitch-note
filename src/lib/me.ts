@@ -11,7 +11,13 @@ export type MyPage = SharedPlayer & {
   todo_match: { id: string; played_on: string; opponent: string } | null; // 내가 온 최근 경기인데 노트가 없으면
 };
 
-export type MyMatch = SharedMatch & { attended: boolean };
+export type MyMatch = SharedMatch & {
+  attended: boolean;
+  /** 감독이 나에게 남긴 한 마디 (마이그레이션 20270211 전엔 없음) */
+  coach_message?: string | null;
+  /** 출전 선수 이름 */
+  played?: string[];
+};
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

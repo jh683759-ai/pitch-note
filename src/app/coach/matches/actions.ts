@@ -557,3 +557,30 @@ export async function saveRequests(matchId: string, rows: { player_id: string; b
   revalidatePath("/me");
   return { error: null };
 }
+
+/**
+ * 경기 후 감독이 선수마다 적는 한 마디 (정현님 12/11). match_notes kind 'player' (감독만 공개, 원래 있던 칸).
+ * 선수는 경기 소감 화면(my_match)에서 자기 것만 본다. 비우면 지운다.
+ */
+export async function saveCoachMessages(matchId: string, rows: { player_id: string; body: string }[]): Promise<ActionResult> {
+  if ((await getRole()) !== "coach") return { error: "한 마디는 감독만 적을 수 있어요." };
+  const clean = rows
+    .map((r) => ({ player_id: r.player_id, body: String(r.body ?? "").trim().slice(0, 500) }))
+    .filter((r) => r.player_id);
+  const supabase = await createClient();
+  const ids = clean.map((r) => r.player_id);
+  if (ids.length) {
+    const { error } = await supabase.from("match_notes").delete().eq("match_id", matchId).eq("kind", "player").in("player_id", ids);
+    if (error) return { error: friendlyMatchError(error) };
+  }
+  const keep = clean.filter((r) => r.body);
+  if (keep.length) {
+    const { error } = await supabase
+      .from("match_notes")
+      .insert(keep.map((r) => ({ match_id: matchId, kind: "player", player_id: r.player_id, body: r.body, visibility: "coach" })));
+    if (error) return { error: friendlyMatchError(error) };
+  }
+  refresh(matchId);
+  revalidatePath(`/me/m/${matchId}`);
+  return { error: null };
+}
