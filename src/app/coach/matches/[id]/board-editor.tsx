@@ -373,7 +373,8 @@ export function BoardEditor({
             ball: ball[Math.min(k, ball.length - 1)],
             field: fieldView.map((v) => endPos(view, bb, sit, v.slot, k)),
           })),
-          sit === "attack",
+          // 흐름에서 이어진 공격은 지금 자리에서 움직인다 (tactics.ts oppNowFor와 같게)
+          sit === "attack" && !bb.extras.from?.[sit],
         );
   // 화면에 그릴 때만: 상대 ✕가 우리 선수 이름을 가리지 않게 비켜 그린다. 공 가진 상대는 공과 같이 그대로 (12/8 맥 화면 점검)
   const oursShown = view.map((v) => endPos(view, bb, sit, v.slot, built));

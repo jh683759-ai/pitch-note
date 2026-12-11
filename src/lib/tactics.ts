@@ -396,6 +396,29 @@ export function oppGKHome(opp: Move[]): Move[] {
   return x === g.x && y === g.y ? opp : [{ x, y }, ...opp.slice(1)];
 }
 
+/**
+ * 지금 화면에 그려지는 상대 자리 (board-editor oppNow와 같은 계산). 상대 공이면 고른 반응대로(oppAt),
+ * 우리 공이면 미드블록으로 단계마다 이어서 움직인 자리(oppTrack). 12/11: 공격 선택지가 시작 자리(oppAt)를 보고 있어서
+ * 화면의 ✕ 위로 드리블·패스가 지나갔다
+ */
+export function oppNowFor(b: Board, sit: Situation, view: { slot: number; x: number; y: number }[]): Move[] {
+  const n = builtSteps(b, sit);
+  if (isOppSim(sit)) return oppAt(b, sit, n);
+  const opp = b.extras.opp[sit]?.length ? b.extras.opp[sit]! : autoOpp(b.players, sit);
+  const ball = b.extras.ball[sit] ?? [];
+  if (!ball.length) return opp;
+  const fieldView = view.filter((v) => v.slot !== 0);
+  return oppTrack(
+    opp,
+    Array.from({ length: n + 1 }, (_, k) => ({
+      ball: ball[Math.min(k, ball.length - 1)],
+      field: fieldView.map((v) => endPos(view, b, sit, v.slot, k)),
+    })),
+    // 흐름에서 이어진 공격(4단계 뒤·GK 세이브 뒤)은 상대가 지금 자리에서 움직인다 (12/11: 경계에서 한 번에 블록 자리로 뛰던 것)
+    sit === "attack" && !b.extras.from?.[sit],
+  );
+}
+
 /** 상대가 우리 선수·공 위에 겹쳐 그려지지 않게 조금 비켜 선다 (붙어서 막는 느낌은 남긴다) */
 export function keepApart(opp: Move[], ours: Move[], min = 16): Move[] {
   const placed: Move[] = [];
@@ -2143,15 +2166,56 @@ export function buildOptions(
   const used = new Set([...pos.values()].map((p) => cellOf(p).name));
   const free = (cl: Cell | null) => !!cl && !used.has(cl.name);
   // 드리블은 상대가 서 있는 칸으로 들고 가지 않는다 (상대 GK·수비 위로 몰고 가는 그림 막기)
-  const oppCells = new Set(oppAt(b, sit, n).map((p) => cellOf(p).name));
+  // 12/11: 상대 자리는 화면과 같은 자리(oppNowFor). 예전엔 시작 자리(oppAt)라 움직인 ✕ 위로 지나갔다
+  const opps = oppNowFor(b, sit, view);
+  const oppCells = new Set(opps.map((p) => cellOf(p).name));
   const open = (cl: Cell | null) => free(cl) && !oppCells.has(cl!.name);
+  // 땅볼 패스·드리블 길 한가운데 상대가 서 있으면 그 길은 없다 (롱킥·슛은 띄우니 뺀다). [판단] 6·0.12~0.9
+  const laneBlocked = (a: Move, z: Move) => {
+    const vx = z.x - a.x;
+    const vy = (z.y - a.y) * 1.5;
+    const L = vx * vx + vy * vy;
+    if (L < 36) return false;
+    return opps.some((o) => {
+      const wx = o.x - a.x;
+      const wy = (o.y - a.y) * 1.5;
+      const t = (vx * wx + vy * wy) / L;
+      return t > 0.12 && t < 0.9 && Math.hypot(wx - t * vx, wy - t * vy) < 6;
+    });
+  };
+  // 12/11: 한 단계에 뛸 수 있는 거리 (수비 34와 같게). 대각 침투 등에서 하프라인 아래에서 상대 GK 옆까지 한 번에 뛰던 것
+  const RUN = 34;
+  const capRun = (slot: number, t: Move): Move => {
+    const f = pos.get(slot)!;
+    const dd = Math.hypot(t.x - f.x, (t.y - f.y) * 1.5);
+    return dd <= RUN ? t : { x: clampPct(f.x + ((t.x - f.x) * RUN) / dd), y: clampPct(f.y + ((t.y - f.y) * RUN) / dd) };
+  };
+  // 뛰어 들어간 자리가 제자리에 있는 동료와 겹치면 옆으로 비켜 선다 (12/11: 3번째 선수가 피보 위에 겹쳐 이름이 가려졌다)
+  const clear = (slot: number, t: Move, moving: Set<number>): Move => {
+    const still = [...pos.entries()].filter(([k]) => k !== slot && !moving.has(k)).map(([, m]) => m);
+    const hit = still.find((m) => Math.hypot(t.x - m.x, (t.y - m.y) * 1.5) < 14);
+    if (!hit) return t;
+    const dx = t.x >= hit.x ? 1 : -1;
+    const side = { x: clampPct(hit.x + dx * 15), y: t.y };
+    return still.some((m) => Math.hypot(side.x - m.x, (side.y - m.y) * 1.5) < 14) ? { x: clampPct(hit.x - dx * 15), y: t.y } : side;
+  };
   const out: BuildOption[] = [];
+  // 길이 막혀 뺀 선택지 (다 막혔을 때 가장 덜 막힌 하나는 남긴다)
+  const blocked: { o: BuildOption; gap: number }[] = [];
   const add = (o: Omit<BuildOption, "ball"> & { ball: Move | null }) => {
     if (!o.ball) return;
     if (out.some((x) => x.key === o.key)) return;
+    const moving = new Set(Object.keys(o.moves).map(Number));
+    const moves = Object.fromEntries(Object.entries(o.moves).map(([k, m]) => [k, clear(Number(k), capRun(Number(k), m), moving)]));
     // 받는 사람이 이번 단계에 움직이면 공은 그 사람이 도착하는 곳으로 (공이 혼자 남지 않게)
-    const ball = o.receiver != null && o.moves[o.receiver] ? o.moves[o.receiver] : o.ball;
-    out.push({ ...o, ball } as BuildOption);
+    const ball = o.receiver != null && moves[o.receiver] ? moves[o.receiver] : o.ball;
+    const opt = { ...o, moves, ball } as BuildOption;
+    if (o.key !== "long" && o.key !== "shot" && laneBlocked(hp, ball)) {
+      const gap = Math.min(...opps.map((q) => Math.hypot(q.x - (hp.x + ball.x) / 2, (q.y - (hp.y + ball.y) / 2) * 1.5)));
+      blocked.push({ o: opt, gap });
+      return;
+    }
+    out.push(opt);
   };
   const ahead = field.filter((s) => c(s.slot).row >= H.row);
   const byNear = (a: Spot, z: Spot) => dist(c(a.slot), H) - dist(c(z.slot), H);
@@ -2416,6 +2480,8 @@ export function buildOptions(
         receiver: t.slot,
       });
   }
+  // 12/11: 길이 다 막혔으면 가장 덜 막힌 하나는 남긴다 (압박받으며 억지로라도 내준다. 아무것도 못 고르고 멈추던 것)
+  if (!out.length && blocked.length) out.push(blocked.sort((a, z) => z.gap - a.gap)[0].o);
   if (canShoot(hp)) out.push({ key: "shot", name: "슛", how: "상대 진영이면 망설이지 말고 슛", ball: GOAL, moves: {}, receiver: null });
 
   const pref = (styleId && COACH_MOVES[styleId]) || [];
@@ -2826,7 +2892,8 @@ export function continueSim(b: Board, sit: Situation, to: Situation = "defend"):
   const n = builtSteps(b, sit);
   const ours: Move[] = [];
   for (const s of b.spots) ours[s.slot] = endPos(view, b, sit, s.slot, n);
-  const opp = oppAt(b, sit, n);
+  // 12/11: 우리 공이면 화면에 보이던(미드블록으로 움직인) 상대 자리 그대로 이어 간다 (예전엔 시작 자리로 되돌아갔다)
+  const opp = oppNowFor(b, sit, view);
   const bl = b.extras.ball[sit] ?? [];
   const last = bl.at(-1);
   const r = resetSim(resetSim(b, sit), to);
@@ -3146,7 +3213,7 @@ export function defendOptions(
       out.push({
         key: "press",
         name: "공 가진 사람 압박",
-        how: "가장 가까운 한 명이 골문 쪽에서 붙는다. 나머지는 공 쪽으로 한 칸씩 좁힌다",
+        how: "가장 가까운 한 명이 상대와 우리 골문 사이에 서서 붙는다. 앞으로 못 오게 막는 것. 나머지는 공 쪽으로 한 칸씩 좁힌다",
         ours: cutter && cut ? { ...ours0, [cutter.s.slot]: cut } : ours0,
         main: cutter && cut ? cutter.s.slot : p1.slot,
         opp: r && !cut ? shiftOpp({ [r.i]: to! }) : shiftOpp({}),
