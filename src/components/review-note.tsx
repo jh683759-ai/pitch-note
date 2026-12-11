@@ -14,7 +14,7 @@ export function ReviewNote({ about, href, notes }: { about: string; href: string
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">경기 복습 노트</h2>
         <Link href={href} className="shrink-0 text-sm text-muted">
-          {rows.length ? "고치기 ›" : "적기 ›"}
+          경기별 노트 ›
         </Link>
       </div>
       <p className="mt-0.5 text-xs text-muted">{about}</p>
