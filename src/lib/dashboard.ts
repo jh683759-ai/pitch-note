@@ -102,3 +102,20 @@ export function bestAndWorst(combos: Combo[]) {
   const worst = sorted[sorted.length - 1];
   return { best, worst: worst === best || worst.goal_diff >= best.goal_diff ? null : worst };
 }
+
+/** 시즌별로 나뉜 조합 줄을 같은 선수 조합끼리 더한다 (홈은 시즌 구분 없이 본다) */
+export function mergeSeasons(rows: Combo[]): Combo[] {
+  const byKey = new Map<string, Combo>();
+  for (const r of rows) {
+    const key = [...r.ids].sort().join(",");
+    const prev = byKey.get(key);
+    if (!prev) byKey.set(key, { ...r });
+    else {
+      prev.goals_for += r.goals_for;
+      prev.goals_against += r.goals_against;
+      prev.goal_diff += r.goal_diff;
+      prev.events += r.events;
+    }
+  }
+  return [...byKey.values()];
+}

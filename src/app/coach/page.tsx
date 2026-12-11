@@ -5,6 +5,7 @@ import { formatMatchDate, todayKST } from "@/lib/matches";
 import {
   absentStreak,
   bestAndWorst,
+  mergeSeasons,
   repeatedCauses,
   seasonRecord,
   sortNewestFirst,
@@ -169,9 +170,7 @@ export default async function CoachHome() {
             </Signal>
           ))}
         </section>
-      ) : (
-        <p className="px-1 text-[13px] text-muted">✓ 지금 특별히 챙길 신호는 없어요</p>
-      )}
+      ) : null /* 정현님 12/11: '챙길 신호 없어요' 줄은 뺀다 */}
 
       {/* 경기 복습 노트: 지난 경기 잘된 점·안된 점·다음에 개선할 부분 (12/11, AI 질문 대신) */}
       {isCoach && <ReviewNote about={about} href="/coach/notes" notes={latestNotes} />}
@@ -180,8 +179,8 @@ export default async function CoachHome() {
       <section className="card p-4">
         <div className="flex items-baseline justify-between">
           <h2 className="font-semibold">경기 기록</h2>
-          <Link href="/coach/matches" className="text-sm text-muted">
-            경기 {record.played}개 ›
+          <Link href="/coach/stats" className="text-sm text-muted">
+            통계 ›
           </Link>
         </div>
         <div className="mt-3 flex items-end justify-between gap-3">
@@ -365,23 +364,6 @@ function ComboRow({ label, tone, names, c }: { label: string; tone: "pitch" | "d
       </span>
     </div>
   );
-}
-
-/** 시즌별로 나뉜 조합 줄을 같은 선수 조합끼리 더한다 (홈은 시즌 구분 없이 본다) */
-function mergeSeasons(rows: Combo[]): Combo[] {
-  const byKey = new Map<string, Combo>();
-  for (const r of rows) {
-    const key = [...r.ids].sort().join(",");
-    const prev = byKey.get(key);
-    if (!prev) byKey.set(key, { ...r });
-    else {
-      prev.goals_for += r.goals_for;
-      prev.goals_against += r.goals_against;
-      prev.goal_diff += r.goal_diff;
-      prev.events += r.events;
-    }
-  }
-  return [...byKey.values()];
 }
 
 /** 홈의 우리 팀 축구 유형 카드 (한 줄). 누르면 /coach/style */
