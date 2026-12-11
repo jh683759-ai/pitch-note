@@ -20,6 +20,20 @@ export const WARMUP: { min: number; name: string; how: string }[] = [
 
 export const WARMUP_SOURCE = "FIFA가 만든 부상 예방 운동(11+)을 10분으로 줄였어요. 꾸준히 할수록 부상이 줄어요(연구에서 약 30~46%).";
 
+/**
+ * 경기 후 몸 관리 (정현님 12/11: 컨디션 체크 대신 워밍업처럼 안내만. 경기 사이가 길어 회복은 거의 된다).
+ * 근거: 축구 회복 리뷰 — 수분·식사가 근거 가장 강하고 수면은 중간 (Nédélec 2013 Sports Med 'Recovery in soccer II', PMC9465732 2022 리뷰).
+ * 우유·1시간 안 식사는 Nédélec 2013. '며칠 아프면 감독님께'는 [판단].
+ */
+export const RECOVERY: { name: string; how: string }[] = [
+  { name: "물 충분히", how: "끝나고 바로, 땀 흘린 만큼. 그날 저녁까지 조금씩 계속" },
+  { name: "1시간 안에 밥", how: "밥·면 같은 탄수화물 + 고기·달걀·두부. 우유 한 잔도 좋아요" },
+  { name: "그날 밤 푹 자기", how: "평소 시간에 눕고 자기 전 휴대폰은 줄이기" },
+  { name: "다음 날 가볍게 움직이기", how: "걷기·가벼운 스트레칭 정도. 무리한 운동은 하루 쉬기" },
+  { name: "아픈 곳은 쉬게", how: "붓거나 며칠 지나도 아프면 감독님께 말해 주세요" },
+];
+export const RECOVERY_SOURCE = "축구 회복 연구에서 효과가 가장 확실한 건 물·식사, 그다음이 잠이에요.";
+
 export type Body = "good" | "ok" | "sore" | "hurt";
 export const BODY: { value: Body; label: string }[] = [
   { value: "good", label: "좋음" },

@@ -7,7 +7,7 @@ import { PlayerGrowth } from "@/components/player-growth";
 import { getMyNextMatch } from "@/lib/next-match";
 import { NextMatchCard } from "./next-match-card";
 import { getMyCheckin, loadSetPlays } from "@/lib/conditioning-data";
-import { CheckinCard } from "./checkin-card";
+import { RecoveryCard } from "@/components/recovery-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { SetPlaysList } from "@/components/set-plays-list";
 import { TeamSetPlays } from "@/components/team-set-plays";
@@ -48,8 +48,8 @@ export default async function MyPage() {
         </div>
       </div>
 
-      {/* 경기 다음 날: 컨디션 체크가 가장 급하다 (답 안 했으면 맨 위) */}
-      {checkin && !checkin.answered && <CheckinCard c={checkin} />}
+      {/* 정현님 12/11: 컨디션 체크 입력 대신 경기 후 몸 관리 안내만 (내가 뛴 경기 3일 안) */}
+      {checkin && <RecoveryCard open />}
 
       {next && <NextMatchCard m={next} />}
 
@@ -82,8 +82,6 @@ export default async function MyPage() {
           )}
         </section>
       )}
-
-      {checkin?.answered && <CheckinCard c={checkin} />}
 
       {p.todo_match && (
         <Link href={`/me/m/${p.todo_match.id}`} className="card flex items-center gap-3 border-pitch p-4 ring-1 ring-pitch/30">

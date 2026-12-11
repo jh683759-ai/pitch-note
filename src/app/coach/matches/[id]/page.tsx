@@ -8,7 +8,6 @@ import { CopyButton } from "../../share/share-controls";
 import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
 import { FinishButton } from "./rsvp-board";
-import { CheckinSummary, PrepExtras } from "./prep-extras";
 import { InlineEvent, InlineNotes } from "./during-record";
 import { AttendanceStage } from "./attendance-stage";
 import { StageDone } from "./stage-done";
@@ -111,8 +110,7 @@ export default async function MatchPage({
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
           {isCoach && <PlayerRequests matchId={id} />}
-          {/* 조심할 선수 (12/11 세트피스 약속·워밍업은 뺌) */}
-          {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
+          {/* 정현님 12/11: 세트피스 약속·워밍업·조심할 선수(컨디션 체크) 카드는 뺌 */}
           <StageDone matchId={id} stage={1} done={done("before")} />
         </>
       )}
@@ -220,7 +218,6 @@ export default async function MatchPage({
           </Step>
           )}
 
-          {isCoach && <CheckinSummary matchId={id} playedIds={played.map((r) => r.player.id)} />}
         </>
       )}
     </main>
