@@ -199,9 +199,10 @@ export function BoardEditor({
   }, [setPieceKey, sim]);
 
   // 끌어서 바꾼 것도 '저장 안 한 내용'으로 잡히게 (입력칸이 아니라서 직접 알린다)
+  // 시뮬레이션(sim)은 보기만 하는 판이라 알리지 않는다 (정현님 12/11: 시뮬레이션만 만졌는데 '저장 안 한 내용' 경고)
   const touch = () => {
     touched.current = true;
-    rootRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+    if (!sim) rootRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
   };
   // 처음 열었을 때(빈 판)는 알리지 않는다: 손댄 뒤부터 저장 대상
   useEffect(() => {
