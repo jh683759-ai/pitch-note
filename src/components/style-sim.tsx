@@ -34,8 +34,14 @@ export function StyleSim({
     // 같은 포지션 자리를 앞에서부터 하나씩: 그 쿼터 작전판 선수 이름 (이름만 쓰는 가짜 id)
     const used = new Set<number>();
     const roster: RosterPlayer[] = [];
+    // 정현님 12/11: 같은 포지션이 없으면(유형 포메이션과 판 포지션이 다를 때) 남은 이름을 차례로 — 내 이름이 빠지지 않게
+    const pick = (pos: string) => {
+      const same = cur.spots.findIndex((x, j) => !used.has(j) && x.name && x.position === pos);
+      if (same >= 0) return same;
+      return pos === "GK" ? -1 : cur.spots.findIndex((x, j) => !used.has(j) && x.name && x.position !== "GK" && !b.spots.some((y) => y.position === x.position));
+    };
     const spots = b.spots.map((sp, slot) => {
-      const i = cur.spots.findIndex((x, j) => !used.has(j) && x.position === sp.position);
+      const i = pick(sp.position);
       if (i < 0 || !cur.spots[i].name) return sp;
       used.add(i);
       const id = `q${slot}`;

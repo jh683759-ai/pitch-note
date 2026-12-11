@@ -34,11 +34,14 @@ export function PlayerGrowth({
   coach,
   matchHref,
   noted,
+  showMatches = true,
 }: {
   rows: GrowthRow[]; // 오래된 순
   coach: boolean;
   matchHref: (matchId: string) => string;
   noted?: Set<string>; // 선수 기록 노트를 쓴 경기
+  /** 정현님 12/11: 선수 내 기록에서는 경기별 카드를 뺀다 */
+  showMatches?: boolean;
 }) {
   const visible = coach ? rows : rows.filter((r) => r.status !== "absent");
   const played = visible.filter((r) => r.status === "played");
@@ -126,6 +129,7 @@ export function PlayerGrowth({
         <p className="mt-1 text-xs text-muted">골·실점이 나온 순간 코트 위 4명에 있었던 기록이에요. 골을 안 넣어도 팀에 기여한 게 보여요.</p>
       </section>
 
+      {showMatches && (
       <section className="card p-4">
         <h2 className="font-semibold">경기별</h2>
         <ul className="mt-3 divide-y divide-line">
@@ -159,6 +163,7 @@ export function PlayerGrowth({
           ))}
         </ul>
       </section>
+      )}
     </div>
   );
 }

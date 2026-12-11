@@ -21,14 +21,6 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
         </p>
       </div>
       <div className="space-y-4 p-4">
-        <div>
-          <RsvpButtons matchId={m.id} answer={m.my_rsvp?.answer ?? null} locked={m.played_on <= todayKst()} />
-          <p className="mt-1 text-xs text-muted">
-            {m.my_rsvp ? "" : "감독님이 인원을 미리 알 수 있게 눌러 주세요."}
-            {m.going > 0 ? `${m.my_rsvp ? "" : " "}지금 ${m.going}명 온대요.` : ""}
-          </p>
-        </div>
-
         {m.points.length > 0 && (
           <div>
             <p className="text-xs font-semibold text-muted">경기 포인트</p>
@@ -63,6 +55,27 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+/** 정현님 12/11: 감독이 경기를 잡으면 선수 화면 맨 위에 참여 / 미참여 투표 */
+export function RsvpCard({ m }: { m: MyNextMatch }) {
+  const kickoff = formatKickoff(m.kickoff_time);
+  return (
+    <section className="card border-pitch p-4 ring-1 ring-pitch/30">
+      <p className="text-xs font-semibold text-pitch">경기 참여 투표 · {dDayLabel(m.played_on)}</p>
+      <p className="mt-0.5 font-bold">
+        {formatMatchDate(m.played_on)}
+        {kickoff ? ` ${kickoff}` : ""} vs {m.opponent}
+      </p>
+      <div className="mt-3">
+        <RsvpButtons matchId={m.id} answer={m.my_rsvp?.answer ?? null} locked={m.played_on <= todayKst()} />
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        {m.my_rsvp ? "" : "감독님이 인원을 미리 알 수 있게 눌러 주세요."}
+        {m.going > 0 ? `${m.my_rsvp ? "" : " "}지금 ${m.going}명 참여해요.` : ""}
+      </p>
     </section>
   );
 }
