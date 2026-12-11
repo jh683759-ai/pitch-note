@@ -626,10 +626,10 @@ function layout(f: string): [Position, number, number][] {
 
 /** 포지션마다 자주 쓰는 역할. 눌러서 넣고 고쳐 쓴다. */
 export const ROLE_PRESETS: Record<Position, string[]> = {
-  GK: ["빌드업 시작", "킥 길게", "5:4 필드 참여"],
-  FIXO: ["마지막 수비", "빌드업 시작", "뺏기면 먼저 복귀"],
-  ALA: ["측면 넓게", "뒷공간 침투", "역압박 1번"],
-  PIVO: ["등지고 버티기", "세컨볼", "첫 압박"],
+  GK: ["뒤에서 첫 패스", "킥 길게", "GK도 나와 5:4로 공격"],
+  FIXO: ["마지막 수비", "뒤에서 첫 패스", "뺏기면 먼저 복귀"],
+  ALA: ["측면 넓게", "뒷공간 침투", "뺏기면 가장 먼저 압박"],
+  PIVO: ["등지고 버티기", "떨어지는 공 따내기", "첫 압박"],
 };
 export const COMMON_ROLES = ["킥인 전담", "코너 키커", "상대 에이스 마크"];
 
@@ -655,13 +655,13 @@ export const POSITION_GUIDE: Record<Position, Record<Situation, PositionOption>>
       ball: "1:1은 먼저 눕지 말고 끝까지 서서 막는다",
       extra: "잡으면 반대편 빈 선수에게 바로 던진다",
     },
-    transition: { move: "골문 가운데로 바로 돌아간다", ball: "수가 모자라면 서서 시간을 끈다", extra: "잡으면 서두르지 말고 다시 세운다" },
+    transition: { move: "골문 가운데로 바로 돌아간다", ball: "우리 수비가 모자라면 서서 시간을 끈다", extra: "잡으면 서두르지 말고 다시 세운다" },
     counter: { move: "앞으로 나와 던질 곳을 본다", ball: "앞쪽 빈 선수에게 바로 던진다 (첫 패스가 역습)", extra: "하지 않는다" },
   },
   FIXO: {
     attack: {
       move: "가운데 뒤, 늘 공보다 뒤에 남는다",
-      ball: "측면 아라에게. 피보가 열리면 바로 피보에게",
+      ball: "측면 아라에게. 피보 앞이 비면 바로 피보에게",
       extra: "앞이 비면 가운데로 몰고 올라가 한 명을 끌어낸다",
     },
     defend: { move: "골문 앞 가운데를 지킨다", ball: "상대 피보 등 뒤에 붙어 돌아서지 못하게", extra: "뺏으면 측면으로 빨리 넘긴다" },
@@ -858,13 +858,13 @@ export function zoneInfo(c: Cell): { title: string; attack: string; defend: stri
     return wide
       ? {
           title: t,
-          attack: "빌드업 출구. 넓게 서서 GK·픽소의 짧은 패스를 받는다.",
+          attack: "뒤에서 나오는 공을 받는 자리. 넓게 서서 GK·픽소의 짧은 패스를 받는다.",
           defend: "여기서 뺏기면 바로 위기. 무리한 드리블 말고 안전하게.",
         }
       : { title: t, attack: "GK가 짧게 시작하고 픽소가 뒤를 받친다.", defend: "골문 앞. 피보를 놓치지 말고 슈팅 각을 막는다." };
   if (c.row <= 4)
     return wide
-      ? { title: t, attack: "2:2가 자주 생기는 곳. 오버래핑, 안으로 파고들기.", defend: "미드블록: 측면에서 공 가진 선수에게 바로 붙는다." }
+      ? { title: t, attack: "2:2가 자주 생기는 곳. 바깥으로 돌아 뛰기, 안으로 파고들기.", defend: "중간에서 기다리다가, 측면으로 온 공 가진 선수에게 바로 붙는다." }
       : {
           title: t,
           attack: "숫자 우위(4:3)를 만드는 곳. 페인트와 빈 곳 움직임으로 패스길을 연다.",
@@ -888,7 +888,7 @@ export type CardTag = "possession" | "press" | "block" | "counter" | "wide" | "d
 export const TAG_LABEL: Record<CardTag, string> = {
   possession: "점유",
   press: "압박",
-  block: "블록",
+  block: "지키기",
   counter: "역습",
   wide: "측면",
   direct: "직선",
@@ -994,7 +994,7 @@ const ALL_COACH_STYLES: CoachStyle[] = [
     kind: "점유 축구",
     coach: "펩 과르디올라",
     team: "바르셀로나·맨시티",
-    idea: "자리로 공을 지킨다 (점유·포지셔널)",
+    idea: "자리를 잘 잡아 공을 오래 지킨다 (점유)",
     teamNote: "17/18 맨시티: 리그 18연승, 첼시전 한 경기 패스 902개 성공 (FourFourTwo)",
     fits: "패스·볼 터치가 좋은 선수가 많고, 고정 멤버가 자주 모이는 팀",
     amateur: "같은 칸에 둘이 겹치지 않고, 공 가진 사람 옆에 두 명이 각을 만든다",
@@ -1021,7 +1021,7 @@ const ALL_COACH_STYLES: CoachStyle[] = [
     kind: "게겐프레싱",
     coach: "클롭",
     team: "도르트문트·리버풀",
-    idea: "압박이 최고의 플레이메이커 (게겐프레싱)",
+    idea: "압박이 곧 공격 기회를 만든다 (게겐프레싱)",
     teamNote: "19/20 리버풀: 상대 진영에서 뺏기 240번(전 시즌 195), 거기서 나온 슛 51번 (시즌 중반, LFC 분석)",
     fits: "젊고 많이 뛸 수 있는 팀, 교체 인원이 넉넉한 팀",
     amateur: "뺏긴 쪽 가까운 2명이 먼저 뛰고, 되찾으면 3번 패스 안에 슈팅",
@@ -1044,14 +1044,14 @@ const ALL_COACH_STYLES: CoachStyle[] = [
     kind: "실리 축구",
     coach: "무리뉴",
     team: "포르투·첼시·인테르",
-    idea: "상대 장점을 지우고 전환으로 이긴다",
+    idea: "상대 장점을 막고 뺏은 순간 빠르게 쳐서 이긴다",
     teamNote: "04/05 첼시: 38경기 15실점, 승점 95 (11v11)",
     fits: "상대마다 실력 차가 크고, 이기는 게 중요한 경기가 많은 팀",
     amateur: "상대 에이스 한 명만 정해 막고, 뺏으면 바로 앞으로",
     tags: ["block", "counter"],
     concept: {
       attack: "상대 약점 한 곳을 빠르게 찌른다",
-      defend: "간격을 좁혀 상대 에이스를 지운다",
+      defend: "간격을 좁혀 상대 에이스를 막는다",
       transition: "뺏기면 먼저 자리부터 잡는다",
       counter: "뺏는 순간이 가장 좋은 공격 기회",
     },
@@ -1162,7 +1162,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "2-1",
     tags: ["possession"],
     when: "셋이 짧게 주고받을 수 있을 때",
-    note: "패스한 사람이 다음 꼭짓점으로 뛴다. 셋이 늘 삼각형을 유지.",
+    note: "패스한 사람이 삼각형의 다음 자리로 뛴다. 셋이 늘 삼각형을 유지.",
     paths: { 1: ["B4", "C5"], 3: ["D3"], 2: ["B2"] },
     ball: ["A2", "D3", "C5"],
   },
@@ -1298,13 +1298,13 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "y-press",
-    name: "Y 하이프레스",
+    name: "Y 앞에서 누르기",
     players: 5,
     sit: "defend",
     formation: "1-2-1",
     tags: ["press"],
     when: "상대 GK 재시작·킥인처럼 상대 진영에서 시작할 때",
-    note: "1번은 공 가진 선수, 2번은 알라→알라 패스길, 3번은 뒤에서 덮으며 '버텨' 콜.",
+    note: "1번은 공 가진 선수, 2번은 알라→알라 패스길, 3번은 뒤에서 덮으며 '버텨'라고 외친다.",
     paths: { 4: ["C6"], 2: ["B5"], 1: ["C4"] },
   },
   {
@@ -1334,7 +1334,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   // ----- 6명 (GK + 5) -----
   {
     id: "t6-overlap",
-    name: "측면 오버래핑",
+    name: "측면 바깥으로 돌아 뛰기",
     players: 6,
     sit: "attack",
     formation: "2-2-1",
@@ -1346,7 +1346,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t6-two",
-    name: "투톱 엇갈려 뛰기",
+    name: "앞 두 명 엇갈려 뛰기",
     players: 6,
     sit: "attack",
     formation: "2-1-2",
@@ -1358,7 +1358,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t6-mid",
-    name: "2-2-1 미드블록",
+    name: "2-2-1 중간에서 기다리기",
     players: 6,
     sit: "defend",
     formation: "2-2-1",
@@ -1369,7 +1369,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t6-high",
-    name: "1-2-2 하이프레스",
+    name: "1-2-2 앞에서 누르기",
     players: 6,
     sit: "defend",
     formation: "1-2-2",
@@ -1411,25 +1411,25 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "2-3-1",
     tags: ["wide", "possession"],
     when: "상대 가운데가 촘촘할 때",
-    note: "윙이 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수+반대 윙이 박스로.",
+    note: "측면 선수가 줄까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편 측면 선수가 골문 앞으로.",
     paths: { 3: ["A5", "A6"], 6: ["C6"], 5: ["D5"] },
     ball: ["C4", "A5", "A6", "C6"],
   },
   {
     id: "t7-direct",
-    name: "3-1-2 투톱에게 바로",
+    name: "3-1-2 앞 두 명에게 바로",
     players: 7,
     sit: "attack",
     formation: "3-1-2",
     tags: ["direct", "counter"],
     when: "수비를 안전하게 두고 빠르게 갈 때",
-    note: "수비 셋이 안전하게, 투톱에게 바로 넣고 미드가 세컨볼을 줍는다.",
+    note: "수비 셋이 안전하게, 앞 두 명에게 바로 넣고 미드가 떨어지는 공을 줍는다.",
     paths: { 5: ["B6"], 6: ["C5"], 4: ["B5"] },
     ball: ["C2", "C5", "B6"],
   },
   {
     id: "t7-low",
-    name: "3-2-1 낮은 블록",
+    name: "3-2-1 내려서 지키기",
     players: 7,
     sit: "defend",
     formation: "3-2-1",
@@ -1440,13 +1440,13 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t7-press",
-    name: "2-3-1 하이프레스",
+    name: "2-3-1 앞에서 누르기",
     players: 7,
     sit: "defend",
     formation: "2-3-1",
     tags: ["press"],
     when: "상대가 뒤에서 짧게 시작할 때",
-    note: "공격수가 한쪽으로 몰고, 그쪽 윙이 측면을 덮는다. 가운데 미드는 다음 패스길.",
+    note: "공격수가 한쪽으로 몰고, 그쪽 측면 선수가 측면을 덮는다. 가운데 미드는 다음 패스길.",
     paths: { 6: ["B6"], 3: ["A6"], 4: ["B5"], 5: ["C5"], 2: ["C3"] },
   },
   {
@@ -1468,7 +1468,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "2-3-1",
     tags: ["counter"],
     when: "공을 뺏은 바로 그때",
-    note: "양쪽 윙이 넓게 뛰고 공격수는 가운데로.",
+    note: "양쪽 측면 선수가 넓게 뛰고 공격수는 가운데로.",
     paths: { 3: ["A5", "A6"], 5: ["D5", "D6"], 6: ["C6"] },
     ball: ["C4", "D5", "D6", "C6"],
   },
@@ -1482,7 +1482,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "3-3-1",
     tags: ["wide", "possession"],
     when: "상대 가운데가 촘촘할 때",
-    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    note: "측면 선수가 옆줄까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
     paths: { 4: ["A5", "A6"], 7: ["C6"], 6: ["D5"] },
     ball: ["C2", "A5", "A6", "C6"],
   },
@@ -1494,13 +1494,13 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "2-3-2",
     tags: ["direct", "counter"],
     when: "수비를 안전하게 두고 빠르게 갈 때",
-    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 수비 뒤로 뛰고, 미드가 떨어지는 공을 줍는다.",
     paths: { 6: ["B6"], 7: ["C5"], 4: ["B5"] },
     ball: ["A2", "C5", "B6"],
   },
   {
     id: "t8-block",
-    name: "3-3-1 두 줄 블록",
+    name: "3-3-1 두 줄 수비",
     players: 8,
     sit: "defend",
     formation: "3-3-1",
@@ -1511,7 +1511,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t8-press",
-    name: "3-3-1 하이프레스",
+    name: "3-3-1 앞에서 누르기",
     players: 8,
     sit: "defend",
     formation: "3-3-1",
@@ -1553,7 +1553,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "3-4-1",
     tags: ["wide", "possession"],
     when: "상대 가운데가 촘촘할 때",
-    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    note: "측면 선수가 옆줄까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
     paths: { 4: ["A5", "A6"], 8: ["C6"], 7: ["D5"] },
     ball: ["C2", "A5", "A6", "C6"],
   },
@@ -1565,13 +1565,13 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "3-3-2",
     tags: ["direct", "counter"],
     when: "수비를 안전하게 두고 빠르게 갈 때",
-    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 수비 뒤로 뛰고, 미드가 떨어지는 공을 줍는다.",
     paths: { 7: ["B6"], 8: ["C5"], 5: ["B5"] },
     ball: ["C2", "C5", "B6"],
   },
   {
     id: "t9-block",
-    name: "4-3-1 두 줄 블록",
+    name: "4-3-1 두 줄 수비",
     players: 9,
     sit: "defend",
     formation: "4-3-1",
@@ -1582,7 +1582,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t9-press",
-    name: "3-4-1 하이프레스",
+    name: "3-4-1 앞에서 누르기",
     players: 9,
     sit: "defend",
     formation: "3-4-1",
@@ -1624,7 +1624,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "3-4-2",
     tags: ["wide", "possession"],
     when: "상대 가운데가 촘촘할 때",
-    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    note: "측면 선수가 옆줄까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
     paths: { 4: ["A5", "A6"], 8: ["B6"], 9: ["C6"] },
     ball: ["C2", "A5", "A6", "B6"],
   },
@@ -1636,13 +1636,13 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "4-3-2",
     tags: ["direct", "counter"],
     when: "수비를 안전하게 두고 빠르게 갈 때",
-    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 수비 뒤로 뛰고, 미드가 떨어지는 공을 줍는다.",
     paths: { 8: ["B6"], 9: ["C5"], 6: ["B5"] },
     ball: ["B2", "C5", "B6"],
   },
   {
     id: "t10-block",
-    name: "4-4-1 두 줄 블록",
+    name: "4-4-1 두 줄 수비",
     players: 10,
     sit: "defend",
     formation: "4-4-1",
@@ -1653,7 +1653,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t10-press",
-    name: "3-3-3 하이프레스",
+    name: "3-3-3 앞에서 누르기",
     players: 10,
     sit: "defend",
     formation: "3-3-3",
@@ -1695,7 +1695,7 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "4-3-3",
     tags: ["wide", "possession"],
     when: "상대 가운데가 촘촘할 때",
-    note: "측면 선수가 터치라인까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
+    note: "측면 선수가 옆줄까지 넓게. 측면으로 보내고 크로스 때 공격수와 반대편이 골문 앞으로.",
     paths: { 1: ["A3", "A4"], 8: ["A6"], 9: ["C6"], 10: ["D6"] },
     ball: ["B2", "A4", "A6", "C6"],
   },
@@ -1707,13 +1707,13 @@ export const TACTIC_CARDS: TacticCard[] = [
     formation: "4-4-2",
     tags: ["direct", "counter"],
     when: "수비를 안전하게 두고 빠르게 갈 때",
-    note: "뒤에서 공격수에게 바로 넣고, 한 명은 뒷공간, 미드가 세컨볼을 줍는다.",
+    note: "뒤에서 공격수에게 바로 넣고, 한 명은 수비 뒤로 뛰고, 미드가 떨어지는 공을 줍는다.",
     paths: { 9: ["B6"], 10: ["C5"], 6: ["B5"] },
     ball: ["B2", "C5", "B6"],
   },
   {
     id: "t11-block",
-    name: "4-4-2 두 줄 블록",
+    name: "4-4-2 두 줄 수비",
     players: 11,
     sit: "defend",
     formation: "4-4-2",
@@ -1724,7 +1724,7 @@ export const TACTIC_CARDS: TacticCard[] = [
   },
   {
     id: "t11-press",
-    name: "4-3-3 하이프레스",
+    name: "4-3-3 앞에서 누르기",
     players: 11,
     sit: "defend",
     formation: "4-3-3",
@@ -2266,7 +2266,7 @@ export function buildOptions(
         add({
           key: "straight",
           name: "직선 패스 + 대각 침투",
-          how: "동료가 내 앞 레인으로 대각으로 파고들고, 곧게 찔러 준다",
+          how: "동료가 내 앞쪽으로 대각으로 파고들고, 나는 곧게 찔러 준다",
           ball: to,
           moves: { [t.slot]: to },
           receiver: t.slot,
@@ -2356,7 +2356,7 @@ export function buildOptions(
     add({
       key: "long",
       name: "피보에게 길게",
-      how: "뒤에서 한 번에 피보에게. 아라는 한 줄 올라가 떨어지는 공(세컨볼)을 노린다",
+      how: "뒤에서 한 번에 피보에게. 아라는 한 줄 올라가 떨어지는 공을 노린다",
       ball: pos.get(pivot.slot)!,
       moves,
       receiver: pivot.slot,
@@ -2453,7 +2453,7 @@ export function buildOptions(
       add({
         key: "cut",
         name: "1:1 안쪽으로",
-        how: `측면에서 안쪽으로 치고 들어가 슛 각도를 만든다.${who ? ` ${who}는 먼 포스트로,` : ""} 반대편 아라는 한 줄 올라와 흘러나온 공 자리`,
+        how: `측면에서 안쪽으로 치고 들어가 슛 각도를 만든다.${who ? ` ${who}는 먼 골대 쪽으로,` : ""} 반대편 아라는 한 줄 올라와 흘러나온 공 자리`,
         ball: cellCenter(inC),
         moves,
         receiver: holder,
@@ -2473,8 +2473,8 @@ export function buildOptions(
     if (fp && t && free(fp))
       add({
         key: "farpost",
-        name: "먼 포스트 크로스",
-        how: `측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 ${t.position === "PIVO" ? "피보가 먼 포스트에 미리 서 있다가" : t.position === "FIXO" ? "앞까지 올라온 픽소가" : "아라가 수비 뒤로 파고들어"} 마무리`,
+        name: "먼 골대 쪽 크로스",
+        how: `측면 깊은 곳에서 반대편 골대 쪽으로 낮게. 반대편 ${t.position === "PIVO" ? "피보가 먼 골대 쪽에 미리 서 있다가" : t.position === "FIXO" ? "앞까지 올라온 픽소가" : "아라가 수비 뒤로 파고들어"} 마무리`,
         ball: cellCenter(fp),
         moves: { [t.slot]: cellCenter(fp) },
         receiver: t.slot,
@@ -2588,7 +2588,7 @@ export const MOVE_WHY: Record<MoveKey, string> = {
 /** 이 감독이 왜 이 움직임을 좋아하나 (컨셉과 연결). 감독다운 선택지에만 붙인다 */
 export const COACH_WHY: Record<string, string> = {
   simeone: "적게 주고 빨리 끝낸다. 뺏길 위험이 큰 짧은 패스보다 한 번에 앞으로",
-  alonso: "윙백(아라)이 높이 올라가 측면에서 수를 늘리고, 3번째 사람이 빈 곳으로",
+  alonso: "측면 아라가 높이 올라가 측면에 사람을 늘리고, 3번째 사람이 빈 곳으로",
   pep: "짧게 주고 바로 다음 각도를 만든다. 막히면 서두르지 않고 뒤로·반대로",
   klopp: "뺏자마자, 받자마자 앞으로. 수비가 자리 잡기 전에 끝낸다",
   mourinho: "먼저 안전하게. 상대가 앞으로 나오면 그 뒤를 빠르게 친다",
@@ -2609,15 +2609,15 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
     shot: "측면에서 안으로 들어와 만든 기회. 앞을 보고 받았으니 바로 때린다",
     short: "레버쿠젠은 뒤에서 짧게 주고받으며 상대를 끌어낸 뒤 측면으로 벌렸다",
     overlap: "레버쿠젠은 윙백이 높이 올라가 측면에서 2:1을 만들었다",
-    pivot3: "최전방이 내려와 받으면 2선이 그 뒤로 뛰어든다. 3번째 사람이 핵심",
-    diag: "측면 높은 곳의 윙백에게 대각으로 넣어 앞을 보고 받게 한다",
-    switch: "한쪽에 수를 모은 뒤 반대 윙백에게 넘겨 빈 쪽을 친다",
+    pivot3: "맨 앞 선수가 내려와 받으면 뒤에 있던 선수가 그 빈 자리로 뛰어든다. 3번째 사람이 핵심",
+    diag: "측면 높이 올라간 아라에게 대각으로 넣어 앞을 보고 받게 한다",
+    switch: "한쪽에 사람을 모은 뒤 반대편 아라에게 넘겨 빈 쪽을 친다",
     carry: "비르츠처럼 미드 사이 빈 공간이 보이면 직접 몰고 들어간다",
   },
   pep: {
     shot: "패스로 수비를 다 끌어낸 끝. 빈 곳이 보이면 그때 정확하게 넣는다",
     short: "공을 지키는 게 먼저. 뒤에서부터 짧게 연결해 상대를 끌어낸다",
-    wall: "주고 바로 뛰어 2:1. 짧은 패스로 수비 한 명을 지운다",
+    wall: "주고 바로 뛰어 2:1. 짧은 패스로 수비 한 명을 제친다",
     follow: "받은 동료 옆에 늘 각도를 만든다. 삼각형이 끊기지 않게",
     reset: "막히면 서두르지 않고 뒤로. 빈 곳이 보일 때까지 돌린다",
     switch: "한쪽으로 끌어당긴 뒤 반대편 1:1을 만든다",
@@ -2625,7 +2625,7 @@ export const COACH_MOVE_WHY: Record<string, Partial<Record<MoveKey, string>>> = 
   klopp: {
     shot: "되찾고 몇 번 안에 슛까지. 수비가 자리 잡기 전에 끝낸다",
     straight: "받자마자 앞으로. 수비 둘 사이로 곧게 찌른다",
-    pivot3: "최전방이 버티는 사이 여럿이 빠르게 뛰어든다",
+    pivot3: "맨 앞 선수가 버티는 사이 여럿이 빠르게 뛰어든다",
     diag: "공을 뺏은 직후 가장 빨리 앞으로 가는 길",
     carry: "앞이 비면 바로 몰고 간다. 상대가 돌아오기 전에",
   },
@@ -2710,7 +2710,7 @@ export const DEF_WHY: Record<DefKey, string> = {
   block: "앞 공간은 내주고 골문 앞을 닫는다. 실력 차가 클 때 실점을 줄이는 가장 쉬운 방법",
   intercept: "받기 전에 끊으면 바로 역습이다. 대신 실패하면 내 뒤가 빈다",
   counterpress: "뺏긴 직후 상대는 아직 자리를 못 잡았다. 5초 안에 다시 뺏는 게 가장 쉽다",
-  delay: "수가 모자랄 때 덤비면 한 번에 뚫린다. 앞에서 늦추는 동안 동료가 돌아온다",
+  delay: "우리 수비가 모자랄 때 덤비면 한 번에 뚫린다. 앞에서 늦추는 동안 동료가 돌아온다",
   recover: "공보다 골문 쪽에 먼저 서야 한다. 공을 쫓지 말고 가운데부터 닫는다",
 };
 
@@ -2732,8 +2732,8 @@ export const COACH_DEF_WHY: Record<string, Partial<Record<DefKey, string>>> = {
     recover: "뺏기면 전원이 먼저 골문 앞으로",
   },
   alonso: {
-    press: "높은 곳에서 압박해 상대 빌드업을 끊는다",
-    trap: "측면에서 윙백과 함께 가둔다",
+    press: "상대가 뒤에서 공을 돌릴 때 높이 올라가 끊는다",
+    trap: "측면에서 측면 아라와 함께 가둔다",
     intercept: "패스 길을 읽고 앞으로 나가 끊는다",
     counterpress: "뺏기면 바로 그 자리에서 다시 압박",
   },
@@ -2751,13 +2751,13 @@ export const COACH_DEF_WHY: Record<string, Partial<Record<DefKey, string>>> = {
   },
   mourinho: {
     block: "첼시 04/05는 38경기 15실점. 먼저 골문 앞을 닫는다",
-    delay: "덤비지 않고 늦춰서 수를 맞춘다",
+    delay: "덤비지 않고 늦추는 동안 우리 수비 숫자를 맞춘다",
     recover: "전원이 공보다 먼저 골문 쪽으로",
     cover: "위험한 패스 길만 막는다",
     intercept: "길을 막아 두고 무리한 패스가 오면 끊어 바로 역습",
   },
   ferguson: {
-    delay: "늦추며 수를 맞춘 뒤 측면 역습으로",
+    delay: "늦추며 우리 수비 숫자를 맞춘 뒤 측면 역습으로",
     press: "앞에서 강하게 붙는다",
     force: "바깥으로 몰아 크로스 싸움으로",
     recover: "뺏기면 빨리 돌아온다",
@@ -2765,7 +2765,7 @@ export const COACH_DEF_WHY: Record<string, Partial<Record<DefKey, string>>> = {
   },
   ancelotti: {
     cover: "무리하지 않고 패스 길만 막는다. 선수 판단을 믿는다",
-    delay: "수가 맞을 때까지 기다린다",
+    delay: "우리 수비 숫자가 맞을 때까지 기다린다",
     block: "앞서면 내려서 지킨다",
     recover: "가운데부터 돌아와 닫는다",
     intercept: "패스 길을 막아 두면 상대가 무리하게 찬다. 그때 끊는다",
@@ -3166,7 +3166,7 @@ export function defendOptions(
         opp: shiftOpp({ [hi]: carried }),
         ball: carried,
         won: false,
-        result: "상대가 몰고 왔지만 그 사이 우리가 수를 맞췄다",
+        result: "상대가 몰고 왔지만 그 사이 우리 수비 숫자가 맞춰졌다",
       });
     }
     // 가운데부터 복귀: 공 쫓지 말고 골문 앞 가운데로
@@ -3355,7 +3355,7 @@ export function defendOptions(
         opp: side ? shiftOpp({ [side.i]: intoFront(side.o) }) : shiftOpp({}),
         ball: side ? intoFront(side.o) : B,
         won: false,
-        result: "앞 공간을 내주자 상대가 우리 블록 앞까지 올라왔다. 골문 앞은 닫혀 있다",
+        result: "앞 공간을 내주자 상대가 우리 수비 줄 바로 앞까지 올라왔다. 골문 앞은 닫혀 있다",
       });
     }
   }
@@ -3450,7 +3450,7 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
     GK: {
       attack: ["짧게 돌리지 말고 앞쪽 피보에게 길게 던진다"],
       defend: ["두 줄 뒤에서 말로 줄 간격을 맞춘다"],
-      transition: ["골문 가운데로 돌아가 뒷공간부터 지운다"],
+      transition: ["골문 가운데로 돌아가 수비 뒤 빈 곳부터 막는다"],
       counter: ["잡으면 바로 앞쪽 피보에게 길게"],
     },
     FIXO: {
@@ -3466,7 +3466,7 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
       counter: ["공 쪽 아라는 뒷공간으로 달린다", "반대편 아라는 무리하게 올라가지 않는다"],
     },
     PIVO: {
-      attack: ["등지고 버텨 긴 패스를 받아 준다", "크로스가 오면 먼 포스트로"],
+      attack: ["등지고 버텨 긴 패스를 받아 준다", "크로스가 오면 먼 골대 쪽으로"],
       defend: ["상대 픽소 앞에서 가운데 패스만 막는다"],
       transition: ["끊어야 하면 상대 진영에서 파울로 끊는다"],
       counter: ["바로 뒷공간으로 달려 긴 패스를 받는다"],
@@ -3474,9 +3474,9 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
   },
   alonso: {
     GK: {
-      attack: ["픽소 옆에 붙어 빌드업 한 명이 된다"],
+      attack: ["픽소 옆에 붙어 뒤에서 공을 같이 돌린다"],
       defend: ["높이 올라온 줄 뒤 공간을 먼저 나와 막는다"],
-      transition: ["앞으로 나와 줄 뒤 공간을 지운다"],
+      transition: ["앞으로 나와 수비 줄 뒤 빈 곳을 막는다"],
       counter: ["잡으면 넓게 달리는 아라에게 빨리"],
     },
     FIXO: {
@@ -3501,8 +3501,8 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
   pep: {
     GK: {
       attack: ["발로 받아 빈 사람에게. 길게 차지 않는다"],
-      defend: ["높은 줄 뒤를 넓게 쓸어 준다"],
-      transition: ["앞으로 나와 뒷공간을 지운다"],
+      defend: ["높이 올라선 우리 수비 뒤 빈 곳을 넓게 막아 준다"],
+      transition: ["앞으로 나와 수비 뒤 빈 곳을 막는다"],
       counter: ["잡으면 서두르지 말고 가까운 픽소에게"],
     },
     FIXO: {
@@ -3527,8 +3527,8 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
   klopp: {
     GK: {
       attack: ["되찾으면 가장 앞에 있는 사람에게 바로"],
-      defend: ["앞으로 나와 압박 뒤 공간을 지운다"],
-      transition: ["압박 뒤 공간을 먼저 나와 지운다"],
+      defend: ["앞으로 나와 압박하러 나간 동료 뒤 빈 곳을 막는다"],
+      transition: ["압박하러 나간 동료 뒤 빈 곳을 먼저 나와 막는다"],
       counter: ["잡으면 가장 앞에 있는 사람에게 바로 던진다"],
     },
     FIXO: {
@@ -3539,13 +3539,13 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
     },
     ALA: {
       attack: ["공보다 먼저 골문 쪽으로 달린다"],
-      defend: ["신호가 오면 다 같이 공 쪽으로 덮친다"],
+      defend: ["상대가 뒤로 돌리거나 공을 놓치면 그때 다 같이 공 쪽으로 덮친다"],
       transition: ["그 자리에서 바로 압박", "공 쪽으로 몰아 가둔다"],
       counter: ["앞에 둘 이상 같이 뛴다", "세 번 안에 슛"],
     },
     PIVO: {
       attack: ["받으면 돌아서 바로 슛을 노린다"],
-      defend: ["압박 시작 신호. 가장 먼저 공 가진 사람에게"],
+      defend: ["압박을 시작하는 사람. 가장 먼저 공 가진 사람에게"],
       transition: ["가장 먼저 공 가진 사람에게 붙는다"],
       counter: ["가장 빠른 길로 골문 앞에 선다"],
     },
@@ -3559,7 +3559,7 @@ export const COACH_ROLE: Record<string, Record<Position, CoachRoleLines>> = {
     },
     FIXO: {
       attack: ["공 뒤에 남는다. 공격은 두세 명만"],
-      defend: ["상대 에이스 근처 가운데를 지운다"],
+      defend: ["상대 에이스 근처 가운데를 막는다"],
       transition: ["먼저 가운데·골문 앞 자리로"],
       counter: ["올라가지 않고 뒤를 지킨다"],
     },
@@ -3657,7 +3657,7 @@ export function moveWhy(a: {
     if (close(to, ballTo)) return "패스를 받는 자리. 수비 사이 빈 곳으로 들어가 공을 받는다";
     // 먼 포스트는 골대 앞(가운데 두 열)일 때만. 구석(A6·D6)으로 뛰는 건 측면 침투
     if (to.y <= 12 && to.x >= 25 && to.x <= 75 && ballTo && Math.abs(to.x - ballTo.x) >= 25)
-      return "먼 포스트로. 슛이 막혀 흘러나오거나 낮은 패스가 오면 마무리";
+      return "먼 골대 쪽으로. 슛이 막혀 흘러나오거나 낮은 패스가 오면 마무리";
     if (to.y <= 12 && (to.x < 25 || to.x > 75) && fwd > 6) return "측면 끝까지 뛰어 수비를 끌고 간다. 안쪽이 비고, 크로스 각도가 생긴다";
     if (back > 6) return "뒤로 받친다. 뺏겨도 바로 역습을 막고, 다시 돌릴 패스 길이 된다";
     // 픽소는 공을 따라 한 줄 올라가도 공보다 뒤에 남는다 (균형·뒤 받침).
