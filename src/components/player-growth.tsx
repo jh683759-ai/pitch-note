@@ -108,7 +108,7 @@ export function PlayerGrowth({
               return (
                 <span
                   key={r.match_id}
-                  title={`${formatMatchDate(r.played_on)} ${r.opponent}: 골 ${r.goals} 어시 ${r.assists}`}
+                  title={`${formatMatchDate(r.played_on)} ${r.opponent}: 골 ${r.goals} 어시스트 ${r.assists}`}
                   className={`flex-1 rounded-t-[4px] ${pts > 0 ? "bg-pitch" : "bg-line"}`}
                   style={{ height: pts > 0 ? `${Math.max(12, (pts / maxPoints) * 100)}%` : 3 }}
                 />

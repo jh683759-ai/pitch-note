@@ -107,7 +107,7 @@ export default async function MyPage() {
         )}
         {p.team_focus.length > 0 && !next?.points.length && (
           <div className="mt-4 border-t border-pitch/20 pt-3">
-            <p className="text-xs font-semibold text-muted">감독님 팀 포인트</p>
+            <p className="text-xs font-semibold text-muted">감독님이 정한 다음 경기 포인트</p>
             <ul className="mt-1 space-y-1 text-sm">
               {p.team_focus.map((f, i) => (
                 <li key={i}>· {f}</li>

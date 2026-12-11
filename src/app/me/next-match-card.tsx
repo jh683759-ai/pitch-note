@@ -56,9 +56,8 @@ export function NextMatchCard({ m }: { m: MyNextMatch }) {
         {/* 자료는 선수 화면에서 뺐다 (정현님 12/10). 상대 메모만 */}
         {m.scout.length > 0 && (
           <div className="border-t border-line pt-3">
-            <p className="text-xs font-semibold text-muted">참고</p>
+            <p className="text-xs font-semibold text-muted">상대 메모</p>
             <p className="mt-1 text-sm">
-              <span className="mr-2 text-xs text-muted">상대</span>
               {m.scout.join(" · ")}
             </p>
           </div>
