@@ -3,7 +3,7 @@ import { loadMatch, loadPreviousMatch } from "../../load";
 import { BackLink } from "../../ui";
 import { NotesForm, type NoteDraft } from "./notes-form";
 
-export const metadata = { title: "경기 메모 · pitch-note" };
+export const metadata = { title: "복습 노트 · pitch-note" };
 
 export default async function NotesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,7 +21,7 @@ export default async function NotesPage({ params }: { params: Promise<{ id: stri
   return (
     <main className="pt-6">
       <BackLink href={`/coach/matches/${id}`}>경기로</BackLink>
-      <h1 className="mt-2 text-2xl font-bold">메모</h1>
+      <h1 className="mt-2 text-2xl font-bold">복습 노트</h1>
       <p className="mt-1 text-sm text-muted">
         {formatMatchDate(match.played_on)} · {match.opponent}
       </p>

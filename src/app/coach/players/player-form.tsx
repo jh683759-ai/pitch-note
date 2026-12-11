@@ -64,7 +64,7 @@ export function PlayerForm({ action, player, submitLabel, allowSaveAndNew }: Pro
           maxLength={500}
           rows={3}
           defaultValue={player?.coach_note ?? ""}
-          placeholder="예) 왼발, 전환 빠름, 수요일만 가능"
+          placeholder="예) 왼발잡이, 수비로 빨리 돌아옴, 수요일만 가능"
           className="input mt-1"
         />
       </label>

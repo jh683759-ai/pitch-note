@@ -177,7 +177,7 @@ export function FinishButton({ matchId }: { matchId: string }) {
       >
         {pending ? "넘어가는 중…" : "경기 시작 · 기록하기 →"}
       </button>
-      <p className="mt-2 text-center text-xs text-muted">출석 → 골·실점을 적고, 끝나면 경기 후 탭에서 메모를 써요. 계획은 그대로 남아요.</p>
+      <p className="mt-2 text-center text-xs text-muted">출석 → 골·실점을 적고, 끝나면 경기 후 탭에서 복습 노트를 써요. 계획은 그대로 남아요.</p>
       <ErrorBox error={error} />
     </div>
   );

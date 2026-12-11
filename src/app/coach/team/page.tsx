@@ -45,7 +45,7 @@ export default async function TeamPage() {
       <h1 className="text-2xl font-bold">팀원 관리</h1>
       <ul className="space-y-1 text-sm text-muted">
         <li>· 선수: 명단의 선수와 연결하면 내 기록을 보고 경기마다 기록 노트를 써요. 기록은 못 고쳐요.</li>
-        <li>· 기록원: 경기 만들기, 출석, 골·실점 기록과 고치기. 삭제, 명단, 메모·MVP, 공유 링크는 감독만 해요.</li>
+        <li>· 기록원: 경기 만들기, 출석, 골·실점 기록과 고치기. 삭제, 명단, 복습 노트·MVP, 공유 링크는 감독만 해요.</li>
       </ul>
 
       <section className="card p-4">

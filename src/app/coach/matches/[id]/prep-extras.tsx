@@ -111,7 +111,7 @@ export async function CheckinSummary({ matchId, playedIds }: { matchId: string; 
         <>
           <p className="mt-1 text-sm">
             {checkins.length}/{playedIds.length}명 답함 · 힘든 정도 평균 {avg!.toFixed(1)}
-            {loads.length > 0 && <span className="text-muted"> · 경기 부하 평균 {Math.round(loads.reduce((s, x) => s + x, 0) / loads.length)}</span>}
+            {loads.length > 0 && <span className="text-muted"> · 힘든 정도×뛴 분 평균 {Math.round(loads.reduce((s, x) => s + x, 0) / loads.length)}</span>}
           </p>
           {watch.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm">

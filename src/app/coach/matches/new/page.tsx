@@ -24,7 +24,7 @@ export default async function NewMatchPage({ searchParams }: { searchParams: Pro
       ) : (
         <>
           <h1 className="mt-2 text-2xl font-bold">경기 기록</h1>
-          <p className="mt-1 mb-6 text-sm text-muted">1 경기 정보 → 2 출석 → 3 골·실점 → 4 메모</p>
+          <p className="mt-1 mb-6 text-sm text-muted">1 경기 정보 → 2 출석 → 3 골·실점 → 4 복습 노트</p>
           <MatchForm action={createMatch} today={todayKST()} recentOpponents={recent} submitLabel="다음: 출석 체크" />
         </>
       )}

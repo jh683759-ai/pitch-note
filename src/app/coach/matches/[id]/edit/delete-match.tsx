@@ -13,7 +13,7 @@ export function DeleteMatch({ id, summary }: { id: string; summary: string }) {
     <section className="mt-10 border-t border-line pt-6">
       {confirming ? (
         <div className="space-y-3">
-          <p className="text-sm">이 경기의 {summary}와 메모가 모두 지워져요. 되돌릴 수 없어요.</p>
+          <p className="text-sm">이 경기의 {summary}와 복습 노트가 모두 지워져요. 되돌릴 수 없어요.</p>
           <div className="flex gap-2">
             <button type="button" className="btn-ghost flex-1" onClick={() => setConfirming(false)}>
               취소

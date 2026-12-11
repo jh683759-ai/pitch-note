@@ -166,15 +166,15 @@ export default async function MatchPage({
             <div className="mt-4 rounded-xl bg-pitch-soft px-4 py-3">
               <p className="text-sm font-medium text-pitch">기록 완료. 수고하셨어요!</p>
               {!isCoach ? (
-                <p className="mt-1 text-xs text-muted">메모와 MVP는 감독이 정리해서 선수들에게 공유해요.</p>
+                <p className="mt-1 text-xs text-muted">복습 노트와 MVP는 감독이 정리해서 선수들에게 공유해요.</p>
               ) : (
                 // 정현님 12/10: 선수는 계정으로. 로그인하면 이 경기 화면(감독 리뷰 + 내 노트)으로 바로 간다
                 <div className="mt-2 space-y-1">
                   <CopyButton text={`${site}/me/m/${id}`} label="단톡방용 경기 링크 복사" className="btn-primary min-h-10 w-full text-sm" />
-                  <p className="text-xs text-muted">선수는 로그인해서 감독 리뷰를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
+                  <p className="text-xs text-muted">선수는 로그인해서 감독 복습 노트를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
                 </div>
               )}
-              {isCoach && <p className="mt-2 text-xs text-muted">선수 화면에는 &lsquo;팀 공개&rsquo; 메모와 MVP만 보여요.</p>}
+              {isCoach && <p className="mt-2 text-xs text-muted">선수 화면에는 &lsquo;팀 공개&rsquo;로 둔 복습 노트와 MVP만 보여요.</p>}
             </div>
           )}
 
@@ -196,14 +196,14 @@ export default async function MatchPage({
               </p>
             )}
             {!isCoach && review.length + focus.length === 0 ? (
-              <p className="text-sm text-muted">메모와 MVP는 감독이 써요.</p>
+              <p className="text-sm text-muted">복습 노트와 MVP는 감독이 써요.</p>
             ) : review.length + focus.length === 0 ? (
               <p className="text-sm text-muted">잘된 점 한 줄, 안된 점 한 줄, 다음에 개선할 부분 1~3개면 충분해요.</p>
             ) : (
               <ul className="space-y-1.5 text-sm">
                 {review.map((n) => (
                   <li key={n.id} className="flex gap-2">
-                    <span className="shrink-0 text-muted">{n.kind === "good" ? "잘됨" : "개선"}</span>
+                    <span className="shrink-0 text-muted">{n.kind === "good" ? "잘된 점" : "안된 점"}</span>
                     <span className="line-clamp-2 flex-1">{n.body}</span>
                     <Visibility v={n.visibility} />
                   </li>

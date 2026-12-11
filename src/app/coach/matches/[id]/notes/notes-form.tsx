@@ -57,8 +57,8 @@ export function NotesForm({
 
   return (
     <div className={inline ? "space-y-6" : "mt-6 space-y-6 pb-28"}>
-      <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 전방 압박으로 2골. 박아라-정피보 연계 좋음" />
-      <Block label="안된 점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 전환 수비가 늦음" />
+      <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 앞에서 눌러서 2골. 박아라-정피보 연계 좋음" />
+      <Block label="안된 점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 수비로 돌아오는 게 늦음" />
 
       <fieldset>
         <legend className="mb-1 text-sm font-semibold">다음에 개선할 부분</legend>
@@ -107,14 +107,14 @@ export function NotesForm({
       )}
 
       <p className="text-xs text-muted">
-        &lsquo;팀 공개&rsquo;로 둔 메모만 선수용 공유 링크에 보여요. 처음에는 모두 &lsquo;감독만&rsquo;이에요.
+        &lsquo;팀 공개&rsquo;로 둔 노트만 선수용 공유 링크에 보여요. 처음에는 모두 &lsquo;감독만&rsquo;이에요.
       </p>
 
       <ErrorBox error={error} />
 
       {inline ? (
         <button type="button" disabled={pending} onClick={onSave} className="btn-primary w-full">
-          {pending ? "저장 중…" : saved ? "메모 저장했어요" : "메모·MVP 저장"}
+          {pending ? "저장 중…" : saved ? "저장했어요" : "복습 노트·MVP 저장"}
         </button>
       ) : (
         <StickyActions>
