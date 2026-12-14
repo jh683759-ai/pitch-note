@@ -2,9 +2,6 @@ import Link from "next/link";
 import { InstallApp } from "@/components/install-app";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
-import { DEMO_MATCHES, DEMO_TEAM } from "@/lib/demo";
-import { seasonRecord } from "@/lib/dashboard";
-import { ResultBadge } from "@/app/s/[token]/ui";
 
 // 홈: 누구나 보는 공개 콘텐츠가 중심, 로그인은 오른쪽 위에 작게.
 // 로그인하면 바로 아래에 역할별 메뉴 (정현님 12/14).
@@ -60,9 +57,6 @@ export default async function Home() {
   const role = user ? await getRole() : null;
   const menu = role ? MENUS[role] : undefined;
 
-  const record = seasonRecord(DEMO_MATCHES.map((m) => ({ ...m, created_at: "", season_id: "demo" })));
-  const last = DEMO_MATCHES[0];
-
   return (
     <main className="mx-auto max-w-md px-5 pt-4 pb-12">
       <header className="flex min-h-12 items-center justify-between">
@@ -110,24 +104,7 @@ export default async function Home() {
       </p>
 
       <section className="mt-8">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">데모 팀 둘러보기</h2>
-          <span className="text-xs text-muted">가짜 데이터 · 로그인 없이</span>
-        </div>
-        <Link href="/demo" className="card mt-2 block p-4">
-          <p className="text-sm text-muted">
-            {DEMO_TEAM} · {record.w}승 {record.d}무 {record.l}패
-          </p>
-          <div className="mt-1 flex items-center justify-between gap-3">
-            <p className="min-w-0 truncate font-semibold">지난 경기 vs {last.opponent}</p>
-            <p className="flex shrink-0 items-center gap-2 text-xl font-bold tabular-nums">
-              {last.our_score}:{last.their_score}
-              <ResultBadge our={last.our_score} their={last.their_score} small />
-            </p>
-          </div>
-          <p className="mt-2 text-sm font-medium text-pitch">경기 기록·통계 보기 →</p>
-        </Link>
-        <Link href="/demo/tactics" className="card mt-2 block p-4">
+        <Link href="/demo/tactics" className="card block p-4">
           <p className="font-semibold">작전판 시뮬레이션 · 세트피스 약속</p>
           <p className="mt-1 text-sm text-muted">축구 유형을 고르면 선수들이 단계별로 움직여요.</p>
           <p className="mt-2 text-sm font-medium text-pitch">눌러 보기 →</p>
