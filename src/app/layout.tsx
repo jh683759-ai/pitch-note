@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "pitch-note",
-  description: "선수 출신이 아니어도 감독할 수 있게. 비선출 아마추어 풋살팀 감독을 위한 전술 공부·경기 기록·선수 소통.",
+  description: "축구를 전문적으로 배우지 않았어도 깊게 알 수 있게. 프로 경기 분석·전술 시뮬레이션과 우리 팀 경기 기록으로 배우는 풋살 사이트.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
