@@ -130,9 +130,7 @@ export default async function Home() {
               <a href={l.href} className="card block p-4">
                 <p className="font-medium">{l.title}</p>
                 <p className="text-sm text-muted">{l.sub}</p>
-                {l.styles[0] && (
-                  <p className="mt-1 text-xs font-medium text-pitch">시뮬레이션 · {coachStyle(l.styles[0].id)?.kind}</p>
-                )}
+                <p className="mt-1 text-xs font-medium text-pitch">시뮬레이션 · {coachStyle(l.style)?.kind}</p>
               </a>
             </li>
           ))}

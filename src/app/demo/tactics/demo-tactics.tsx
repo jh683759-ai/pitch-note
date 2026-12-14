@@ -38,7 +38,7 @@ export function DemoTactics({ initialStyle }: { initialStyle?: string }) {
                   <a href={l.href} className="text-sm font-medium underline underline-offset-2">
                     {l.title}
                   </a>
-                  <span className="text-xs text-muted"> · {l.sub} · {l.why}</span>
+                  <span className="text-xs text-muted"> · {l.sub}</span>
                 </li>
               ))}
             </ul>
