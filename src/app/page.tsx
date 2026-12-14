@@ -30,6 +30,7 @@ const FEATURES = [
     links: [
       { href: "/demo", label: "감독 화면 보기" },
       { href: "/demo/m/m6", label: "선수 경기 화면 보기" },
+      { href: "/demo/player", label: "선수 통계 보기" },
     ],
   },
 ];
