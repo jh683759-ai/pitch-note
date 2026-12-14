@@ -12,8 +12,8 @@ export default async function DemoMatch({ params }: { params: Promise<{ id: stri
   if (!m) notFound();
   return (
     <main className="space-y-4">
-      <Link href="/demo" className="inline-flex min-h-10 items-center text-sm text-muted">
-        ← 데모 팀
+      <Link href="/" className="inline-flex min-h-10 items-center text-sm text-muted">
+        ← 처음으로
       </Link>
       <MatchReview m={m} />
     </main>
