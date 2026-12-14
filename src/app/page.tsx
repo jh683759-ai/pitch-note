@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { InstallApp } from "@/components/install-app";
-import { COACH_STYLES, coachStyle } from "@/lib/tactics";
+import { coachStyle } from "@/lib/tactics";
 import { LEARN } from "@/lib/learn";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
@@ -102,24 +102,6 @@ export default async function Home() {
         아마추어 풋살팀 감독과 선수를 위한 팀 운영 공간. 참가 응답, 작전판과 세트피스 약속, 경기 기록과 소감까지 단톡방에 흩어지던 것을 한
         곳에서 챙겨요.
       </p>
-
-      <section className="mt-8">
-        <Link href="/demo/tactics" className="card block p-4">
-          <p className="font-semibold">감독 유형 시뮬레이션</p>
-          <p className="mt-1 text-sm text-muted">유형을 고르면 선수들이 단계별로 움직여요. 세트피스 약속도 같이. 로그인 없이 눌러 보세요.</p>
-        </Link>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {COACH_STYLES.map((c) => (
-            <Link
-              key={c.id}
-              href={`/demo/tactics?style=${c.id}`}
-              className="inline-flex min-h-9 items-center rounded-full border border-line px-3 text-sm"
-            >
-              {c.kind}
-            </Link>
-          ))}
-        </div>
-      </section>
 
       <section className="mt-8">
         <h2 className="font-semibold">프로 경기에서 배우기</h2>
