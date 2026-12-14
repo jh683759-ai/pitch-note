@@ -116,7 +116,8 @@ export function dDayLabel(isoDate: string) {
 }
 
 export const RSVP = [
-  { value: "yes", label: "갈게요" },
-  { value: "no", label: "못 가요" },
+  // 정현님 12/11: 선수 버튼은 참여 / 미참여 (감독 출석 체크의 참가·미참가와 맞춤)
+  { value: "yes", label: "참여" },
+  { value: "no", label: "미참여" },
 ] as const;
 export type RsvpAnswer = (typeof RSVP)[number]["value"];

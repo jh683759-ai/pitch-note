@@ -15,8 +15,9 @@ export type QuarterBoard = { label: string; spots: { position: string; name: str
 export function SetPlaysList({ plays, quarters = [] }: { plays: SetPlay[]; quarters?: QuarterBoard[] }) {
   const [q, setQ] = useState(0);
   const cur = quarters[q];
+  const tplOf = (p: SetPlay) => (p.tpl ? SET_TEMPLATES[p.tpl.style]?.[p.tpl.i] : undefined);
   const boardOf = (p: SetPlay) => {
-    const t = p.tpl ? SET_TEMPLATES[p.tpl.style]?.[p.tpl.i] : undefined;
+    const t = tplOf(p);
     if (!cur || !t) return p.board;
     const built = buildPlay(t, cur.spots.length || 5).board;
     return { ...built, names: namesFor(built.labels, cur.spots) };
@@ -47,8 +48,9 @@ export function SetPlaysList({ plays, quarters = [] }: { plays: SetPlay[]; quart
               key={`${p.id}-${q}`}
               tag={playTag(p.situation, p.side)}
               tagClass={p.side === "attack" ? "bg-pitch-soft text-pitch" : "bg-danger/10 text-danger"}
-              title={p.title}
-              steps={p.steps}
+              // 유형 약속이면 문구는 코드의 최신 것 (12/11: 저장할 때 복사된 옛 문구가 남지 않게). 판은 그대로 저장된 것
+              title={tplOf(p)?.title ?? p.title}
+              steps={tplOf(p)?.steps ?? p.steps}
               board={boardOf(p)}
             />
           </li>

@@ -100,3 +100,24 @@ export function nameMap(players: { id: string; name: string }[]) {
 // 한 요청 안에서 여러 번 불러도 한 번만 읽는다 (경기 중 탭은 화면·출석 폼·골 폼이 같이 쓴다)
 export const loadMatch = cache(loadMatchFresh);
 export const loadActivePlayers = cache(loadActivePlayersFresh);
+
+/** 쿼터별 작전판 배치 → 골·실점 기록의 코트 위 선수 (정현님 12/11). 판 순서 = 쿼터 (첫 판 = 1쿼터) */
+export type QuarterLineup = { gk: string | null; onCourt: string[] };
+export const loadQuarterLineups = cache(async (matchId: string): Promise<Record<number, QuarterLineup>> => {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("tactic_boards")
+    .select("players, sort_order, tactic_board_spots(slot, position, player_id)")
+    .eq("match_id", matchId)
+    .order("sort_order");
+  const out: Record<number, QuarterLineup> = {};
+  (data ?? []).forEach((b, i) => {
+    const spots = [...b.tactic_board_spots].sort((a, z) => a.slot - z.slot).slice(0, b.players).filter((s) => s.player_id);
+    if (!spots.length) return;
+    out[i + 1] = {
+      gk: spots.find((s) => s.position === "GK")?.player_id ?? null,
+      onCourt: spots.filter((s) => s.position !== "GK").map((s) => s.player_id!),
+    };
+  });
+  return out;
+});

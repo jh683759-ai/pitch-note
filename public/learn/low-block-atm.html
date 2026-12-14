@@ -60,6 +60,8 @@ section{display:flex;flex-direction:column;gap:14px}
 .cmp b{font-family:var(--display);font-weight:400;font-size:1.6rem;color:var(--court);font-variant-numeric:tabular-nums}
 .cmp .ours-n{color:var(--whistle);margin-top:8px}
 .cmp small{color:var(--muted);font-size:.82rem}
+.sim{border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.sim a{display:inline-block;background:var(--court);color:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;text-decoration:none;margin:0 6px 6px 0}
 .check{background:var(--whistleSoft);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
 .check b{font-weight:700}
 footer{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:16px}
@@ -101,7 +103,7 @@ a{color:var(--court)}
     <h2>다음 경기에 해 볼 것 3개</h2>
     <ol class="todo">
       <li><span class="n">1</span><div><strong>골대 앞 가운데는 비우지 않기</strong><p>멀리서 차는 슈팅은 줘도 괜찮아요. 골대 앞 가운데로 들어오는 패스와 드리블만 막아요. 수비 두 명은 항상 공과 골대 사이에 서요.</p><span class="src">데이터에서</span></div></li>
-      <li><span class="n">2</span><div><strong>먼저 넣으면 두 명은 공 뒤에</strong><p>1-0이 되면 공격은 두 명이, 나머지 두 명은 공보다 뒤에서 시작해요. 한 골 차를 지키는 게 두 번째 골보다 먼저예요.</p><span class="src coach">감독 해석</span></div></li>
+      <li><span class="n">2</span><div><strong>먼저 넣으면 두 명은 공 뒤에</strong><p>1-0이 되면 공격은 두 명이, 나머지 두 명은 공보다 뒤에서 시작해요. 한 골 차를 지키는 게 두 번째 골보다 먼저예요.</p><span class="src coach">우리 팀에 적용</span></div></li>
       <li><span class="n">3</span><div><strong>킥인·코너 약속 하나 만들기</strong><p>훈련 때 한 가지 패턴만 정해서 반복해요. 경기에서 킥인이나 코너가 나오면 그 패턴부터 써요.</p><span class="src">데이터에서</span></div></li>
     </ol>
   </section>
@@ -118,7 +120,13 @@ a{color:var(--court)}
 
   <div class="check">
     <b>경기 끝나고 스스로 체크</b>
-    <p>오늘 상대가 골대 앞 가운데에서 슈팅한 적이 몇 번이었나요? 그때 내가 어디에 있었는지 기록 노트 '다음 포인트'에 한 줄로 적어 주세요.</p>
+    <p>오늘 상대가 골대 앞 가운데에서 슈팅한 적이 몇 번이었나요? 그때 내가 어디에 있었는지 경기 소감에 한 줄로 적어 주세요.</p>
+  </div>
+
+  <div class="sim">
+    <b>이 유형으로 시뮬레이션</b>
+    <p style="margin:0">축구 유형을 고르면 우리 선수들이 단계별로 어떻게 움직이는지 볼 수 있어요.</p>
+    <div><a href="/demo/tactics?style=simeone">실리 축구 시뮬레이션 해 보기 →</a></div>
   </div>
 
   <footer>

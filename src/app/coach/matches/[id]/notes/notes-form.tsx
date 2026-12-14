@@ -16,6 +16,7 @@ export function NotesForm({
   mvp: initialMvp,
   played,
   inline = false,
+  stayHref,
 }: {
   matchId: string;
   good: NoteDraft;
@@ -25,6 +26,8 @@ export function NotesForm({
   played: { id: string; name: string; jersey: number | null }[];
   /** 경기 후 탭에 펼쳐 둔다: 카드 안 저장, 저장해도 화면 그대로 (정현님 12/10) */
   inline?: boolean;
+  /** inline 저장 뒤 머무를 주소 (기본: 경기 후 탭) */
+  stayHref?: string;
 }) {
   const router = useRouter();
   /** 마지막으로 저장한 값. 지금 값과 같을 때만 '저장했어요' */
@@ -51,18 +54,18 @@ export function NotesForm({
       setError(res.error);
       if (inline && !res.error) {
         setSavedSnap(snap);
-        router.replace(`/coach/matches/${matchId}?t=after`, { scroll: false });
+        router.replace(stayHref ?? `/coach/matches/${matchId}?t=after`, { scroll: false });
       }
     });
 
   return (
     <div className={inline ? "space-y-6" : "mt-6 space-y-6 pb-28"}>
       <Block label="잘된 점" value={good} onChange={(d) => setGood((p) => ({ ...p, ...d }))} placeholder="예) 전방 압박으로 2골. 박아라-정피보 연계 좋음" />
-      <Block label="개선점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 전환 수비가 늦음" />
+      <Block label="안된 점" value={improve} onChange={(d) => setImprove((p) => ({ ...p, ...d }))} placeholder="예) 공 뺏긴 뒤 수비 전환이 늦음" />
 
       <fieldset>
-        <legend className="mb-1 text-sm font-semibold">다음 경기 포인트</legend>
-        <p className="mb-2 text-xs text-muted">많으면 아무것도 기억 못 해요. 하나면 충분하고 3개까지.</p>
+        <legend className="mb-1 text-sm font-semibold">다음에 개선할 부분</legend>
+        <p className="mb-2 text-xs text-muted">다음 경기에 가져갈 것. 많으면 아무것도 기억 못 해요. 하나면 충분하고 3개까지.</p>
         <div className="space-y-2">
           {focus.map((f, i) => (
             <div key={i} className="flex items-center gap-2">
@@ -74,7 +77,6 @@ export function NotesForm({
                 placeholder={i === 0 ? "예) 공 뺏기면 3초 안에 압박" : ""}
                 className="input"
               />
-              <VisibilityToggle value={f.visibility} onChange={(visibility) => setFocusAt(i, { visibility })} />
             </div>
           ))}
         </div>
@@ -94,7 +96,7 @@ export function NotesForm({
           <legend className="mb-1 text-sm font-semibold">
             오늘의 MVP <span className="font-normal text-muted">(선택)</span>
           </legend>
-          <p className="mb-2 text-xs text-muted">골이 아니어도 돼요. 공유 링크와 카톡 미리보기에 이름이 나가요.</p>
+          <p className="mb-2 text-xs text-muted">골이 아니어도 돼요. 선수 화면과 공유 링크에 이름이 나가요.</p>
           <div className="grid grid-cols-3 gap-2">
             {played.map((p) => (
               <TapChip key={p.id} selected={mvp === p.id} onClick={() => setMvp(mvp === p.id ? null : p.id)}>
@@ -107,14 +109,14 @@ export function NotesForm({
       )}
 
       <p className="text-xs text-muted">
-        &lsquo;팀 공개&rsquo;로 둔 메모만 선수용 공유 링크에 보여요. 처음에는 모두 &lsquo;감독만&rsquo;이에요.
+        복습 노트는 우리 팀 선수들이 경기 소감 화면에서 봐요 (선수 계정으로 로그인).
       </p>
 
       <ErrorBox error={error} />
 
       {inline ? (
         <button type="button" disabled={pending} onClick={onSave} className="btn-primary w-full">
-          {pending ? "저장 중…" : saved ? "메모 저장했어요" : "메모·MVP 저장"}
+          {pending ? "저장 중…" : saved ? "저장했어요" : "복습 노트·MVP 저장"}
         </button>
       ) : (
         <StickyActions>
@@ -142,7 +144,6 @@ function Block({
     <div>
       <div className="mb-1 flex items-center justify-between">
         <span className="text-sm font-semibold">{label}</span>
-        <VisibilityToggle value={value.visibility} onChange={(visibility) => onChange({ visibility })} />
       </div>
       <textarea
         aria-label={label}
@@ -154,19 +155,5 @@ function Block({
         className="input"
       />
     </div>
-  );
-}
-
-function VisibilityToggle({ value, onChange }: { value: Visibility; onChange: (v: Visibility) => void }) {
-  const team = value === "team";
-  return (
-    <button
-      type="button"
-      aria-pressed={team}
-      onClick={() => onChange(team ? "coach" : "team")}
-      className={`h-10 shrink-0 rounded-lg border px-3 text-xs font-medium ${team ? "border-pitch bg-pitch-soft text-pitch" : "border-line text-muted"}`}
-    >
-      {team ? "팀 공개" : "감독만"}
-    </button>
   );
 }

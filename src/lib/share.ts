@@ -39,7 +39,7 @@ export type SharedMatch = {
   their_score: number;
   mvp: { id: string; name: string } | null;
   players_played: number;
-  goals: { seq: number; side: "for" | "against"; own_goal: boolean; scorer: string | null; assist: string | null; tags: string[] }[];
+  goals: { seq: number; side: "for" | "against"; period?: number | null; own_goal: boolean; scorer: string | null; assist: string | null; tags: string[] }[];
   notes: { kind: "good" | "improve" | "next_focus"; body: string }[];
 };
 

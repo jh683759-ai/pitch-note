@@ -34,7 +34,7 @@ export function NoteForm({ matchId, initial }: { matchId: string; initial: Playe
     <section className="card space-y-4 p-4">
       <div>
         <h2 className="font-semibold">경기 소감</h2>
-        <p className="text-xs text-muted">나와 감독님만 봐요. 한 줄이면 충분해요.</p>
+        <p className="text-xs text-muted">감독님께 가요. 나와 감독님만 봐요.</p>
       </div>
       <textarea
         value={body}

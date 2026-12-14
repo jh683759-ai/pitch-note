@@ -12,7 +12,7 @@ export function GET(request: NextRequest) {
     id: "/",
     name: "pitch-note",
     short_name: "pitch-note",
-    description: "풋살팀 감독을 위한 경기 기록. 많이 모으고, 지금 필요한 것만 본다.",
+    description: "풋살팀 감독과 선수를 위한 팀 운영 공간. 참가 응답부터 작전판, 경기 기록까지 한 곳에서.",
     lang: "ko",
     start_url: startUrl,
     scope: "/",

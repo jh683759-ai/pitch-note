@@ -7,12 +7,12 @@ import { siteUrl } from "@/lib/site";
 import { CopyButton } from "../../share/share-controls";
 import { getRole, staffNames } from "@/lib/role";
 import { BeforeStage } from "./before-stage";
-import { FinishButton } from "./rsvp-board";
-import { CheckinSummary, PrepExtras } from "./prep-extras";
 import { InlineEvent, InlineNotes } from "./during-record";
 import { AttendanceStage } from "./attendance-stage";
 import { StageDone } from "./stage-done";
 import { PlayerRequests } from "./player-requests";
+import { CancelEvent } from "./cancel-event";
+import { PlayerMessages } from "./player-messages";
 
 export const metadata = { title: "경기 · pitch-note" };
 
@@ -111,27 +111,13 @@ export default async function MatchPage({
         <>
           <BeforeStage match={match} notes={notes} isCoach={isCoach} />
           {isCoach && <PlayerRequests matchId={id} />}
-          {/* 조심할 선수 · 세트피스 약속 · 10분 워밍업 (끝난 경기에선 안 띄운다) */}
-          {(scheduled || isCoach) && <PrepExtras matchId={id} isCoach={isCoach} />}
+          {/* 정현님 12/11: 세트피스 약속·워밍업·조심할 선수(컨디션 체크) 카드는 뺌 */}
           <StageDone matchId={id} stage={1} done={done("before")} />
         </>
       )}
 
-      {stage === "during" && scheduled && (
-        <div className="mt-4">
-          <p className="card p-4 text-sm text-muted">
-            경기를 시작하면 여기서 골·실점을 적어요. 출석 체크에서 &lsquo;참가&rsquo;인 선수가 그대로 출전이 돼요.
-          </p>
-          <FinishButton matchId={id} />
-        </div>
-      )}
-      {stage === "after" && scheduled && (
-        <p className="card mt-4 p-4 text-sm text-muted">
-          경기가 끝나면 여기서 잘된 점·개선점, MVP, 다음 경기 포인트를 적고 단톡방에 리뷰 링크를 보내요.
-        </p>
-      )}
-
-      {stage === "during" && !scheduled && (
+      {/* 정현님 12/11: 시작 버튼 없이 날짜 상관없이 바로 적는다. 처음 저장할 때 경기가 시작된다 (ensureStarted) */}
+      {stage === "during" && (
         <>
           <ScoreEditor matchId={id} our={match.our_score ?? 0} their={match.their_score ?? 0} result={result} />
 
@@ -147,11 +133,21 @@ export default async function MatchPage({
             {events.length > 0 && (
               <>
                 <h3 className="mt-5 text-sm font-semibold">적은 기록 {events.length}개</h3>
-                <ol className="mt-1 divide-y divide-line">
-                  {events.map((e) => (
-                    <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} />
-                  ))}
-                </ol>
+                {/* 정현님 12/11: 쿼터별로 묶어 보여 준다 (쿼터를 안 적은 예전 기록은 맨 끝) */}
+                {byQuarter(events).map(([q, list]) => (
+                  <div key={q ?? "none"} className="mt-2">
+                    {(q != null || byQuarter(events).length > 1) && (
+                      <p className="text-xs font-semibold text-muted">
+                        {q != null ? `${q}쿼터` : "쿼터 안 적음"} · {list.filter((e) => e.side === "for").length}:{list.filter((e) => e.side !== "for").length}
+                      </p>
+                    )}
+                    <ol className="mt-1 divide-y divide-line">
+                      {list.map((e) => (
+                        <EventRow key={e.id} e={e} matchId={id} names={names} order={rosterOrder} tagLabel={tagLabel} canCancel={isCoach} />
+                      ))}
+                    </ol>
+                  </div>
+                ))}
               </>
             )}
           </Step>
@@ -160,33 +156,34 @@ export default async function MatchPage({
         </>
       )}
 
-      {stage === "after" && !scheduled && (
+      {stage === "after" && (
         <>
           {step === 0 && (
             <div className="mt-4 rounded-xl bg-pitch-soft px-4 py-3">
               <p className="text-sm font-medium text-pitch">기록 완료. 수고하셨어요!</p>
               {!isCoach ? (
-                <p className="mt-1 text-xs text-muted">메모와 MVP는 감독이 정리해서 선수들에게 공유해요.</p>
+                <p className="mt-1 text-xs text-muted">복습 노트와 MVP는 감독이 정리해서 선수들에게 공유해요.</p>
               ) : (
                 // 정현님 12/10: 선수는 계정으로. 로그인하면 이 경기 화면(감독 리뷰 + 내 노트)으로 바로 간다
                 <div className="mt-2 space-y-1">
                   <CopyButton text={`${site}/me/m/${id}`} label="단톡방용 경기 링크 복사" className="btn-primary min-h-10 w-full text-sm" />
-                  <p className="text-xs text-muted">선수는 로그인해서 감독 리뷰를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
+                  <p className="text-xs text-muted">선수는 로그인해서 감독 복습 노트를 보고 내 노트를 써요. 가입 안 한 선수는 홈의 선수 가입 링크부터.</p>
                 </div>
               )}
-              {isCoach && <p className="mt-2 text-xs text-muted">선수 화면에는 &lsquo;팀 공개&rsquo; 메모와 MVP만 보여요.</p>}
+              {isCoach && <p className="mt-2 text-xs text-muted">선수 경기 소감 화면에 복습 노트·MVP·쿼터별 기록이 보여요. 로그인 없는 링크는 경기 결과만.</p>}
             </div>
           )}
 
           {/* 3. 메모: 감독은 폼째 펼쳐 둔다 (정현님 12/10), 기록원은 읽기만 */}
           {isCoach ? (
-            <Step n={1} title="메모 · MVP · 다음 경기 포인트" active={step === 3}>
+            <Step n={1} title="복습 노트 · MVP" active={step === 3}>
               <InlineNotes matchId={id} />
+              <PlayerMessages matchId={id} />
             </Step>
           ) : (
           <Step
             n={1}
-            title="메모 · 다음 경기 포인트"
+            title="복습 노트"
             active={step === 3}
           >
             {match.mvp_player_id && (
@@ -196,14 +193,14 @@ export default async function MatchPage({
               </p>
             )}
             {!isCoach && review.length + focus.length === 0 ? (
-              <p className="text-sm text-muted">메모와 MVP는 감독이 써요.</p>
+              <p className="text-sm text-muted">복습 노트와 MVP는 감독이 써요.</p>
             ) : review.length + focus.length === 0 ? (
-              <p className="text-sm text-muted">잘된 점 한 줄, 개선점 한 줄, 다음 경기 포인트 1~3개면 충분해요.</p>
+              <p className="text-sm text-muted">잘된 점 한 줄, 안된 점 한 줄, 다음에 개선할 부분 1~3개면 충분해요.</p>
             ) : (
               <ul className="space-y-1.5 text-sm">
                 {review.map((n) => (
                   <li key={n.id} className="flex gap-2">
-                    <span className="shrink-0 text-muted">{n.kind === "good" ? "잘됨" : "개선"}</span>
+                    <span className="shrink-0 text-muted">{n.kind === "good" ? "잘된 점" : "안된 점"}</span>
                     <span className="line-clamp-2 flex-1">{n.body}</span>
                     <Visibility v={n.visibility} />
                   </li>
@@ -220,7 +217,6 @@ export default async function MatchPage({
           </Step>
           )}
 
-          {isCoach && <CheckinSummary matchId={id} playedIds={played.map((r) => r.player.id)} />}
         </>
       )}
     </main>
@@ -291,7 +287,9 @@ function EventRow({
   names,
   order,
   tagLabel,
+  canCancel = false,
 }: {
+  canCancel?: boolean;
   e: EventWithDetails;
   matchId: string;
   names: Map<string, string>;
@@ -312,8 +310,8 @@ function EventRow({
     .filter(Boolean)
     .join(" · ");
   return (
-    <li>
-      <Link href={`/coach/matches/${matchId}/events/${e.id}`} className="flex gap-3 py-2.5">
+    <li className="flex items-center gap-1">
+      <Link href={`/coach/matches/${matchId}/events/${e.id}`} className="flex min-w-0 flex-1 gap-3 py-2.5">
         <span
           className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
             isFor ? "bg-pitch-soft text-pitch" : "bg-danger/10 text-danger"
@@ -337,10 +335,22 @@ function EventRow({
           </span>
         </span>
       </Link>
+      {/* 정현님 12/11: 노골 판정 등 → 바로 취소 (스코어도 1 내림) */}
+      {canCancel && <CancelEvent matchId={matchId} eventId={e.id} label={isFor ? "골" : "실점"} />}
     </li>
   );
 }
 
 function Visibility({ v }: { v: string }) {
   return <span className={`shrink-0 text-xs ${v === "team" ? "text-pitch" : "text-muted"}`}>{v === "team" ? "팀 공개" : "감독만"}</span>;
+}
+
+/** 기록을 쿼터별로 (1쿼터부터, 쿼터 없는 기록은 맨 끝). 쿼터 안에서는 적은 순서 그대로 */
+function byQuarter(events: EventWithDetails[]): [number | null, EventWithDetails[]][] {
+  const m = new Map<number | null, EventWithDetails[]>();
+  for (const e of events) {
+    const q = e.period ?? null;
+    m.set(q, [...(m.get(q) ?? []), e]);
+  }
+  return [...m.entries()].sort(([a], [b]) => (a ?? 99) - (b ?? 99));
 }

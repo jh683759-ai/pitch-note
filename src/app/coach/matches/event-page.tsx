@@ -1,5 +1,5 @@
 import { formatMatchDate, type Side } from "@/lib/matches";
-import { loadMatch } from "./load";
+import { loadQuarterLineups, loadMatch } from "./load";
 import { BackLink } from "./ui";
 import { EventForm } from "./event-form";
 import { notFound } from "next/navigation";
@@ -17,7 +17,7 @@ export async function EventPage({
   side: Side;
   saved?: boolean;
 }) {
-  const [{ match, roster, events, tags }, role] = await Promise.all([loadMatch(matchId), getRole()]);
+  const [{ match, roster, events, tags }, role, lineups] = await Promise.all([loadMatch(matchId), getRole(), loadQuarterLineups(matchId)]);
   const event = eventId ? events.find((e) => e.id === eventId) : null;
   if (eventId && !event) notFound();
 
@@ -46,6 +46,8 @@ export async function EventPage({
       ) : (
         <EventForm
           key={event?.id ?? `new-${events.length}`}
+          maxQuarter={Math.max(0, ...events.map((e) => e.period ?? 0))}
+          lineups={lineups}
           matchId={matchId}
           eventId={event?.id ?? null}
           players={played.map((p) => ({ id: p.id, name: p.name, jersey: p.jersey_number, gk: p.main_position === "GK" }))}
@@ -61,6 +63,7 @@ export async function EventPage({
                   tagIds: event.tagIds,
                   onCourt: event.onCourt,
                   note: event.note ?? "",
+                  quarter: event.period ?? null,
                 }
               : {
                   side,
@@ -71,6 +74,7 @@ export async function EventPage({
                   tagIds: [],
                   onCourt: (last?.onCourt ?? []).filter((id) => played.some((p) => p.id === id) && id !== defaultGk),
                   note: "",
+                  quarter: last?.period ?? 1,
                 }
           }
           prefilledFromLast={!event && Boolean(last?.onCourt.length)}

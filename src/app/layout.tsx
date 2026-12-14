@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "pitch-note",
-  description: "풋살팀 감독을 위한 경기 기록. 많이 모으고, 지금 필요한 것만 본다.",
+  description: "데이터로 보는 우리 팀의 성장. 매 경기 기록으로 우리 팀과 나의 성장을 보고, 프로 경기로 전술을 쉽게 배우는 풋살 사이트.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

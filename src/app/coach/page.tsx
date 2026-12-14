@@ -1,10 +1,11 @@
-import { Suspense } from "react";
 import Link from "next/link";
+import { ReviewNote } from "@/components/review-note";
 import { createClient } from "@/lib/supabase/server";
 import { formatMatchDate, todayKST } from "@/lib/matches";
 import {
   absentStreak,
   bestAndWorst,
+  mergeSeasons,
   repeatedCauses,
   seasonRecord,
   sortNewestFirst,
@@ -17,21 +18,19 @@ import { sharePath, siteUrl } from "@/lib/site";
 import { CopyButton, ShareLinkControls } from "./share/share-controls";
 import { getRole } from "@/lib/role";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
-import { TeamStyleCard } from "./team-style-card";
+import { coachStyle } from "@/lib/tactics";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
-import { GuideCard, GuideCardSkeleton } from "./guide-card";
 
 export const metadata = { title: "홈 · pitch-note" };
 
 // 감독 홈: 지금 상황과 다음 할 일만. 숫자는 표본이 충분할 때만 보인다.
-export default async function CoachHome({ searchParams }: { searchParams: Promise<{ g?: string }> }) {
-  const skip = Math.max(0, Math.min(99, Number((await searchParams).g) || 0));
+export default async function CoachHome() {
   const supabase = await createClient();
   const isCoach = (await getRole()) === "coach";
   const [matchesRes, summaryRes, playersRes, shareRes, pendingRes, upcoming] = await Promise.all([
     supabase
       .from("matches")
-      .select("id, played_on, created_at, opponent, our_score, their_score, season_id, status, match_notes(kind, body, sort_order)")
+      .select("id, played_on, created_at, opponent, our_score, their_score, season_id, status, match_notes(kind, body, sort_order, player_id)")
       .eq("status", "finished")
       .order("played_on", { ascending: false })
       .limit(200),
@@ -42,14 +41,10 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
     supabase.from("members").select("user_id", { count: "exact", head: true }).eq("status", "pending"),
     loadUpcoming(),
   ]);
-  // 감독 노트: 감독만. 무거운 AI 호출이 있어도 홈의 나머지는 먼저 뜬다.
-  const guide = isCoach ? (
-    <Suspense fallback={<GuideCardSkeleton />}>
-      <GuideCard skip={skip} />
-    </Suspense>
-  ) : null;
+  // 12/11 정현님: AI '오늘의 질문'(감독 노트 GuideCard)은 일단 뺀다. 대신 경기 복습 노트 (코드·coach_reflections는 그대로)
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
-  const teamStyleCard = isCoach ? <TeamStyleCard styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
+  // 정현님 12/11: 홈에는 짧은 카드만, 누르면 유형 페이지(고르기·시뮬레이션·세트피스)
+  const teamStyleCard = isCoach ? <TeamStyleLink styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
   }
@@ -71,33 +66,33 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
         {teamStyleCard}
         <div className="card p-6 text-center">
           <p className="font-medium">첫 경기를 기록하면 여기에 지금 상황과 다음 할 일이 떠요</p>
-          <p className="mt-1 text-sm text-muted">경기 후 5분이면 돼요. 출석 → 골·실점 → 메모 순서예요.</p>
+          <p className="mt-1 text-sm text-muted">경기 후 5분이면 돼요. 출석 → 골·실점 → 복습 노트 순서예요.</p>
           <Link href="/coach/matches/new" className="btn-primary mt-4">
             + 경기 기록
           </Link>
         </div>
-        {guide}
         {isCoach && <SettingsList pending={pendingCount} shareUrl={shareUrl} site={site} />}
       </main>
     );
   }
 
   const latest = all[0];
-  const seasonMatches: FinishedMatch[] = all.filter((m) => m.season_id === latest.season_id);
+  // 정현님 12/11: 일단 시즌으로 나누지 않고 전체 경기 기록 (DB 시즌 구조는 그대로)
+  const recordMatches: FinishedMatch[] = all;
   const recentIds = all.map((m) => m.id);
   const summary = new Map((summaryRes.data ?? []).map((s) => [s.match_id, s]));
 
-  const [seasonRes, attendanceRes, tagRes, lineupRes, pairRes] = await Promise.all([
-    supabase.from("seasons").select("name").eq("id", latest.season_id).maybeSingle(),
+  const [attendanceRes, tagRes, lineupRes, pairRes] = await Promise.all([
     supabase.from("match_attendance").select("match_id, player_id, status").in("match_id", recentIds.slice(0, 3)),
-    supabase.from("tag_counts").select("match_id, kind, label, events, season_id").eq("season_id", latest.season_id),
-    supabase.from("lineup_goal_diff").select("*").eq("season_id", latest.season_id),
-    supabase.from("pair_goal_diff").select("*").eq("season_id", latest.season_id),
+    supabase.from("tag_counts").select("match_id, kind, label, events, season_id"),
+    supabase.from("lineup_goal_diff").select("*"),
+    supabase.from("pair_goal_diff").select("*"),
   ]);
 
   // --- 다음 할 일 ------------------------------------------------------------
   const latestSummary = summary.get(latest.id);
-  const latestNotes = [...(latest.match_notes ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+  // 감독이 쓴 메모만 (선수 소감은 player_id가 있다)
+  const latestNotes = [...(latest.match_notes ?? [])].filter((n) => !n.player_id).sort((a, b) => a.sort_order - b.sort_order);
   const focus = latestNotes.filter((n) => n.kind === "next_focus").map((n) => n.body);
   const about = `${formatMatchDate(latest.played_on)} ${latest.opponent}전`;
   // 출석·경기 포인트가 비어 있다는 안내는 홈에 띄우지 않는다 (경기 화면 안에서만 챙긴다)
@@ -115,26 +110,26 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
   const absent = absentStreak(recentIds, attendanceRes.data ?? [], players);
   const causes = repeatedCauses(recentIds, tagRes.data ?? []);
 
-  // --- 시즌 -------------------------------------------------------------------
-  const record = seasonRecord(seasonMatches);
-  const trend = seasonMatches.slice(0, TREND_MATCHES).reverse();
+  // --- 경기 기록 (전체) ---------------------------------------------------------------
+  const record = seasonRecord(recordMatches);
+  const trend = recordMatches.slice(0, TREND_MATCHES).reverse();
   const goalType = topGoalType(tagRes.data ?? []);
 
   // --- 조합 (4명 조합이 표본이 모자라면 두 명 조합) ---------------------------
-  const lineups: Combo[] = (lineupRes.data ?? []).map((r) => ({
+  const lineups: Combo[] = mergeSeasons((lineupRes.data ?? []).map((r) => ({
     ids: r.player_ids ?? [],
     goals_for: Number(r.goals_for ?? 0),
     goals_against: Number(r.goals_against ?? 0),
     goal_diff: Number(r.goal_diff ?? 0),
     events: Number(r.events ?? 0),
-  }));
-  const pairs: Combo[] = (pairRes.data ?? []).map((r) => ({
+  })));
+  const pairs: Combo[] = mergeSeasons((pairRes.data ?? []).map((r) => ({
     ids: [r.player_a, r.player_b].filter((x): x is string => !!x),
     goals_for: Number(r.goals_for ?? 0),
     goals_against: Number(r.goals_against ?? 0),
     goal_diff: Number(r.goal_diff ?? 0),
     events: Number(r.events ?? 0),
-  }));
+  })));
   const lineupPick = bestAndWorst(lineups);
   const combo = lineupPick ? { kind: "4명 조합", ...lineupPick } : (() => {
     const p = bestAndWorst(pairs);
@@ -175,19 +170,17 @@ export default async function CoachHome({ searchParams }: { searchParams: Promis
             </Signal>
           ))}
         </section>
-      ) : (
-        <p className="px-1 text-[13px] text-muted">✓ 지금 특별히 챙길 신호는 없어요</p>
-      )}
+      ) : null /* 정현님 12/11: '챙길 신호 없어요' 줄은 뺀다 */}
 
-      {/* 감독 노트: 질문 하나. 답은 감독이 */}
-      {guide}
+      {/* 경기 복습 노트: 지난 경기 잘된 점·안된 점·다음에 개선할 부분 (12/11, AI 질문 대신) */}
+      {isCoach && <ReviewNote about={about} href="/coach/notes" notes={latestNotes} />}
 
-      {/* 3. 시즌 */}
+      {/* 3. 경기 기록 (시즌 구분 없이) */}
       <section className="card p-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-semibold">{seasonRes.data?.name ?? "이번 시즌"}</h2>
-          <Link href="/coach/matches" className="text-sm text-muted">
-            경기 {record.played}개 ›
+          <h2 className="font-semibold">경기 기록</h2>
+          <Link href="/coach/stats" className="text-sm text-muted">
+            통계 ›
           </Link>
         </div>
         <div className="mt-3 flex items-end justify-between gap-3">
@@ -338,7 +331,7 @@ function SettingsList({ pending, shareUrl, site }: { pending: number; shareUrl: 
         </summary>
         <div className="px-4 pb-4">
           <p className="mb-3 text-xs text-muted">
-            가입 안 한 사람에게 보낼 때만. 경기 결과, MVP, &lsquo;팀 공개&rsquo; 메모, 다음 경기 포인트, 선수별 기록만 보여요. 작전판·세트피스는 안 보여요.
+            가입 안 한 사람에게 보낼 때만. 경기 결과, MVP, &lsquo;팀 공개&rsquo; 복습 노트, 다음 경기 포인트, 선수별 기록만 보여요. 작전판·세트피스는 안 보여요.
           </p>
           <ShareLinkControls url={shareUrl} />
         </div>
@@ -370,5 +363,28 @@ function ComboRow({ label, tone, names, c }: { label: string; tone: "pitch" | "d
         <span className="ml-1 text-xs text-muted">({c.events}번)</span>
       </span>
     </div>
+  );
+}
+
+/** 홈의 우리 팀 축구 유형 카드 (한 줄). 누르면 /coach/style */
+function TeamStyleLink({ styleId, players }: { styleId: string | null; players: number }) {
+  const style = coachStyle(styleId);
+  return (
+    <Link href="/coach/style" className="card flex items-center gap-3 p-4">
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">
+          우리 팀 축구 유형
+          {style && (
+            <span className="ml-1.5 font-normal text-pitch">
+              {style.kind} · {players}명
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block truncate text-sm text-muted">
+          {style ? style.idea : "아직 안 골랐어요. 골라 두면 작전판·세트피스가 따라가요"}
+        </span>
+      </span>
+      <span className="shrink-0 text-sm text-muted">시뮬레이션 ›</span>
+    </Link>
   );
 }

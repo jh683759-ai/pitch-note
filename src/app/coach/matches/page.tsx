@@ -79,7 +79,7 @@ export default async function MatchesPage() {
       {matches.length === 0 && (
         <div className="card mt-8 p-6 text-center">
           <p className="font-medium">아직 기록한 경기가 없어요</p>
-          <p className="mt-1 text-sm text-muted">경기가 끝나면 5분이면 돼요. 출석 → 골·실점 → 메모 순서예요.</p>
+          <p className="mt-1 text-sm text-muted">경기가 끝나면 5분이면 돼요. 출석 → 골·실점 → 복습 노트 순서예요.</p>
         </div>
       )}
 

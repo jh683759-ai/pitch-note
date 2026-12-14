@@ -17,9 +17,10 @@ export const DEMO_ROSTER = [
   { name: "오수비", jersey: 5, position: "픽소" },
 ];
 
-const g = (seq: number, side: "for" | "against", scorer: string | null, assist: string | null, tags: string[]) => ({
+const g = (seq: number, side: "for" | "against", scorer: string | null, assist: string | null, tags: string[], period: number | null = null) => ({
   seq,
   side,
+  period,
   own_goal: false,
   scorer,
   assist,
@@ -40,14 +41,14 @@ export const DEMO_MATCHES: SharedMatch[] = [
     mvp: { id: "p5", name: "정피보" },
     players_played: 7,
     goals: [
-      g(1, "for", "정피보", "이아라", ["빌드업"]),
-      g(2, "against", null, null, ["뺏긴 직후"]),
-      g(3, "for", "최아라", "박픽소", ["역습"]),
-      g(4, "for", "정피보", null, ["킥인"]),
-      g(5, "against", null, null, ["세트피스"]),
-      g(6, "for", "한유틸", "정피보", ["역습"]),
-      g(7, "against", null, null, ["개인 돌파"]),
-      g(8, "for", "이아라", "최아라", ["빌드업"]),
+      g(1, "for", "정피보", "이아라", ["빌드업"], 1),
+      g(2, "against", null, null, ["뺏긴 직후"], 1),
+      g(3, "for", "최아라", "박픽소", ["역습"], 2),
+      g(4, "for", "정피보", null, ["킥인"], 2),
+      g(5, "against", null, null, ["세트피스"], 3),
+      g(6, "for", "한유틸", "정피보", ["역습"], 3),
+      g(7, "against", null, null, ["개인 돌파"], 4),
+      g(8, "for", "이아라", "최아라", ["빌드업"], 4),
     ],
     notes: [
       note("good", "뺏은 뒤 3초 안에 앞으로 나간 장면이 많았다. 역습 골 2개."),

@@ -18,6 +18,8 @@ export function EventForm({
   prefilledFromLast,
   canDelete,
   inline = false,
+  maxQuarter = 0,
+  lineups = {},
 }: {
   matchId: string;
   eventId: string | null;
@@ -29,6 +31,10 @@ export function EventForm({
   canDelete: boolean;
   /** 경기 중 탭에 펼쳐 둔다: 카드 안 저장, 저장하면 화면 그대로 다음 기록 (정현님 12/10) */
   inline?: boolean;
+  /** 이 경기에서 이미 쓴 가장 큰 쿼터 (칩 개수) */
+  maxQuarter?: number;
+  /** 쿼터별 작전판 배치 (경기 전에 정한 것). 쿼터를 고르면 코트 위·GK가 따라온다 */
+  lineups?: Record<number, { gk: string | null; onCourt: string[] }>;
 }) {
   const router = useRouter();
   const [v, setV] = useState<GoalEventInput>(initial);
@@ -41,6 +47,21 @@ export function EventForm({
   const fieldPlayers = players.filter((p) => p.id !== v.goalkeeperId);
   const sideTags = tags.filter((t) => t.kind === (isFor ? "goal_type" : "concede_cause"));
   const courtFull = v.onCourt.length >= MAX_ON_COURT;
+
+  // 쿼터 작전판 배치를 이 경기 출전 선수로 (필드는 최대 MAX_ON_COURT명)
+  const lineupFor = (q: number | null | undefined) => {
+    const l = q != null ? lineups[q] : undefined;
+    if (!l) return null;
+    const ok = (id: string | null) => !!id && players.some((p) => p.id === id);
+    const gk = ok(l.gk) ? l.gk : null;
+    const onCourt = l.onCourt.filter((id) => ok(id) && id !== gk).slice(0, MAX_ON_COURT);
+    return onCourt.length || gk ? { goalkeeperId: gk, onCourt } : null;
+  };
+  const lineup = lineupFor(v.quarter);
+  const sameAsLineup =
+    !!lineup && lineup.goalkeeperId === v.goalkeeperId && lineup.onCourt.length === v.onCourt.length && lineup.onCourt.every((id) => v.onCourt.includes(id));
+  // 작전판대로면 코트 위·GK는 한 줄로 접어 둔다 (정현님 12/11: 따로 안 골라도 되게). 「바꾸기」로 펼친다
+  const [editCourt, setEditCourt] = useState(false);
 
   const patch = (p: Partial<GoalEventInput>) => {
     setError(null);
@@ -87,8 +108,38 @@ export function EventForm({
       if (inline) router.replace(`/coach/matches/${matchId}?t=during`, { scroll: false });
     });
 
+  // 쿼터 칩: 기본 4개, 이미 쓴 쿼터가 더 크면 거기까지, 「+」로 하나씩 (최대 10)
+  const [quarterCount, setQuarterCount] = useState(Math.max(4, maxQuarter, v.quarter ?? 0));
+
   return (
     <div className={inline ? "space-y-5" : "mt-5 space-y-6 pb-28"}>
+      {/* 정현님 12/11: 쿼터별로 기록. 직전 기록의 쿼터가 기본 */}
+      <Field label="몇 쿼터">
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from({ length: quarterCount }, (_, i) => i + 1).map((q) => (
+            <button
+              key={q}
+              type="button"
+              aria-pressed={v.quarter === q}
+              onClick={() => {
+                const next = v.quarter === q ? null : q;
+                const l = lineupFor(next);
+                // 쿼터를 바꾸면 그 쿼터 작전판 배치로 (득점자·어시스트는 코트 위에 넣는다)
+                patch(l ? { quarter: next, goalkeeperId: l.goalkeeperId, onCourt: l.onCourt } : { quarter: next });
+              }}
+              className={`min-h-10 min-w-12 rounded-lg border px-3 text-sm ${v.quarter === q ? "border-pitch bg-pitch font-semibold text-white dark:text-black" : "border-line"}`}
+            >
+              {q}쿼터
+            </button>
+          ))}
+          {quarterCount < 10 && (
+            <button type="button" onClick={() => setQuarterCount((n) => n + 1)} className="min-h-10 rounded-lg px-2 text-sm text-muted">
+              + 쿼터
+            </button>
+          )}
+        </div>
+      </Field>
+
       {/* 우리 골 / 실점 */}
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-line/40 p-1">
         <TapChip selected={isFor} onClick={() => switchSide("for")}>
@@ -157,6 +208,23 @@ export function EventForm({
         </div>
       </Field>
 
+      {sameAsLineup && !editCourt && !missingScorerOnCourt ? (
+        <div className="rounded-xl bg-line/40 px-3 py-2.5 text-sm">
+          <div className="flex items-start justify-between gap-2">
+            <span className="min-w-0">
+              <span className="block text-xs text-muted">코트 위 · {v.quarter}쿼터 작전판대로</span>
+              <span className="block">
+                {v.onCourt.map((id) => players.find((p) => p.id === id)?.name ?? "?").join(" · ")}
+                {v.goalkeeperId && <span className="text-muted"> · GK {players.find((p) => p.id === v.goalkeeperId)?.name}</span>}
+              </span>
+            </span>
+            <button type="button" onClick={() => setEditCourt(true)} className="min-h-9 shrink-0 px-1 text-xs text-muted underline">
+              교체했어요
+            </button>
+          </div>
+        </div>
+      ) : (
+      <>
       <Field
         label={`그 순간 코트 위 필드 4명`}
         // 정현님 12/10: 몇 명 골랐는지는 안 보여 준다 (4명이 차면 나머지는 눌리지 않는다)
@@ -186,6 +254,8 @@ export function EventForm({
           ))}
         </Grid>
       </Field>
+      </>
+      )}
 
       {showNote ? (
         <label className="block">

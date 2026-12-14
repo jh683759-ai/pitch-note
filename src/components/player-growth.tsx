@@ -34,11 +34,14 @@ export function PlayerGrowth({
   coach,
   matchHref,
   noted,
+  showMatches = true,
 }: {
   rows: GrowthRow[]; // 오래된 순
   coach: boolean;
   matchHref: (matchId: string) => string;
   noted?: Set<string>; // 선수 기록 노트를 쓴 경기
+  /** 정현님 12/11: 선수 내 기록에서는 경기별 카드를 뺀다 */
+  showMatches?: boolean;
 }) {
   const visible = coach ? rows : rows.filter((r) => r.status !== "absent");
   const played = visible.filter((r) => r.status === "played");
@@ -48,7 +51,18 @@ export function PlayerGrowth({
   const onAgainst = played.reduce((s, r) => s + (r.on_court_against ?? 0), 0);
   const mvps = visible.filter((r) => r.mvp).length;
   const growth = growthSummary(visible);
-  const maxPoints = Math.max(1, ...played.map((r) => r.goals + r.assists));
+  // 정현님 12/11: 경기별 공격포인트 막대 대신 개인 통계
+  const recorded = rows.filter((r) => r.status === "played" || r.status === "bench" || r.status === "absent");
+  const attendRate = recorded.length ? Math.round((rows.filter((r) => r.status !== "absent").length / recorded.length) * 100) : null;
+  const points = goals + assists;
+  const scoredIn = played.filter((r) => r.goals > 0).length;
+  const pointIn = played.filter((r) => r.goals + r.assists > 0).length;
+  const best = [...played].sort((a, z) => z.goals + z.assists - (a.goals + a.assists))[0];
+  let streak = 0;
+  for (const r of [...rows].reverse()) {
+    if (r.status !== "played") break;
+    streak++;
+  }
 
   if (visible.length === 0) {
     return <p className="card mt-4 p-6 text-center text-sm text-muted">아직 기록된 경기가 없어요.</p>;
@@ -80,6 +94,22 @@ export function PlayerGrowth({
         </section>
       )}
 
+      {played.length > 0 && (
+        <section className="card p-4">
+          <h2 className="font-semibold">{coach ? "통계" : "내 통계"}</h2>
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+            <Row k="공격포인트 (골+어시)" v={`${points}개 · 경기당 ${(points / played.length).toFixed(1)}`} />
+            {attendRate != null && <Row k="출석률" v={`${attendRate}%`} />}
+            <Row k="골 넣은 경기" v={`${scoredIn} / ${played.length}경기`} />
+            <Row k="공격포인트 올린 경기" v={`${pointIn} / ${played.length}경기`} />
+            {streak >= 2 && <Row k="연속 출전" v={`${streak}경기째`} />}
+            {best && best.goals + best.assists > 0 && (
+              <Row k="최고 경기" v={`${formatMatchDate(best.played_on)} ${best.opponent} · 골 ${best.goals} 어시 ${best.assists}`} />
+            )}
+          </dl>
+        </section>
+      )}
+
       <section className="card p-4">
         <h2 className="font-semibold">{coach ? "코트에 있을 때" : "내가 코트에 있을 때"}</h2>
         {coach ? (
@@ -99,24 +129,9 @@ export function PlayerGrowth({
         <p className="mt-1 text-xs text-muted">골·실점이 나온 순간 코트 위 4명에 있었던 기록이에요. 골을 안 넣어도 팀에 기여한 게 보여요.</p>
       </section>
 
+      {showMatches && (
       <section className="card p-4">
         <h2 className="font-semibold">경기별</h2>
-        {played.length >= 2 && (
-          <div className="mt-3 flex h-12 items-end gap-[2px]" aria-hidden>
-            {played.map((r) => {
-              const pts = r.goals + r.assists;
-              return (
-                <span
-                  key={r.match_id}
-                  title={`${formatMatchDate(r.played_on)} ${r.opponent}: 골 ${r.goals} 어시 ${r.assists}`}
-                  className={`flex-1 rounded-t-[4px] ${pts > 0 ? "bg-pitch" : "bg-line"}`}
-                  style={{ height: pts > 0 ? `${Math.max(12, (pts / maxPoints) * 100)}%` : 3 }}
-                />
-              );
-            })}
-          </div>
-        )}
-        {played.length >= 2 && <p className="mt-1 text-[11px] text-muted">경기별 공격포인트 (오른쪽이 최근)</p>}
         <ul className="mt-3 divide-y divide-line">
           {[...visible].reverse().map((r) => (
             <li key={r.match_id}>
@@ -148,6 +163,7 @@ export function PlayerGrowth({
           ))}
         </ul>
       </section>
+      )}
     </div>
   );
 }
@@ -157,6 +173,15 @@ function Stat({ label, value }: { label: string; value: number }) {
     <div>
       <p className="text-2xl font-bold tabular-nums">{value}</p>
       <p className="text-xs text-muted">{label}</p>
+    </div>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{k}</dt>
+      <dd className="font-medium">{v}</dd>
     </div>
   );
 }
