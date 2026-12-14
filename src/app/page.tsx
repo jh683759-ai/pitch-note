@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { InstallApp } from "@/components/install-app";
+import { PublicStyleSim } from "@/components/public-style-sim";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
 
@@ -103,13 +104,9 @@ export default async function Home() {
         곳에서 챙겨요.
       </p>
 
-      <section className="mt-8">
-        <Link href="/demo/tactics" className="card block p-4">
-          <p className="font-semibold">작전판 시뮬레이션 · 세트피스 약속</p>
-          <p className="mt-1 text-sm text-muted">축구 유형을 고르면 선수들이 단계별로 움직여요.</p>
-          <p className="mt-2 text-sm font-medium text-pitch">눌러 보기 →</p>
-        </Link>
-      </section>
+      <div className="mt-8">
+        <PublicStyleSim />
+      </div>
 
       <section className="mt-8">
         <h2 className="font-semibold">프로 경기에서 배우기</h2>
