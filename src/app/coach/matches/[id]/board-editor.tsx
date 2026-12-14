@@ -41,6 +41,7 @@ import {
   type Situation,
   moveSegments,
   oppShootsNow,
+  oppShotKind,
   gkSaveToAttack,
   QUARTERS,
   quarterTitle,
@@ -518,12 +519,33 @@ export function BoardEditor({
   const wonNow = oppSim && simWon(view, bb, sit) != null;
   // 상대가 골문 앞까지 와서 슛하는 순간 (판에 빨간 슛 선 → GK가 잡으면 공격으로)
   const oppShot = oppSim && !wonNow && oppShootsNow(bb, sit);
+  const shotKind = oppShot ? oppShotKind(bb, sit) : null;
+  // 12/14: 골문 앞 슛이라도 우리 선수가 붙어 있으면(14 안) 각을 좁힌 어려운 슛
+  const shotMarked =
+    shotKind === "close" &&
+    !!storedBall.length &&
+    bb.spots.some((s) => {
+      if (s.slot === 0) return false;
+      const p = endPos(view, bb, sit, s.slot, built);
+      const q = storedBall.at(-1)!;
+      return Math.hypot(p.x - q.x, (p.y - q.y) * 1.5) < 14;
+    });
   const passes = passSegments(ball)
     .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))
     .filter((p) => focus == null || p.step === built)
     .concat(
       oppShot && storedBall.length
-        ? [{ x: storedBall.at(-1)!.x, y: storedBall.at(-1)!.y, ax: 50, ay: 99, step: built + 1, color: "#ef4444" }]
+        ? [
+            {
+              x: storedBall.at(-1)!.x,
+              y: storedBall.at(-1)!.y,
+              // 측면 좁은 각도 슛은 골대 옆으로 빗나간다
+              ax: shotKind === "wide" ? (storedBall.at(-1)!.x < 50 ? 64 : 36) : 50,
+              ay: 99,
+              step: built + 1,
+              color: "#ef4444",
+            },
+          ]
         : [],
     );
 
@@ -673,7 +695,9 @@ export function BoardEditor({
     }
     // 상대가 우리 골문 앞까지 오면 슛: 바로 넘기지 않고 판에 슛 선을 보여 준다 (정현님 12/10 "이거 슛한건가")
     if (oppSim && oppShootsNow(next, simSit)) {
-      setLastResult(`${o.result ? `${o.result} ` : ""}공이 우리 골문 앞까지 왔어요.`);
+      setLastResult(
+        oppShotKind(next, simSit) === "close" ? `${o.result ? `${o.result} ` : ""}공이 우리 골문 앞까지 왔어요.` : (o.result ?? null),
+      );
       setPick(null);
       setMoreOpts(false);
       return;
@@ -841,7 +865,13 @@ export function BoardEditor({
     <section className="space-y-2 rounded-xl border-2 border-pitch p-2">
       {oppShot ? (
         doneBox(
-          "상대가 슛했어요! 우리 GK가 잡았어요.",
+          shotKind === "wide"
+            ? "좁은 각도에서 찬 슛이 빗나갔어요. 골킥, 우리 GK 공이에요."
+            : shotKind === "far"
+              ? "먼 거리 슛, 우리 GK가 잡았어요. 골문 앞을 닫아 어려운 슛만 내줬어요."
+              : shotMarked
+                ? "골문 앞 슛, 붙어 있던 우리 수비가 각을 좁혀 GK가 잡았어요."
+                : "상대가 슛했어요! 우리 GK가 잡았어요.",
           <button
             type="button"
             onClick={() => {
