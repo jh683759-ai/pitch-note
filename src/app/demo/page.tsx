@@ -92,11 +92,6 @@ export default function DemoHome() {
         </ul>
       </section>
 
-      <Link href="/demo/tactics" className="card block p-4">
-        <p className="font-semibold">작전판 시뮬레이션 · 세트피스 약속</p>
-        <p className="mt-1 text-sm text-muted">축구 유형을 고르면 선수들이 어떻게 움직이는지 단계별로 봐요.</p>
-        <p className="mt-2 text-sm font-medium text-pitch">열어 보기 →</p>
-      </Link>
     </main>
   );
 }
