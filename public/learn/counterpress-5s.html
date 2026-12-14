@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>뺏긴 직후 5초</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: 한 줄 기둥(모바일 우선). 위에서 아래로 "왜 → 장면 → 다음 경기에 할 것 3개" 순서. 코트 라인 느낌의 얇은 선만 장식으로 사용. */
+:root{
+  --bg:#f3f6f2; --surface:#ffffff; --fg:#17211b; --muted:#5b6a60; --line:#d3ddd5;
+  --court:#1f6b45; --courtSoft:#e1efe6; --whistle:#e0a100; --whistleSoft:#fbf1d4;
+  --display:"Black Han Sans","IBM Plex Sans KR",system-ui,sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101612; --surface:#18211b; --fg:#e7eee9; --muted:#9aaba0; --line:#2b3a30;
+  --court:#5fc48d; --courtSoft:#1d3427; --whistle:#f2c14b; --whistleSoft:#352c12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101612; --surface:#18211b; --fg:#e7eee9; --muted:#9aaba0; --line:#2b3a30;
+  --court:#5fc48d; --courtSoft:#1d3427; --whistle:#f2c14b; --whistleSoft:#352c12; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.65;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1,h2{font-family:var(--display);font-weight:400;line-height:1.25;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,8vw,2.8rem)}
+h2{font-size:1.35rem}
+p{margin:0}
+.eyebrow{font-size:.78rem;letter-spacing:.08em;color:var(--court);font-weight:700}
+.lead{font-size:1.1rem;color:var(--fg)}
+.meta{color:var(--muted);font-size:.88rem}
+header{display:flex;flex-direction:column;gap:12px;border-bottom:2px solid var(--court);padding-bottom:20px}
+section{display:flex;flex-direction:column;gap:14px}
+.nums{display:grid;gap:12px}
+.num{display:grid;grid-template-columns:7.2rem 1fr;gap:14px;align-items:baseline;padding:14px 0;border-top:1px solid var(--line)}
+.num:first-child{border-top:none}
+.num b{font-family:var(--display);font-weight:400;font-size:1.9rem;color:var(--court);font-variant-numeric:tabular-nums;line-height:1}
+.num span{min-width:0}
+.bars{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.bar{display:grid;grid-template-columns:5.5rem 1fr 3rem;gap:10px;align-items:center;font-size:.9rem}
+.track{height:12px;background:var(--courtSoft);border-radius:2px;overflow:hidden}
+.fill{height:100%;background:var(--court)}
+.fill.dim{background:var(--muted)}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right;font-weight:700}
+.scene{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.timeline{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative}
+.step{display:flex;flex-direction:column;gap:4px;border-top:3px solid var(--court);padding-top:8px;min-width:0}
+.step.lost{border-color:var(--whistle)}
+.step t{font-family:var(--display);font-size:1.25rem;font-variant-numeric:tabular-nums}
+.step small{color:var(--muted);font-size:.82rem;line-height:1.45}
+.todo{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.todo li{display:grid;grid-template-columns:2.2rem 1fr;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+.todo .n{font-family:var(--display);font-size:1.6rem;color:var(--court);line-height:1}
+.todo strong{display:block;font-size:1.05rem;margin-bottom:4px}
+.todo p{color:var(--muted);font-size:.95rem}
+.todo .src{display:inline-block;margin-top:8px;font-size:.75rem;letter-spacing:.04em;padding:2px 8px;border-radius:2px;background:var(--courtSoft);color:var(--court);font-weight:700}
+.todo .src.coach{background:var(--whistleSoft);color:var(--fg)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cmp div{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cmp b{font-family:var(--display);font-weight:400;font-size:1.6rem;color:var(--court);font-variant-numeric:tabular-nums}
+.cmp .ours-n{color:var(--whistle);margin-top:8px}
+.cmp small{color:var(--muted);font-size:.82rem}
+.check{background:var(--whistleSoft);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.check b{font-weight:700}
+footer{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:16px}
+a{color:var(--court)}
+@media (max-width:420px){.num{grid-template-columns:1fr;gap:4px}.bar{grid-template-columns:4.6rem 1fr 2.6rem}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">선수 교육 자료 1 · 읽는 데 5분</div>
+    <p style="margin:0 0 12px"><a href="/" style="color:var(--muted);font-size:14px">← pitch-note</a></p>
+<h1>공 뺏긴 직후 5초</h1>
+    <p class="lead">공을 뺏긴 순간이 다시 골을 넣기 가장 좋은 순간이에요. 상대는 아직 공격 대형이 아니고, 우리는 이미 상대 골대 가까이에 있으니까요.</p>
+    <p class="meta">레버쿠젠 2023/24 분데스리가 34경기 (무패 우승 시즌) 경기 기록으로 확인했어요.</p>
+  </header>
+
+  <section>
+    <h2>데이터가 보여준 것</h2>
+    <div class="nums">
+      <div class="num"><b>5골 중 1골</b><span>레버쿠젠 리그 86골 중 18골은 상대 공을 뺏고 <strong>15초 안에</strong> 넣은 골이에요. 우리 기록으로는 득점 유형 <strong>'역습'</strong>이에요.</span></div>
+      <div class="num"><b>5실점 중 1실점</b><span>무패 팀도 24실점 중 5실점은 공을 뺏기고 15초 안에 먹었어요. 우리 기록으로는 실점 원인 <strong>'전환 실수'</strong>예요.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>장면: 무패를 지킨 1초</h2>
+    <div class="scene">
+      <p class="meta">2024년 4월 27일 레버쿠젠 vs 슈투트가르트, 1-2로 지던 후반 추가시간 96분</p>
+      <div class="timeline">
+        <div class="step lost"><t>0초</t><small>비르츠 크로스를 잉카피에가 박스 앞에서 놓침</small></div>
+        <div class="step"><t>1초</t><small>바로 옆에 있던 안드리히가 공을 주움</small></div>
+        <div class="step"><t>1초</t><small>그 자리에서 슈팅, 2-2 동점골</small></div>
+      </div>
+      <p>크로스가 올라갈 때 안드리히는 박스 앞에 남아 <strong>"뺏기면 내가 줍는다"</strong> 자리에 있었어요.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>다음 경기에 해 볼 것 3개</h2>
+    <ol class="todo">
+      <li><span class="n">1</span><div><strong>뺏긴 사람이 1번 수비수</strong><p>뺏기면 아쉬워할 시간이 없어요. 그 자리에서 바로 돌아서서 공 가진 선수에게 붙어요. 풋살 코트는 좁아서 1초면 닿아요.</p><span class="src">데이터에서</span></div></li>
+      <li><span class="n">2</span><div><strong>가장 가까운 한 명이 같이 들어가기</strong><p>두 명이 공을 가두고, 나머지 두 명은 상대가 제일 먼저 줄 패스 길 하나씩만 막아요. 공 쪽으로 다 같이 뛰지 않아요.</p><span class="src coach">감독 해석</span></div></li>
+      <li><span class="n">3</span><div><strong>5초 세고, 안 되면 내 자리로</strong><p>5초 안에 못 뺏으면 거기서 멈추고 빨리 수비 자리로 돌아가요. 늦게 따라가다 하는 파울이 제일 손해예요.</p><span class="src coach">감독 해석</span></div></li>
+    </ol>
+  </section>
+
+  <section class="ours">
+    <h2>우리 팀도 같은 방법으로</h2>
+    <p>프로 경기에서 센 것과 똑같이, 우리가 이미 기록하는 태그로 셉니다.</p>
+    <div class="cmp">
+      <div><span class="meta">득점 중 '역습'</span><b>21%</b><small>레버쿠젠 (18/86)</small><b class="ours-n">?</b><small>우리 팀, 3경기 뒤</small></div>
+      <div><span class="meta">실점 중 '전환 실수'</span><b>21%</b><small>레버쿠젠 (5/24)</small><b class="ours-n">?</b><small>우리 팀, 3경기 뒤</small></div>
+    </div>
+    <p class="meta">'역습'이 많아지고 '전환 실수'가 줄면, 뺏긴 직후 5초를 잘하고 있다는 뜻이에요.</p>
+  </section>
+
+  <div class="check">
+    <b>경기 끝나고 스스로 체크</b>
+    <p>오늘 공을 뺏겼을 때 5초 안에 다시 뺏으러 간 적이 몇 번이었나요? 기록 노트 '다음 포인트'에 한 줄로 적어 주세요.</p>
+  </div>
+
+  <footer>
+    <p>데이터: <a href="https://github.com/statsbomb/open-data" target="_blank" rel="noopener">StatsBomb Open Data</a> (비상업적 사용). 팀 교육용 자료예요.</p>
+    <p>기준: '역습'은 상대가 공을 가진 뒤 우리가 뺏고 15초 안에 넣은 골(세트피스·PK 제외), '전환 실수'는 반대로 우리가 뺏기고 15초 안에 먹은 골이에요.</p>
+  </footer>
+</div>
