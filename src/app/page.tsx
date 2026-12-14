@@ -8,30 +8,33 @@ import { getRole, type Role } from "@/lib/role";
 // 홈: 누구나 보는 공개 콘텐츠가 중심, 로그인은 오른쪽 위에 작게.
 // 로그인하면 바로 아래에 역할별 메뉴 (정현님 12/14).
 
+// 비선출 감독에게 필요한 것 순서 (정현님 12/14 컨셉): 경기 보는 눈 → 선수에게 말 걸기 → 인원 챙기기 → 선수 자기 기록
 const FEATURES = [
   {
-    title: "참여 투표",
-    body: "감독이 경기를 잡으면 선수 화면 맨 위에 참여·미참여. 누르면 감독 출석 체크에 바로 들어가요.",
+    title: "경기를 보는 눈",
+    body: "쿼터별 골·실점에 득점 방식, 실점 원인, 그때 코트 위 4명까지 5분이면 적어요. 쌓이면 어디서 넣고 어디서 먹는지, 어떤 조합이 강한지 보여요.",
+    links: [
+      { href: "/demo/record", label: "기록 화면 보기" },
+      { href: "/demo", label: "감독 화면 보기" },
+    ],
+  },
+  {
+    title: "선수에게 건네는 한 마디",
+    body: "경기 전엔 선수마다 요구 한 줄, 경기 후엔 선수 소감에 답장. 단톡방이 아니라 그 선수에게만 가요.",
+    links: [
+      { href: "/demo/talk", label: "주고받아 보기" },
+      { href: "/demo/m/m6", label: "선수 경기 화면 보기" },
+    ],
+  },
+  {
+    title: "누가 오는지 미리",
+    body: "경기를 잡으면 선수 화면 맨 위에 참여·미참여. 답이 출석 체크에 바로 모여요.",
     links: [{ href: "/demo/vote", label: "투표해 보기" }],
   },
   {
-    title: "경기 후 5분 기록",
-    body: "쿼터별 골·실점, 득점 유형과 실점 원인, 그때 코트 위에 있던 선수까지. 쌓이면 우리 팀이 어디서 넣고 어디서 먹는지 보여요.",
-    links: [{ href: "/demo/record", label: "기록 화면 보기" }],
-  },
-  {
-    title: "감독과 선수 1:1",
-    body: "경기 전엔 선수마다 요구 사항 한 줄, 경기 후엔 선수 소감에 감독 한 마디. 단톡방이 아니라 그 선수에게만 가요.",
-    links: [{ href: "/demo/talk", label: "주고받아 보기" }],
-  },
-  {
-    title: "지금 필요한 것만",
-    body: "데이터는 많이 모으고 화면에는 다음 경기 포인트 몇 개만. 선수는 자기 기록과 감독님 한 마디만 봐요.",
-    links: [
-      { href: "/demo", label: "감독 화면 보기" },
-      { href: "/demo/m/m6", label: "선수 경기 화면 보기" },
-      { href: "/demo/player", label: "선수 통계 보기" },
-    ],
+    title: "선수는 자기 기록만",
+    body: "순위 비교 없이 내 출전·골·어시와 내가 뛸 때 팀이 넣은 골. 다음 경기 포인트 몇 개만 봐요.",
+    links: [{ href: "/demo/player", label: "선수 통계 보기" }],
   },
 ];
 
@@ -105,18 +108,18 @@ export default async function Home() {
       )}
 
       <h1 className="mt-8 text-3xl leading-tight font-bold">
-        이번 주 경기,
+        선수 출신이 아니어도,
         <br />
-        우리 팀이 같이 준비해요.
+        감독할 수 있게.
       </h1>
       <p className="mt-3 text-muted">
-        아마추어 풋살팀 감독과 선수를 위한 팀 운영 공간. 참가 응답, 작전판과 세트피스 약속, 경기 기록과 소감까지 단톡방에 흩어지던 것을 한
-        곳에서 챙겨요.
+        전술을 배운 적 없는 아마추어 풋살팀 감독을 위해. 프로 경기로 전술을 쉬운 말로 배우고, 우리 경기를 보는 눈을 기르고, 선수에게 한 마디
+        건네는 것까지 도와요.
       </p>
 
       <section className="mt-8">
-        <h2 className="font-semibold">프로 경기에서 배우기</h2>
-        <p className="mt-1 text-sm text-muted">프로 데이터로 분석하고, 우리 팀이 기록하는 태그로 다시 세어 봐요.</p>
+        <h2 className="font-semibold">전술, 프로 경기로 쉽게 배우기</h2>
+        <p className="mt-1 text-sm text-muted">축구 유형마다 프로 한 팀을 쉬운 말로 풀었어요. 글 끝에서 그 유형대로 우리 선수들이 움직이는 시뮬레이션을 해 봐요.</p>
         <ul className="mt-2 space-y-2">
           {LEARN.map((l) => (
             <li key={l.href}>
@@ -131,7 +134,7 @@ export default async function Home() {
       </section>
 
       <section className="mt-8 space-y-2">
-        <h2 className="font-semibold">이런 걸 해요</h2>
+        <h2 className="font-semibold">감독 일, 이렇게 도와요</h2>
         {FEATURES.map((f, i) => (
           <div key={f.title} className="card p-4">
             <p className="font-semibold">
