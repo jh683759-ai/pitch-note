@@ -11,14 +11,20 @@ const FEATURES = [
   {
     title: "경기 후 5분 기록",
     body: "출석, 골·실점, 득점 유형과 실점 원인, 그때 코트 위에 있던 선수까지. 쌓이면 우리 팀이 어디서 넣고 어디서 먹는지 보여요.",
+    links: [{ href: "/demo/record", label: "기록 화면 보기" }],
   },
   {
     title: "지금 필요한 것만",
     body: "데이터는 많이 모으고 화면에는 다음 경기 포인트 몇 개만. 선수는 자기 기록과 감독님 한 마디만 봐요.",
+    links: [
+      { href: "/demo", label: "감독 화면 보기" },
+      { href: "/demo/m/m6", label: "선수 경기 화면 보기" },
+    ],
   },
   {
     title: "작전판 시뮬레이션",
     body: "팀의 축구 유형을 고르면 공격·수비·전환 장면이 단계별로 움직여요. 킥인·코너 세트피스 약속도 같이.",
+    links: [{ href: "/demo/tactics", label: "시뮬레이션 해 보기" }],
   },
 ];
 
@@ -147,6 +153,13 @@ export default async function Home() {
               {f.title}
             </p>
             <p className="mt-1 text-sm text-muted">{f.body}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {f.links.map((l) => (
+                <Link key={l.href} href={l.href} className="inline-flex min-h-9 items-center rounded-full border border-pitch px-3 text-sm font-medium text-pitch">
+                  {l.label} →
+                </Link>
+              ))}
+            </div>
           </div>
         ))}
       </section>

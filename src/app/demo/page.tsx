@@ -15,6 +15,9 @@ export default function DemoHome() {
 
   return (
     <main className="space-y-4">
+      <Link href="/" className="inline-flex min-h-10 items-center text-sm text-muted">
+        ← 처음으로
+      </Link>
       <h1 className="text-2xl font-bold">{DEMO_TEAM}</h1>
 
       {focus.length > 0 && (
