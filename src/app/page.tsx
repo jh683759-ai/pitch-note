@@ -21,11 +21,6 @@ const FEATURES = [
       { href: "/demo/m/m6", label: "선수 경기 화면 보기" },
     ],
   },
-  {
-    title: "작전판 시뮬레이션",
-    body: "팀의 축구 유형을 고르면 공격·수비·전환 장면이 단계별로 움직여요. 킥인·코너 세트피스 약속도 같이.",
-    links: [{ href: "/demo/tactics", label: "시뮬레이션 해 보기" }],
-  },
 ];
 
 const LEARN = [
