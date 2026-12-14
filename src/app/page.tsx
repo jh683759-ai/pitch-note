@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { InstallApp } from "@/components/install-app";
-import { COACH_STYLES } from "@/lib/tactics";
+import { COACH_STYLES, coachStyle } from "@/lib/tactics";
+import { LEARN } from "@/lib/learn";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
 
@@ -23,13 +24,6 @@ const FEATURES = [
   },
 ];
 
-const LEARN = [
-  { href: "/learn/counterpress-5s.html", title: "공 뺏긴 직후 5초", sub: "레버쿠젠 23/24 전환 분석" },
-  { href: "/learn/low-block-atm.html", title: "적게 주고, 먼저 넣고, 지킨다", sub: "아틀레티코 15/16 실리 축구 분석" },
-  { href: "/learn/counter-leicester.html", title: "공 없이, 빠르게 이긴다", sub: "레스터 15/16 역습 우승 분석" },
-  { href: "/learn/unbeaten-arsenal.html", title: "먼저 맞아도, 지지 않는다", sub: "아스널 03/04 무패 우승 분석" },
-  { href: "/learn/possession-barca.html", title: "공을 놓지 않으면, 덜 맞는다", sub: "바르사 10/11 점유 축구 분석" },
-];
 
 const MENUS: Partial<Record<Role, { label: string; links: { href: string; label: string }[] }>> = {
   coach: {
@@ -136,6 +130,9 @@ export default async function Home() {
               <a href={l.href} className="card block p-4">
                 <p className="font-medium">{l.title}</p>
                 <p className="text-sm text-muted">{l.sub}</p>
+                {l.styles[0] && (
+                  <p className="mt-1 text-xs font-medium text-pitch">시뮬레이션 · {coachStyle(l.styles[0].id)?.kind}</p>
+                )}
               </a>
             </li>
           ))}

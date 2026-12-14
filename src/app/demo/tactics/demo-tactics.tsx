@@ -5,6 +5,7 @@ import { COACH_STYLES } from "@/lib/tactics";
 import { DEMO_PLAYERS, DEMO_STYLE } from "@/lib/demo";
 import { StyleSim, StyleSummary } from "@/components/style-sim";
 import { TeamSetPlays } from "@/components/team-set-plays";
+import { learnFor } from "@/lib/learn";
 
 // 데모: 유형을 골라 보기만 (저장 없음)
 export function DemoTactics({ initialStyle }: { initialStyle?: string }) {
@@ -28,6 +29,21 @@ export function DemoTactics({ initialStyle }: { initialStyle?: string }) {
           ))}
         </div>
         <StyleSummary styleId={style} />
+        {learnFor(style).length > 0 && (
+          <div className="border-t border-line pt-3">
+            <p className="text-xs font-semibold text-pitch">프로 경기에서 배우기</p>
+            <ul className="mt-1 space-y-1">
+              {learnFor(style).map((l) => (
+                <li key={l.href}>
+                  <a href={l.href} className="text-sm font-medium underline underline-offset-2">
+                    {l.title}
+                  </a>
+                  <span className="text-xs text-muted"> · {l.sub} · {l.why}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
       <section className="card space-y-2 p-4">
         <h2 className="font-semibold">시뮬레이션</h2>

@@ -60,6 +60,8 @@ section{display:flex;flex-direction:column;gap:14px}
 .cmp b{font-family:var(--display);font-weight:400;font-size:1.6rem;color:var(--court);font-variant-numeric:tabular-nums}
 .cmp .ours-n{color:var(--whistle);margin-top:8px}
 .cmp small{color:var(--muted);font-size:.82rem}
+.sim{border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.sim a{display:inline-block;background:var(--court);color:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;text-decoration:none;margin:0 6px 6px 0}
 .check{background:var(--whistleSoft);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
 .check b{font-weight:700}
 footer{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:16px}
@@ -119,6 +121,12 @@ a{color:var(--court)}
   <div class="check">
     <b>경기 끝나고 스스로 체크</b>
     <p>오늘 공을 뺏은 뒤 바로 앞으로 보낸 적이 있나요? 옆으로 돌리다 기회를 놓친 장면이 있었다면 경기 소감에 한 줄로 적어 주세요.</p>
+  </div>
+
+  <div class="sim">
+    <b>이 유형으로 시뮬레이션</b>
+    <p style="margin:0">축구 유형을 고르면 우리 선수들이 단계별로 어떻게 움직이는지 볼 수 있어요.</p>
+    <div><a href="/demo/tactics?style=simeone">실리 축구 시뮬레이션 해 보기 →</a></div>
   </div>
 
   <footer>
