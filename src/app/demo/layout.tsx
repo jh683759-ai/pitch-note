@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "데모 팀 · pitch-note",
@@ -15,9 +14,6 @@ export default function DemoLayout({ children }: { children: React.ReactNode }) 
           <span>
             <b className="text-pitch">데모 팀</b> · 가짜 데이터예요
           </span>
-          <Link href="/" className="shrink-0 text-muted">
-            소개로 →
-          </Link>
         </div>
         {children}
       </div>
