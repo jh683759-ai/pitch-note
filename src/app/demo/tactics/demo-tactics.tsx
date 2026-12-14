@@ -7,8 +7,8 @@ import { StyleSim, StyleSummary } from "@/components/style-sim";
 import { TeamSetPlays } from "@/components/team-set-plays";
 
 // 데모: 유형을 골라 보기만 (저장 없음)
-export function DemoTactics() {
-  const [style, setStyle] = useState(DEMO_STYLE);
+export function DemoTactics({ initialStyle }: { initialStyle?: string }) {
+  const [style, setStyle] = useState(initialStyle && COACH_STYLES.some((s) => s.id === initialStyle) ? initialStyle : DEMO_STYLE);
   const [players, setPlayers] = useState(DEMO_PLAYERS);
   return (
     <>
