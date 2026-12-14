@@ -3624,6 +3624,56 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       ...b.spots.filter((s) => o.ours[s.slot] && near(o.ours[s.slot], ballTo)).map((s) => s.slot),
     ]),
   );
+  const fin = new Map<number, Move>(
+    b.spots.map((s) => {
+      const t0 = spreadDef.get(s.slot) ?? capped.get(s.slot) ?? endPos(view, b, sit, s.slot, n);
+      // 겹침 비키기로 더 밀려도 한 단계 거리는 넘지 않게 (조금 겹치는 쪽이 순간이동보다 낫다)
+      const from = endPos(view, b, sit, s.slot, n);
+      const dd = Math.hypot(t0.x - from.x, (t0.y - from.y) * 1.5);
+      const t1 =
+        s.slot === 0 || (o.won && s.slot === o.main) || s.slot === tracker || dd <= STEP + 4
+          ? t0
+          : { x: clampPct(from.x + ((t0.x - from.x) * (STEP + 4)) / dd), y: clampPct(from.y + ((t0.y - from.y) * (STEP + 4)) / dd) };
+      // 12/11: 겹침 비키기로 밀려도 필드 선수는 골문 앞(y 88 아래)까지 안 간다. GK 바로 위면 한 줄 앞
+      const t = s.slot === 0 || t1.y <= 88 ? t1 : { x: t1.x, y: Math.abs(t1.x - 50) < 12 ? 81 : 88 };
+      return [s.slot, t];
+    }),
+  );
+  // 12/14 정현님: 앞에서 누르다 롱볼 한 번에 픽소 혼자 남는 1대1(공 가진 상대 앞 우리 수비 1명 이하)은 없게.
+  // ① 마지막 줄: 우리 필드 선수 중 가장 깊은 선수는 상대 필드 선수 가운데 가장 깊은 선수보다 늘 골문 쪽에 (픽소는 뒷공간을 지킨다)
+  // ② 공이 하프라인 근처(y 40)보다 내려오면 공보다 골문 쪽에 최소 두 명 (압박하는 한 명 + 받쳐 주는 한 명).
+  //    모자라면 가장 가까운 선수가 같이 뛰어 돌아온다 (롱볼은 공이 나는 동안 같이 뛴다 → 한 단계 50까지)
+  // 근거: FA 풋살 원칙(수비는 압박·받쳐 주기·균형, 깊이) https://community.thefa.com/coaching/futsal/b/game-guide/posts/what-are-the-principles-of-futsal
+  //       픽소 = 마지막 선수, 뒤에서 균형 https://www.5-a-side.com/tactics/futsal-formations/
+  //       FIFA 높은 압박도 뒤에 남는 선수로 롱볼에 대비 https://www.fifatrainingcentre.com/en/game/tournaments/fifa-futsal-world-cup/the-high-block-and-high-press.php
+  // [판단] 마지막 줄 6, 공보다 4 골문 쪽, 두 명, 50
+  if (!o.won) {
+    const fieldSlots = b.spots.filter((s) => s.slot !== 0).map((s) => s.slot);
+    const runTo = (slot: number, goal: Move) => {
+      const from = endPos(view, b, sit, slot, n);
+      const g = { x: clampPct(goal.x), y: Math.min(88, goal.y) };
+      const dd = Math.hypot(g.x - from.x, (g.y - from.y) * 1.5);
+      fin.set(slot, dd <= 50 ? g : { x: clampPct(from.x + ((g.x - from.x) * 50) / dd), y: clampPct(from.y + ((g.y - from.y) * 50) / dd) });
+    };
+    const deepOpp = opp.filter((_, i) => i !== 0).sort((a, z) => z.y - a.y)[0];
+    if (deepOpp && fieldSlots.length) {
+      const last = [...fieldSlots].sort((a, z) => fin.get(z)!.y - fin.get(a)!.y)[0];
+      if (fin.get(last)!.y < deepOpp.y + 6) runTo(last, { x: deepOpp.x + (50 - deepOpp.x) * 0.4, y: deepOpp.y + 6 });
+    }
+    if (ballTo.y >= 40) {
+      const need = Math.min(2, fieldSlots.length);
+      const behind = (sl: number) => fin.get(sl)!.y >= ballTo.y + 4;
+      const rest = fieldSlots.filter((sl) => !behind(sl)).sort((a, z) => fin.get(z)!.y - fin.get(a)!.y);
+      let have = fieldSlots.length - rest.length;
+      for (const sl of rest) {
+        if (have >= need) break;
+        const side = have === 0 ? 0 : ballTo.x < 50 ? 14 : -14;
+        runTo(sl, { x: ballTo.x + (50 - ballTo.x) * 0.4 + side, y: ballTo.y + 9 + have * 4 });
+        // 너무 멀어 못 돌아오면 다음 선수가 간다
+        if (behind(sl)) have++;
+      }
+    }
+  }
   return {
     ...b,
     extras: {
@@ -3638,16 +3688,7 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       const keep = s.moves.filter((m) => situationOf(m) !== sit);
       const mine = s.moves.filter((m) => situationOf(m) === sit);
       while (mine.length < n) mine.push({ ...endPos(view, b, sit, s.slot, mine.length), sit, ...(mine.length ? { chain: true } : {}) });
-      const t0 = spreadDef.get(s.slot) ?? capped.get(s.slot) ?? endPos(view, b, sit, s.slot, n);
-      // 겹침 비키기로 더 밀려도 한 단계 거리는 넘지 않게 (조금 겹치는 쪽이 순간이동보다 낫다)
-      const from = endPos(view, b, sit, s.slot, n);
-      const dd = Math.hypot(t0.x - from.x, (t0.y - from.y) * 1.5);
-      const t1 =
-        s.slot === 0 || (o.won && s.slot === o.main) || s.slot === tracker || dd <= STEP + 4
-          ? t0
-          : { x: clampPct(from.x + ((t0.x - from.x) * (STEP + 4)) / dd), y: clampPct(from.y + ((t0.y - from.y) * (STEP + 4)) / dd) };
-      // 12/11: 겹침 비키기로 밀려도 필드 선수는 골문 앞(y 88 아래)까지 안 간다. GK 바로 위면 한 줄 앞
-      const t = s.slot === 0 || t1.y <= 88 ? t1 : { x: t1.x, y: Math.abs(t1.x - 50) < 12 ? 81 : 88 };
+      const t = fin.get(s.slot)!;
       return { ...s, moves: [...keep, ...mine, { x: t.x, y: t.y, sit, ...(n > 0 ? { chain: true } : {}) }] };
     }),
   };
