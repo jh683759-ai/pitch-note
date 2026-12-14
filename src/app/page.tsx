@@ -108,12 +108,12 @@ export default async function Home() {
       )}
 
       <h1 className="mt-8 text-3xl leading-tight font-bold">
-        축구를 배운 적 없어도,
+        데이터로 보는
         <br />
-        깊게 알 수 있게.
+        우리 팀의 성장.
       </h1>
       <p className="mt-3 text-muted">
-        선수 출신이 아니어도 괜찮아요. 프로 경기로 전술을 쉬운 말로 배우고, 우리 팀 경기를 기록하며 경기를 보는 눈을 길러요.
+        매 경기 몇 분만 기록하면, 우리 팀이 어디서 넣고 어디서 먹는지, 나는 어떻게 늘고 있는지 숫자로 보여요. 축구를 전문적으로 배우지 않았어도 괜찮아요.
       </p>
 
       <section className="mt-8">
