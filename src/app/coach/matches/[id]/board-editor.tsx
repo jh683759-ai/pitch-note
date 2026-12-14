@@ -520,7 +520,7 @@ export function BoardEditor({
   // 상대가 골문 앞까지 와서 슛하는 순간 (판에 빨간 슛 선 → GK가 잡으면 공격으로)
   const oppShot = oppSim && !wonNow && oppShootsNow(bb, sit);
   const shotKind = oppShot ? oppShotKind(bb, sit) : null;
-  // 12/14: 골문 앞 슛이라도 우리 선수가 붙어 있으면(14 안) 각을 좁힌 어려운 슛
+  // 12/14: 골문 앞 슛이라도 우리 선수가 붙어 있으면(18 안) 각을 좁힌 어려운 슛
   const shotMarked =
     shotKind === "close" &&
     !!storedBall.length &&
@@ -528,7 +528,7 @@ export function BoardEditor({
       if (s.slot === 0) return false;
       const p = endPos(view, bb, sit, s.slot, built);
       const q = storedBall.at(-1)!;
-      return Math.hypot(p.x - q.x, (p.y - q.y) * 1.5) < 14;
+      return Math.hypot(p.x - q.x, (p.y - q.y) * 1.5) < 18;
     });
   const passes = passSegments(ball)
     .map((p, i, all) => ({ ...p, step: i + 1, ...(oppSim && !(wonNow && i === all.length - 1) ? { color: "#ef4444" } : {}) }))

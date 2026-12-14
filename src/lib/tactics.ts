@@ -82,6 +82,8 @@ export type Extras = {
   prevPass?: BySit;
   /** 수비 시뮬레이션: 막힌 상대가 어려운 슛을 찬 단계 (공 경로 길이 at일 때만 유효). far = 먼 거리, wide = 측면 좁은 각도 */
   oppShot?: Partial<Record<Situation, { at: number; kind: "far" | "wide" }>>;
+  /** 수비 시뮬레이션: 상대가 직접 몰고 들어온 단계 (공 경로 길이 at). 몰고 들어오기는 한 번까지 */
+  oppCarry?: Partial<Record<Situation, { at: number }>>;
 };
 
 /** 선수 사이 간격. 정현님 12/4: 수비는 좁게 등 상황마다 고른다 */
@@ -2783,6 +2785,8 @@ export type DefOption = {
   result: string;
   /** 막힌 상대가 어려운 슛을 찼다 (12/14) */
   shot?: "far" | "wide";
+  /** 상대가 직접 몰고 들어왔다 (12/14) */
+  carry?: boolean;
 };
 
 export const DEF_WHY: Record<DefKey, string> = {
@@ -3169,7 +3173,8 @@ export function defendOptions(
   const openOf = (exclude: Move[], need = 0, skip = -1) => {
     const cands = opp
       .map((o, i) => ({ o, i }))
-      .filter(({ i, o }) => i !== hi && i !== 0 && i !== skip && (!inOurHalf || o.y >= B.y - 4))
+      // 12/14 정현님(수비는 상대를 계속 불리하게): 골문 앞(약 15m 안, y 60 아래)으로 가는 패스 길은 우리 블록이 닫고 있다 → 그 안의 선수에게는 못 준다
+      .filter(({ i, o }) => i !== hi && i !== 0 && i !== skip && (!inOurHalf || (o.y >= B.y - 4 && o.y < 60)))
       .filter(({ o }) => freeOf(o, exclude) >= need);
     const score = ({ o }: { o: Move }) => freeOf(o, exclude) + o.y * 0.3;
     return cands.sort((a, z) => score(z) - score(a))[0];
@@ -3223,6 +3228,12 @@ export function defendOptions(
   const intoFront = (o: Move): Move => ({ x: o.x, y: clampPct(Math.max(o.y + 4, Math.min(ourFront - 10, o.y + 20))) });
   // 바로 전 단계에 상대가 이미 뒤로 돌렸나 (12/11: 백패스만 끝없이 반복되던 것)
   const seq = [...(b.extras.prevPass?.[sit] ?? []), ...ball];
+  // 12/14: 바로 전 단계에 상대가 몰고 들어왔나. 몰고 들어오기는 한 번까지, 또 몰면 붙어 있던 선수가 뺏는다
+  const prevB = seq.length >= 2 ? seq[seq.length - 2] : null;
+  const carriedBefore =
+    b.extras.oppCarry?.[sit]?.at === ball.length ||
+    (!!prevB && B.y - prevB.y >= 4 && B.y - prevB.y <= 8 && Math.abs(B.x - prevB.x) < 8);
+  const stealAt: Move = { x: B.x, y: clampPct(B.y + 3) };
   const backedUp = seq.length >= 2 && seq[seq.length - 1].y < seq[seq.length - 2].y - 3;
   const out: DefOption[] = [];
   const wide = Bc.col === 0 || Bc.col === GRID_COLS - 1;
@@ -3311,10 +3322,27 @@ export function defendOptions(
         ? field
             .filter((s) => s.slot !== p1.slot)
             .map((s) => ({ s, m: ours0[s.slot] ?? ours.get(s.slot)! }))
-            .filter(({ s, m }) => d(m, to) < 18 && d(ours.get(s.slot)!, to) < 34)
+            // 12/14: 끊으려면 공 쪽(패스 길)에 있어야 한다. 받는 사람 뒤(골문 쪽)에 붙은 사람 마크는 뒤·옆 패스(압박 신호)일 때만 받는 순간 뺏는다.
+            // 앞으로 준 패스는 등지고 받아 버틴다 → 사람 대 사람 압박도 매번 성공하지 않는다 (정현님: 알론소가 늘 뺏고 끝남)
+            // 근거: 압박 신호 = 뒤로 준 패스·등지고 받는 선수 (Sportplan pressing triggers) https://www.sportplan.net/drills/Football/trends/pressing-triggers-winning-ball-back-2025-01.jsp
+            .filter(({ s, m }) => {
+              const lane = { x: to.x + (B.x - to.x) * 0.25, y: to.y + (B.y - to.y) * 0.25 };
+              return (d(m, lane) < 10 || (d(m, to) < 9 && to.y <= B.y + 4)) && d(ours.get(s.slot)!, to) < 34;
+            })
             .sort((a, z) => d(a.m, to) - d(z.m, to))[0]
         : undefined;
-      const cut = cutter && to ? { x: clampPct(to.x + (B.x - to.x) * 0.25), y: clampPct(to.y + (B.y - to.y) * 0.25) } : null;
+      const cut0 = cutter && to ? { x: clampPct(to.x + (B.x - to.x) * 0.25), y: clampPct(to.y + (B.y - to.y) * 0.25) } : null;
+      // 12/14 정현님(수비 끝은 어려운 슛이거나 뺏거나, 상대를 계속 불리하게): 줄 곳이 없는 상대에게
+      // ① 가까이(16 안) 두 번째 선수가 있으면 둘이 같이 붙어 뺏는다 (2대1) ② 방금 한 번 몰고 들어온 상대가 또 몰면 붙어 있던 선수가 뺏는다.
+      // 몰고 들어오기는 한 번까지 — 상대가 단계마다 나아지지 않게 [판단] 16·한 번
+      // 근거: FIFA Training Centre 미드블록 압박(공 가까운 쪽 수적 우위) https://fifatrainingcentre.com/en/practice/futsal/block-3/defending-in-a-mid-block.php
+      const second = !r && inOurHalf ? field.filter((s) => s.slot !== p1.slot).find((s) => d(ours.get(s.slot)!, B) < 16) : undefined;
+      const steal = !r && inOurHalf && (second || carriedBefore) ? stealAt : null;
+      const cut = cut0 ?? steal;
+      if (steal) {
+        ours0[p1.slot] = steal;
+        if (second) ours0[second.slot] = { x: clampPct(B.x + inward * 8), y: clampPct(B.y + 2) };
+      }
       out.push({
         key: "press",
         name: "공 가진 사람 압박",
@@ -3325,9 +3353,14 @@ export function defendOptions(
         ball: cut ?? to ?? (inOurHalf && !shootZone ? carryIn : B),
         won: !!cut,
         shot: !cut && !r && shootZone ? shotKind() : undefined,
-        result: cut
-          ? "압박을 받아 급하게 준 패스를 우리가 끊었다"
-          : !r
+        carry: !cut && !r && inOurHalf && !shootZone,
+        result: steal
+          ? second
+            ? "줄 곳이 없는 상대에게 둘이 같이 붙어 뺏었다"
+            : "또 몰고 들어오던 상대를 붙어 있던 선수가 뺏었다"
+          : cut
+            ? "압박을 받아 급하게 준 패스를 우리가 끊었다"
+            : !r
             ? shootZone
               ? shotText("앞이 막히자 상대가")
               : inOurHalf
@@ -3406,7 +3439,7 @@ export function defendOptions(
         const cutAt = { x: clampPct(r.o.x + (B.x - r.o.x) * 0.3), y: clampPct(r.o.y + (B.y - r.o.y) * 0.3) };
         // 12/14: 우리 진영이면 뒤로 돌리지 않는다 — 다른 앞쪽 빈 선수에게, 없으면 슛
         const r2 = inOurHalf ? openOf([mid], 12, r.i) : undefined;
-        const react: { opp: Move[]; ball: Move; result: string; won?: boolean; shot?: "far" | "wide" } =
+        const react: { opp: Move[]; ball: Move; result: string; won?: boolean; shot?: "far" | "wide"; taker?: number; carry?: boolean } =
           backs >= 2 && d(ours.get(guard.slot)!, cutAt) < 34
             ? { opp: shiftOpp({}), ball: cutAt, result: "계속 막히자 상대가 억지로 넣은 패스를 끊었다", won: true }
             : inOurHalf
@@ -3414,7 +3447,9 @@ export function defendOptions(
                 ? { opp: shiftOpp({ [r2.i]: stepUp(r2.o, 4) }), ball: stepUp(r2.o, 4), result: "막힌 길을 피해 상대가 앞쪽 다른 선수에게 넣었다" }
                 : shootZone
                   ? { opp: shiftOpp({}), ball: B, result: shotText("줄 곳이 없자 상대가"), shot: shotKind() }
-                  : { opp: shiftOpp({ [hi]: carryIn }), ball: carryIn, result: "줄 곳이 없자 상대가 직접 몰고 들어왔다" }
+                  : carriedBefore && p1
+                    ? { opp: shiftOpp({}), ball: stealAt, result: "또 몰고 들어오던 상대를 붙어 있던 선수가 뺏었다", won: true, taker: p1.slot }
+                    : { opp: shiftOpp({ [hi]: carryIn }), ball: carryIn, result: "줄 곳이 없자 상대가 직접 몰고 들어왔다", carry: true }
             : backedUp || backs >= 2
               ? up
                 ? { opp: shiftOpp({ [r.i]: up }), ball: up, result: "뒤로 돌려도 길이 없자 상대가 다시 우리 앞까지 올라왔다" }
@@ -3428,28 +3463,38 @@ export function defendOptions(
           key: "cover",
           name: "패스 길 막기",
           how: "가장 위험한 받을 사람과 공 사이에 선다. 앞으로 못 주게",
-          ours: react.won ? { ...restBlock([guard.slot], cutAt), [guard.slot]: cutAt } : { ...restBlock([guard.slot], react.ball), [guard.slot]: mid },
-          main: guard.slot,
+          ours:
+            react.taker != null
+              ? { ...restBlock([react.taker], react.ball), [react.taker]: react.ball }
+              : react.won
+                ? { ...restBlock([guard.slot], cutAt), [guard.slot]: cutAt }
+                : { ...restBlock([guard.slot], react.ball), [guard.slot]: mid },
+          main: react.taker ?? guard.slot,
           opp: react.opp,
           ball: react.ball,
           won: !!react.won,
           shot: react.shot,
+          carry: react.carry,
           result: react.result,
         });
         // 가로채기: 받을 사람이 우리 선수와 가까우면
         // 내려와 있으면 상대가 우리 블록 앞으로 패스를 넣어야 해서 끊을 기회가 온다
         if (d(ours.get(guard.slot)!, r.o) < (low ? 34 : 26)) {
           const cut = { x: clampPct(r.o.x + (B.x - r.o.x) * 0.2), y: clampPct(r.o.y + (B.y - r.o.y) * 0.2) };
+          // 12/14: 공 쪽에서 출발해야 먼저 닿는다. 받는 사람 뒤에서 나가면 상대가 한발 먼저 받아 돌아선다 (늘 끊던 것) [판단] 12
+          const g0 = ours.get(guard.slot)!;
+          const first = d(g0, cut) < 12 && d(g0, B) <= d(r.o, B) + 4;
+          const recv = stepUp(r.o, 4);
           out.push({
             key: "intercept",
             name: "가로채기 노리기",
             how: "받을 사람 앞으로 먼저 나가 패스를 끊는다",
-            ours: { [guard.slot]: cut },
+            ours: first ? { [guard.slot]: cut } : { ...restBlock([guard.slot], recv), [guard.slot]: cut },
             main: guard.slot,
-            opp: shiftOpp({}),
-            ball: cut,
-            won: true,
-            result: "패스를 끊었다. 바로 역습",
+            opp: first ? shiftOpp({}) : shiftOpp({ [r.i]: recv }),
+            ball: first ? cut : recv,
+            won: first,
+            result: first ? "패스를 끊었다. 바로 역습" : "먼저 나갔지만 상대가 한발 먼저 받아 돌아섰다. 나머지가 뒤를 받친다",
           });
         }
       }
@@ -3469,7 +3514,20 @@ export function defendOptions(
         .map((o, i) => ({ o, i }))
         .filter(({ i, o }) => i !== hi && i !== 0 && o.y < ourFront)
         .sort((a, z) => z.o.y - a.o.y)[0];
-      out.push({
+      // 12/14: 이미 한 번 몰고 들어온 상대가 또 오면 블록 앞줄(가장 가까운 선수)이 붙어 뺏는다
+      const blockSteal = inOurHalf && !shootZone && carriedBefore && !!p1;
+      if (blockSteal) out.push({
+        key: "block",
+        name: "내려서 지키기",
+        how: "모두 한 줄 내려와 가운데를 좁힌다. 앞 공간은 내준다",
+        ours: { ...ourMoves, [p1!.slot]: stealAt },
+        main: p1!.slot,
+        opp: shiftOpp({}),
+        ball: stealAt,
+        won: true,
+        result: "또 몰고 들어오던 상대를 블록 앞줄이 붙어 뺏었다",
+      });
+      else out.push({
         key: "block",
         name: "내려서 지키기",
         how: "모두 한 줄 내려와 가운데를 좁힌다. 앞 공간은 내준다",
@@ -3481,6 +3539,7 @@ export function defendOptions(
         ball: shootZone ? B : inOurHalf ? carryIn : side ? intoFront(side.o) : B,
         won: false,
         shot: shootZone ? shotKind() : undefined,
+        carry: !shootZone && inOurHalf,
         result: shootZone
           ? shotText("골문 앞이 닫히자 상대가 우리 수비 줄 앞에서")
           : inOurHalf
@@ -3538,10 +3597,32 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       return [s.slot, { x: clampPct(from.x + (goal.x - from.x) * k), y: clampPct(from.y + (goal.y - from.y) * k) }];
     }),
   );
+  // 12/14 정현님: GK와 1대1(아무도 안 붙은 골문 앞 슛)은 수비 실패. 공이 골문 앞(아래 두 줄)으로 오는데 아무도 붙어 있지 않으면
+  // 가장 가까운 필드 선수가 같이 뛰어 공과 골문 사이에 선다 (뒷공간 뛰는 선수는 따라간다). 같이 뛰는 거라 한 단계 50까지 [판단] 붙어 있다 = 18 안, 50
+  // 근거: FA 풋살 수비 기본기(공과 골문 사이, 앞에 둔다) https://community.thefa.com/coaching/futsal/b/resources/posts/futsals-core-skills-defending-
+  const tracker = (() => {
+    if (o.won || ballTo.y < (100 * (GRID_ROWS - 2)) / GRID_ROWS) return null;
+    const field = b.spots.filter((s) => s.slot !== 0);
+    const dist = (p: Move) => Math.hypot(p.x - ballTo.x, (p.y - ballTo.y) * 1.5);
+    if (field.some((s) => dist(capped.get(s.slot)!) < 18)) return null;
+    const goalSideAt = { x: clampPct(ballTo.x + (50 - ballTo.x) * 0.3), y: Math.min(88, ballTo.y + 7) };
+    const pick = [...field].sort((a, z) => dist(endPos(view, b, sit, a.slot, n)) - dist(endPos(view, b, sit, z.slot, n)))[0];
+    if (!pick) return null;
+    const from = endPos(view, b, sit, pick.slot, n);
+    const dd = Math.hypot(goalSideAt.x - from.x, (goalSideAt.y - from.y) * 1.5);
+    const k = dd <= 50 ? 1 : 50 / dd;
+    capped.set(pick.slot, { x: clampPct(from.x + (goalSideAt.x - from.x) * k), y: clampPct(from.y + (goalSideAt.y - from.y) * k) });
+    return pick.slot;
+  })();
   // 압박하는 선수·뺏는 선수는 그대로, 나머지 우리 선수끼리 겹치면 비킨다
   const spreadDef = spreadOurs(
     capped,
-    new Set([0, o.main, ...b.spots.filter((s) => o.ours[s.slot] && near(o.ours[s.slot], ballTo)).map((s) => s.slot)]),
+    new Set([
+      0,
+      o.main,
+      ...(tracker != null ? [tracker] : []),
+      ...b.spots.filter((s) => o.ours[s.slot] && near(o.ours[s.slot], ballTo)).map((s) => s.slot),
+    ]),
   );
   return {
     ...b,
@@ -3551,6 +3632,7 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       oppPath: { ...b.extras.oppPath, [sit]: [...path, opp] },
       cards: { ...b.extras.cards, [sit]: undefined },
       oppShot: { ...b.extras.oppShot, [sit]: o.shot && !o.won ? { at: ball.length + 1, kind: o.shot } : undefined },
+      oppCarry: { ...b.extras.oppCarry, [sit]: o.carry && !o.won ? { at: ball.length + 1 } : undefined },
     },
     spots: b.spots.map((s) => {
       const keep = s.moves.filter((m) => situationOf(m) !== sit);
@@ -3561,7 +3643,7 @@ export function applyDefOption(b: Board, sit: Situation, view: { slot: number; x
       const from = endPos(view, b, sit, s.slot, n);
       const dd = Math.hypot(t0.x - from.x, (t0.y - from.y) * 1.5);
       const t1 =
-        s.slot === 0 || (o.won && s.slot === o.main) || dd <= STEP + 4
+        s.slot === 0 || (o.won && s.slot === o.main) || s.slot === tracker || dd <= STEP + 4
           ? t0
           : { x: clampPct(from.x + ((t0.x - from.x) * (STEP + 4)) / dd), y: clampPct(from.y + ((t0.y - from.y) * (STEP + 4)) / dd) };
       // 12/11: 겹침 비키기로 밀려도 필드 선수는 골문 앞(y 88 아래)까지 안 간다. GK 바로 위면 한 줄 앞
