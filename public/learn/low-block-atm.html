@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>적게 주고 먼저 넣기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: 한 줄 기둥(모바일 우선). 위에서 아래로 "왜 → 장면 → 다음 경기에 할 것 3개" 순서. 코트 라인 느낌의 얇은 선만 장식으로 사용. */
+:root{
+  --bg:#f3f6f2; --surface:#ffffff; --fg:#17211b; --muted:#5b6a60; --line:#d3ddd5;
+  --court:#1f6b45; --courtSoft:#e1efe6; --whistle:#e0a100; --whistleSoft:#fbf1d4;
+  --display:"Black Han Sans","IBM Plex Sans KR",system-ui,sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101612; --surface:#18211b; --fg:#e7eee9; --muted:#9aaba0; --line:#2b3a30;
+  --court:#5fc48d; --courtSoft:#1d3427; --whistle:#f2c14b; --whistleSoft:#352c12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101612; --surface:#18211b; --fg:#e7eee9; --muted:#9aaba0; --line:#2b3a30;
+  --court:#5fc48d; --courtSoft:#1d3427; --whistle:#f2c14b; --whistleSoft:#352c12; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.65;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1,h2{font-family:var(--display);font-weight:400;line-height:1.25;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,8vw,2.8rem)}
+h2{font-size:1.35rem}
+p{margin:0}
+.eyebrow{font-size:.78rem;letter-spacing:.08em;color:var(--court);font-weight:700}
+.lead{font-size:1.1rem;color:var(--fg)}
+.meta{color:var(--muted);font-size:.88rem}
+header{display:flex;flex-direction:column;gap:12px;border-bottom:2px solid var(--court);padding-bottom:20px}
+section{display:flex;flex-direction:column;gap:14px}
+.nums{display:grid;gap:12px}
+.num{display:grid;grid-template-columns:7.2rem 1fr;gap:14px;align-items:baseline;padding:14px 0;border-top:1px solid var(--line)}
+.num:first-child{border-top:none}
+.num b{font-family:var(--display);font-weight:400;font-size:1.9rem;color:var(--court);font-variant-numeric:tabular-nums;line-height:1}
+.num span{min-width:0}
+.bars{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.bar{display:grid;grid-template-columns:5.5rem 1fr 3rem;gap:10px;align-items:center;font-size:.9rem}
+.track{height:12px;background:var(--courtSoft);border-radius:2px;overflow:hidden}
+.fill{height:100%;background:var(--court)}
+.fill.dim{background:var(--muted)}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;text-align:right;font-weight:700}
+.scene{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.timeline{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative}
+.step{display:flex;flex-direction:column;gap:4px;border-top:3px solid var(--court);padding-top:8px;min-width:0}
+.step.lost{border-color:var(--whistle)}
+.step t{font-family:var(--display);font-size:1.25rem;font-variant-numeric:tabular-nums}
+.step small{color:var(--muted);font-size:.82rem;line-height:1.45}
+.todo{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.todo li{display:grid;grid-template-columns:2.2rem 1fr;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px}
+.todo .n{font-family:var(--display);font-size:1.6rem;color:var(--court);line-height:1}
+.todo strong{display:block;font-size:1.05rem;margin-bottom:4px}
+.todo p{color:var(--muted);font-size:.95rem}
+.todo .src{display:inline-block;margin-top:8px;font-size:.75rem;letter-spacing:.04em;padding:2px 8px;border-radius:2px;background:var(--courtSoft);color:var(--court);font-weight:700}
+.todo .src.coach{background:var(--whistleSoft);color:var(--fg)}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.cmp div{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cmp b{font-family:var(--display);font-weight:400;font-size:1.6rem;color:var(--court);font-variant-numeric:tabular-nums}
+.cmp .ours-n{color:var(--whistle);margin-top:8px}
+.cmp small{color:var(--muted);font-size:.82rem}
+.check{background:var(--whistleSoft);border-radius:6px;padding:16px 18px;display:flex;flex-direction:column;gap:6px}
+.check b{font-weight:700}
+footer{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:16px}
+a{color:var(--court)}
+@media (max-width:420px){.num{grid-template-columns:1fr;gap:4px}.bar{grid-template-columns:4.6rem 1fr 2.6rem}}
+</style>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">선수 교육 자료 2 · 읽는 데 5분</div>
+    <p style="margin:0 0 12px"><a href="/" style="color:var(--muted);font-size:14px">← pitch-note</a></p>
+<h1>적게 주고, 먼저 넣고, 지킨다</h1>
+    <p class="lead">공을 덜 가져도 이길 수 있어요. 상대에게 쉬운 슈팅을 주지 않고, 한 골을 먼저 넣으면 경기는 우리 쪽으로 기울어요.</p>
+    <p class="meta">아틀레티코 마드리드 2015/16 라리가 38경기 (38경기 18실점) 경기 기록으로 확인했어요.</p>
+  </header>
+
+  <section>
+    <h2>데이터가 보여준 것</h2>
+    <div class="nums">
+      <div class="num"><b>24 / 38</b><span>38경기 중 24경기를 <strong>무실점</strong>으로 끝냈어요. 3경기 중 2경기는 한 골도 안 줬어요.</span></div>
+      <div class="num"><b>26 / 30</b><span><strong>먼저 골을 넣은</strong> 30경기 중 26경기를 안 졌어요(25승 1무).</span></div>
+      <div class="num"><b>4골 중 1골</b><span>63골 중 16골은 <strong>코너·킥인·프리킥 직후 10초 안에</strong> 나왔어요. 약속된 한 번이 경기를 끝냈어요.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>장면: 공 33%로 이긴 원정</h2>
+    <div class="scene">
+      <p class="meta">2016년 2월 27일 레알 마드리드 0-1 아틀레티코, 레알 홈</p>
+      <div class="timeline">
+        <div class="step lost"><t>33%</t><small>아틀레티코 패스 비율. 공은 레알이 두 배 더 가졌음</small></div>
+        <div class="step lost"><t>15번</t><small>레알 슈팅. 다 합쳐 기대 득점 0.8골, 한 번당 0.05골</small></div>
+        <div class="step"><t>52분</t><small>킥인(스로인)에서 시작한 공격으로 그리즈만 1골, 1-0 승</small></div>
+      </div>
+      <p>레알에게 슈팅은 줬지만 <strong>쉬운 슈팅</strong>은 안 줬어요. 시즌 내내 상대 슈팅의 절반은 박스 밖에서 나왔어요.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>다음 경기에 해 볼 것 3개</h2>
+    <ol class="todo">
+      <li><span class="n">1</span><div><strong>골대 앞 가운데는 비우지 않기</strong><p>멀리서 차는 슈팅은 줘도 괜찮아요. 골대 앞 가운데로 들어오는 패스와 드리블만 막아요. 수비 두 명은 항상 공과 골대 사이에 서요.</p><span class="src">데이터에서</span></div></li>
+      <li><span class="n">2</span><div><strong>먼저 넣으면 두 명은 공 뒤에</strong><p>1-0이 되면 공격은 두 명이, 나머지 두 명은 공보다 뒤에서 시작해요. 한 골 차를 지키는 게 두 번째 골보다 먼저예요.</p><span class="src coach">감독 해석</span></div></li>
+      <li><span class="n">3</span><div><strong>킥인·코너 약속 하나 만들기</strong><p>훈련 때 한 가지 패턴만 정해서 반복해요. 경기에서 킥인이나 코너가 나오면 그 패턴부터 써요.</p><span class="src">데이터에서</span></div></li>
+    </ol>
+  </section>
+
+  <section class="ours">
+    <h2>우리 팀도 같은 방법으로</h2>
+    <p>프로 경기에서 센 것과 똑같이, 우리가 이미 기록하는 스코어·골 순서·득점 유형으로 셉니다.</p>
+    <div class="cmp">
+      <div><span class="meta">무실점 경기</span><b>63%</b><small>아틀레티코 (24/38)</small><b class="ours-n">?</b><small>우리 팀, 3경기 뒤</small></div>
+      <div><span class="meta">먼저 넣은 경기에서 안 짐</span><b>87%</b><small>아틀레티코 (26/30)</small><b class="ours-n">?</b><small>우리 팀, 3경기 뒤</small></div>
+      <div><span class="meta">득점 중 '킥인/코너'</span><b>25%</b><small>아틀레티코 (16/63)</small><b class="ours-n">?</b><small>우리 팀, 3경기 뒤</small></div>
+    </div>
+  </section>
+
+  <div class="check">
+    <b>경기 끝나고 스스로 체크</b>
+    <p>오늘 상대가 골대 앞 가운데에서 슈팅한 적이 몇 번이었나요? 그때 내가 어디에 있었는지 기록 노트 '다음 포인트'에 한 줄로 적어 주세요.</p>
+  </div>
+
+  <footer>
+    <p>데이터: <a href="https://github.com/statsbomb/open-data" target="_blank" rel="noopener">StatsBomb Open Data</a> (비상업적 사용). 팀 교육용 자료예요.</p>
+    <p>기준: '킥인/코너'는 코너킥·스로인·프리킥 직후 10초 안에 넣은 골(PK 제외). '먼저 넣은 경기'는 첫 골이 우리 골인 경기. 축구와 풋살은 인원과 코트가 달라 비율보다 우리 팀 추이를 봐요.</p>
+  </footer>
+</div>
