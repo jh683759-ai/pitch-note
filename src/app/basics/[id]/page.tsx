@@ -15,6 +15,11 @@ export default async function BasicPage({ params }: { params: Promise<{ id: stri
   const b = basic((await params).id);
   if (!b) notFound();
   const group = GROUPS.find((g) => g.id === b.group);
+  const at = BASICS.findIndex((x) => x.id === b.id);
+  const isBefore = (href: string) => {
+    const k = BASICS.findIndex((x) => `/basics/${x.id}` === href);
+    return k >= 0 && k < at;
+  };
   return (
     <main className="mx-auto max-w-md space-y-4 px-5 pt-4 pb-12">
       <Link href="/basics" className="inline-flex min-h-10 items-center text-sm text-muted">
@@ -50,7 +55,8 @@ export default async function BasicPage({ params }: { params: Promise<{ id: stri
               </a>
             ) : (
               <Link key={l.href} href={l.href} className="inline-flex min-h-9 items-center rounded-full border border-pitch px-3 text-sm font-medium text-pitch">
-                {l.label} →
+                {/* 순서상 앞 카드로 가면 ← , 뒤 카드로 가면 → (12/15 정현님) */}
+                {isBefore(l.href) ? `← ${l.label}` : `${l.label} →`}
               </Link>
             ),
           )}
