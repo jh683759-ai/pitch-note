@@ -11,7 +11,7 @@ export function BasicScenes({ scenes }: { scenes: Scene[] }) {
   return (
     <div className="space-y-3">
       {scenes.length > 1 && (
-        <div className="flex gap-2" role="tablist">
+        <div className="flex gap-1.5" role="tablist">
           {scenes.map((sc, k) => (
             <button
               key={sc.tag}
@@ -19,7 +19,7 @@ export function BasicScenes({ scenes }: { scenes: Scene[] }) {
               role="tab"
               aria-selected={k === i}
               onClick={() => setI(k)}
-              className={`min-h-9 flex-1 rounded-full border px-3 text-sm font-medium ${k === i ? "border-pitch bg-pitch-soft text-pitch" : "border-line text-muted"}`}
+              className={`min-h-9 flex-1 whitespace-nowrap rounded-full border px-2 text-[13px] font-medium ${k === i ? "border-pitch bg-pitch-soft text-pitch" : "border-line text-muted"}`}
             >
               {sc.tag}
             </button>

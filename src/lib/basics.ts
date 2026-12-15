@@ -27,11 +27,11 @@
  */
 import { SET_LABELS, type SetBoard, type SetFrame, type SetPos } from "@/lib/set-play-board";
 
-type XY = [number, number];
+export type XY = [number, number];
 type Step = { b?: XY; s?: Record<number, XY>; o?: Record<number, XY> };
 const pos = ([x, y]: XY): SetPos => ({ x, y });
 
-function board(ball: XY, spots: XY[], opp: XY[], moves: Step[]): SetBoard {
+export function board(ball: XY, spots: XY[], opp: XY[], moves: Step[]): SetBoard {
   const frames: SetFrame[] = [{ ball: pos(ball), spots: spots.map(pos), opp: opp.map(pos) }];
   for (const m of moves) {
     const p = frames.at(-1)!;

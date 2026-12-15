@@ -3,6 +3,7 @@ import { InstallApp } from "@/components/install-app";
 import { coachStyle } from "@/lib/tactics";
 import { LEARN } from "@/lib/learn";
 import { BASICS } from "@/lib/basics";
+import { TypeRow } from "./type-row";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
 
@@ -94,44 +95,36 @@ export default async function Home() {
 
       {/*
         정현님 12/15 홈 구조 (섹션이 계속 늘어날 것: 선수 유형 등)
-        - 맨 위 「바로 가기」 칩: 섹션이 셋 이상이면 페이지 위에 섹션 목록 (USWDS 페이지 안 이동, NN/g 모바일은 콘텐츠 위에)
-        - 펼쳐 둘 것: 적고(4개 이하) 모두 봐야 하는 핵심 = 우위 4장(2×2), 우리 팀 기능 4개(짧은 목록)
-        - 옆으로 넘길 것: 같은 종류가 많아 골라 보는 것 = 기본 개념·비교 7장, 프로 분석 글. 다음 카드가 살짝 보이게 + 「전체 보기」 (NN/g 모바일 캐러셀, Baymard)
-        - 새 섹션은 SECTIONS에 하나 더하고 같은 HomeSection 틀로
+        - 바로 가기 칩은 12/15 정현님 요청으로 뺌
+        - 펼쳐 둘 것: 우리 팀 기능 4개(짧은 목록). 전술의 기본은 세로 3장 + 전체 보기(우위 4장 포함 나머지는 /basics, 정현님 12/15)
+        - 옆으로 넘길 것: 골라 보는 것 = 프로 분석 글. 다음 카드가 살짝 보이게 + 「전체 보기」 (NN/g 모바일 캐러셀, Baymard)
+        - 새 섹션은 같은 HomeSection 틀로
       */}
-      <nav aria-label="바로 가기" className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {SECTIONS.map((x) => (
-          <a key={x.id} href={`#${x.id}`} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-line bg-card px-3 text-sm font-medium">
-            {x.label}
-          </a>
-        ))}
-      </nav>
-
       {/* 전술의 기본 — 사이트 홈에만 (감독·선수 화면에는 넣지 않음) */}
-      <HomeSection id="basics" title="전술의 기본: 우위 만들기" sub="경기의 네 순간마다 상대보다 유리한 곳을 만드는 법. 한 단계씩 넘겨 봐요." more={{ href: "/basics", label: "전체 보기" }}>
-        <p className="mt-3 text-xs font-semibold text-muted">우위 · 무엇을 만드나</p>
-        <ul className="mt-1.5 grid grid-cols-2 gap-2">
-          {BASICS.filter((b) => b.group === "edge").map((b) => (
+      <HomeSection id="basics" title="전술의 기본: 우위 만들기" sub="경기의 네 순간마다 상대보다 유리한 곳을 만드는 법. 한 단계씩 넘겨 봐요.">
+        {/* 배우는 카드는 순서가 있어 캐러셀 대신 세로 3장 + 전체 보기 (정현님 12/15: 골라 보는 건 캐러셀, 배우는 건 세로 3장) */}
+        <ul className="card mt-3 divide-y divide-line">
+          {BASICS.filter((b) => b.group !== "edge").slice(0, 3).map((b) => (
             <li key={b.id}>
-              <Link href={`/basics/${b.id}`} className="card block h-full p-3">
-                <p className="font-medium">{b.name}</p>
-                <p className="mt-0.5 text-xs text-muted">{b.one.split(".")[0]}</p>
+              <Link href={`/basics/${b.id}`} className="flex items-center gap-3 p-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-pitch">{GROUP_SHORT[b.group]}</span>
+                  <span className="mt-0.5 block font-medium">{b.name}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{b.one.split(".")[0]}</span>
+                </span>
+                <span className="text-muted">›</span>
               </Link>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-xs font-semibold text-muted">어떻게 만드나 · 어느 쪽을 고를까</p>
-        <Row>
-          {BASICS.filter((b) => b.group !== "edge").map((b) => (
-            <li key={b.id} className={ROW_ITEM}>
-              <Link href={`/basics/${b.id}`} className="card block h-full p-3">
-                <p className="text-xs font-semibold text-pitch">{GROUP_SHORT[b.group]}</p>
-                <p className="mt-0.5 font-medium">{b.name}</p>
-                <p className="mt-0.5 text-xs text-muted">{b.one.split(".")[0]}</p>
-              </Link>
-            </li>
-          ))}
-        </Row>
+        <Link href="/basics" className="mt-2 flex min-h-10 items-center justify-center rounded-full border border-line text-sm font-medium text-pitch">
+          전체 보기 · {BASICS.length - 3}장 더 ›
+        </Link>
+      </HomeSection>
+
+      {/* 선수 유형 (정현님 12/15) — 자리 칩으로 고르고, 골라 보는 카드라 옆으로 넘김 */}
+      <HomeSection id="types" title="선수 유형" sub="자리를 골라, 프로 선수의 역할을 풋살 자리에 대 봐요.">
+        <TypeRow />
       </HomeSection>
 
       <HomeSection id="pro" title="프로 경기로 전술 배우기" sub="축구 유형마다 프로 한 팀. 글 끝에서 그 유형 시뮬레이션으로 이어져요.">
@@ -191,13 +184,6 @@ export default async function Home() {
 
 const ROW_ITEM = "w-56 shrink-0 snap-start";
 const GROUP_SHORT = { edge: "우위", how: "기본 개념", vs: "비교" } as const;
-
-/** 홈 섹션 목록 (바로 가기 칩 순서). 새 섹션(예: 선수 유형)은 여기에 하나 더하고 HomeSection으로 */
-const SECTIONS = [
-  { id: "basics", label: "전술의 기본" },
-  { id: "pro", label: "프로 경기" },
-  { id: "team", label: "우리 팀 기록" },
-];
 
 /** 홈 섹션 한 칸: 제목 + 한 줄 설명 + (있으면) 전체 보기 */
 function HomeSection({ id, title, sub, more, children }: { id: string; title: string; sub: string; more?: { href: string; label: string }; children: React.ReactNode }) {
