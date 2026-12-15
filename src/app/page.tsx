@@ -39,10 +39,10 @@ const FEATURES = [
 ];
 
 
-const MENUS: Partial<Record<Role, { label: string; home: string }>> = {
-  coach: { label: "감독", home: "/coach" },
-  recorder: { label: "기록원", home: "/coach" },
-  player: { label: "선수", home: "/me" },
+const MENUS: Partial<Record<Role, { label: string; home: string; go: string }>> = {
+  coach: { label: "감독", home: "/coach", go: "내 팀 가기" },
+  recorder: { label: "기록원", home: "/coach", go: "내 팀 가기" },
+  player: { label: "선수", home: "/me", go: "내 기록 가기" },
 };
 
 export default async function Home() {
@@ -64,7 +64,7 @@ export default async function Home() {
             <div className="flex flex-col items-end gap-1">
               <span className="rounded-full bg-pitch-soft px-3 py-1 text-xs font-semibold text-pitch">{menu.label}로 로그인됨</span>
               <Link href={menu.home} className="px-1 text-xs font-medium text-pitch underline underline-offset-2">
-                내 팀 가기 ›
+                {menu.go} ›
               </Link>
             </div>
           )
