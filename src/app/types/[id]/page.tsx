@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PLAYER_TYPES, playerType } from "@/lib/player-types";
+import { PLAYER_TYPES, TYPE_GROUPS, playerType } from "@/lib/player-types";
 import { BasicScenes } from "@/app/basics/[id]/scenes";
 
 // 선수 유형 카드 한 장 (정현님 12/15): 사이트 홈에서만 들어오는 공개 페이지. 로그인·DB 없음
@@ -20,7 +20,7 @@ export default async function PlayerTypePage({ params }: { params: Promise<{ id:
         ← 처음으로
       </Link>
       <div>
-        <p className="text-xs font-semibold text-pitch">선수 유형 · 풋살에선 {t.futsal}</p>
+        <p className="text-xs font-semibold text-pitch">선수 유형 · {TYPE_GROUPS.find((g) => g.id === t.group)?.label} · 풋살에선 {t.futsal}</p>
         <h1 className="mt-1 text-2xl font-bold">{t.name}</h1>
         <p className="mt-2 text-muted">{t.one}</p>
         <p className="mt-1 text-sm text-muted">대표 선수 · {t.players}</p>

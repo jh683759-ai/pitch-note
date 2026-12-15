@@ -12,12 +12,20 @@
  * - 스위퍼 키퍼(노이어, 2014 월드컵 뒤 굳어진 말): Bundesliga https://bundesliga.com/en/bundesliga/news/manuel-neuer-still-world-s-best-sweeper-keeper-bayern-munich-germany-contract-10918
  * - 풋살 자리(피보 = 등지고 버티며 동료에게, 픽소 = 뒤를 지키며 공을 돌림, 아라 = 측면에서 오가는 엔진): UEFA 풋살 입문 https://www.uefa.com/futsalworldcup/news/0262-1083b0377aa6-a225624d90ad-1000--what-is-futsal-a-beginner-s-guide/
  *   Futsal All 자리 설명 https://futsalall.com/futsal-positions
- * - 대표 선수는 널리 알려진 예 (피를로·제라드·마켈렐레·살라·즐라탄·노이어)
+ * - 메짤라(박스 투 박스의 측면 쪽 8번): Coaches' Voice https://learning.coachesvoice.com/?p=45777
+ * - 가짜 9번(메시 2009 클라시코 6-2): Coaches' Voice https://learning.coachesvoice.com/?p=46448 , UEFA https://www.uefa.com/news/026d-135a261f0c56-3487bcf3a37c-1000--false-nines-and-real-nines/
+ * - 인버티드 풀백(람, 과르디올라 바이에른): FourFourTwo https://www.fourfourtwo.com/features/the-inverted-full-back-football-tactics-explained , Coaches' Voice https://learning.coachesvoice.com/cv/inverted-full-backs-guardiola-cancelo-trent-alexander-arnold-lahm-football-tactics/
+ * - 10번·트레콰르티스타: FourFourTwo https://www.fourfourtwo.com/us/features/football-tactics-no10 , https://www.fourfourtwo.com/features/the-trequartista-football-tactics-explained
+ * - 윙백: Premier League 3-4-3 https://www.premierleague.com/news/4244194 / 포메이션·포처: FourFourTwo https://www.fourfourtwo.com/features/formations-in-football , Coaches' Voice https://learning.coachesvoice.com/cv/formations-football-tactics-explained-best-most-used/
+ * - 비슷한 유형은 합침 = [판단]: 레지스타·딥라잉 → 플레이메이커, 메짤라 → 박스 투 박스, 트레콰르티스타 → 10번, 풀백·윙백 → 하나
+ * - 대표 선수는 널리 알려진 예
  */
 import { board, type Scene, type XY } from "@/lib/basics";
 
 export type PlayerType = {
   id: string;
+  /** 자리 묶음 (홈에서 골라 보기) */
+  group: "gk" | "def" | "mid" | "wide" | "att";
   name: string;
   one: string;
   players: string;
@@ -38,14 +46,25 @@ const S = {
   uefaMak: { label: "UEFA · 마켈렐레 롤", url: "https://uefa.com/news-media/news/0201-0e7f0ba39772-7b840469c736-1000--the-makelele-role" },
   cvIF: { label: "Coaches' Voice · 인사이드 포워드", url: "https://learning.coachesvoice.com/?p=47122" },
   bundesNeuer: { label: "Bundesliga · 노이어와 스위퍼 키퍼", url: "https://bundesliga.com/en/bundesliga/news/manuel-neuer-still-world-s-best-sweeper-keeper-bayern-munich-germany-contract-10918" },
+  cvMez: { label: "Coaches' Voice · 메짤라", url: "https://learning.coachesvoice.com/?p=45777" },
+  cvF9: { label: "Coaches' Voice · 가짜 9번", url: "https://learning.coachesvoice.com/?p=46448" },
+  uefaF9: { label: "UEFA · 가짜 9번과 진짜 9번", url: "https://www.uefa.com/news/026d-135a261f0c56-3487bcf3a37c-1000--false-nines-and-real-nines/" },
+  ffInv: { label: "FourFourTwo · 인버티드 풀백", url: "https://www.fourfourtwo.com/features/the-inverted-full-back-football-tactics-explained" },
+  cvInv: { label: "Coaches' Voice · 인버티드 풀백 (람·칸셀루)", url: "https://learning.coachesvoice.com/cv/inverted-full-backs-guardiola-cancelo-trent-alexander-arnold-lahm-football-tactics/" },
+  ffTreq: { label: "FourFourTwo · 트레콰르티스타", url: "https://www.fourfourtwo.com/features/the-trequartista-football-tactics-explained" },
+  ff10: { label: "FourFourTwo · 10번", url: "https://www.fourfourtwo.com/us/features/football-tactics-no10" },
+  pl343: { label: "Premier League · 3-4-3 (윙백)", url: "https://www.premierleague.com/news/4244194" },
+  ffForm: { label: "FourFourTwo · 포메이션 (포처)", url: "https://www.fourfourtwo.com/features/formations-in-football" },
+  cvForm: { label: "Coaches' Voice · 포메이션 설명", url: "https://learning.coachesvoice.com/cv/formations-football-tactics-explained-best-most-used/" },
   uefaFutsal: { label: "UEFA · 풋살 입문 (자리)", url: "https://www.uefa.com/futsalworldcup/news/0262-1083b0377aa6-a225624d90ad-1000--what-is-futsal-a-beginner-s-guide/" },
 };
 
 export const PLAYER_TYPES: PlayerType[] = [
   {
     id: "playmaker",
-    name: "플레이메이커",
-    one: "뒤에서 공을 받아 긴 패스 한 번으로 공격을 연다.",
+    group: "mid",
+    name: "플레이메이커 (레지스타)",
+    one: "수비 앞 깊은 자리에서 공을 받아 긴 패스 한 번으로 공격을 연다.",
     players: "안드레아 피를로",
     futsal: "픽소",
     scene: {
@@ -64,9 +83,10 @@ export const PLAYER_TYPES: PlayerType[] = [
   },
   {
     id: "box-to-box",
-    name: "박스 투 박스",
-    one: "우리 골문 앞에서 뺏고, 상대 골문 앞까지 같이 올라간다.",
-    players: "스티븐 제라드",
+    group: "mid",
+    name: "박스 투 박스 (메짤라)",
+    one: "우리 골문 앞에서 뺏고, 상대 골문 앞까지 같이 올라간다. 측면 쪽에서 앞으로 뛰어드는 메짤라도 같은 무리.",
+    players: "스티븐 제라드 · 니콜로 바렐라",
     futsal: "아라",
     scene: {
       tag: "전환",
@@ -82,10 +102,74 @@ export const PLAYER_TYPES: PlayerType[] = [
       ]),
     },
     follow: "뺏은 사람이 공만 주고 서 있지 말고, 같이 뛰어 한 명을 더한다.",
-    sources: [S.ffRoles],
+    sources: [S.ffRoles, S.cvMez],
+  },
+  {
+    id: "ball-playing-cb",
+    group: "def",
+    name: "볼 플레잉 센터백",
+    one: "막기만 하지 않고, 뒤에서 몰고 올라가거나 상대 줄 사이로 패스를 넣는다.",
+    players: "리오 퍼디난드 · 버질 반 다이크",
+    futsal: "픽소",
+    scene: {
+      tag: "공격",
+      title: "몰고 올라가 상대를 끌어낸 뒤 줄 사이로",
+      steps: ["상대 앞 선수는 패스 길만 막고 서 있다", "픽소가 직접 몰고 올라간다", "상대가 막으러 나온다", "나온 상대 뒤, 줄 사이의 피보에게"],
+      board: board([50, 76], [GK, [50, 76], [22, 58], [78, 58], [64, 32]], [OGK, [44, 56], [30, 44], [72, 44], [50, 22]], [
+        {},
+        { s: { 1: [58, 66] }, b: [58, 66] },
+        { o: { 1: [50, 58] } },
+        { b: [64, 32] },
+      ]),
+    },
+    follow: "뒤에서 공을 잡고 앞이 비어 있으면, 바로 주지 말고 몇 걸음 몰고 올라간다.",
+    sources: [S.cvForm, S.uefaFutsal],
+  },
+  {
+    id: "wing-back",
+    group: "def",
+    name: "공격형 풀백 · 윙백",
+    one: "뒤에서 시작해 측면 끝까지 뛰어 올라가 크로스한다.",
+    players: "카푸 · 앤드루 로버트슨",
+    futsal: "아라",
+    scene: {
+      tag: "공격",
+      title: "측면 끝까지 올라가 크로스",
+      steps: ["오른쪽 아라가 뒤에서 측면 줄을 따라 끝까지 뛴다", "앞이 빈 측면에서 받는다", "골문 앞으로 낮게 크로스", "피보가 슛"],
+      board: board([52, 56], [GK, [52, 56], [24, 44], [80, 64], [50, 28]], [OGK, [40, 40], [62, 42], [76, 20], [44, 22]], [
+        { s: { 3: [88, 36] } },
+        { b: [88, 36] },
+        { b: [52, 14], s: { 4: [52, 14] } },
+        { b: [50, 3] },
+      ]),
+    },
+    follow: "측면 선수가 안으로 들어가면 그 바깥 빈 줄을 따라 끝까지 뛰어 준다.",
+    sources: [S.pl343, S.cvForm],
+  },
+  {
+    id: "inverted-fb",
+    group: "def",
+    name: "인버티드 풀백",
+    one: "우리 공일 때 측면에서 가운데로 들어와 미드필더 한 명을 더한다.",
+    players: "필립 람 · 올렉산드르 진첸코",
+    futsal: "아라",
+    scene: {
+      tag: "공격",
+      title: "가운데로 들어와 한 명 더",
+      steps: ["왼쪽 아라가 측면에서 가운데로 들어온다", "상대가 공 가진 픽소에게 붙는다", "옆에 들어온 아라에게 — 가운데 2대1", "아라가 앞의 피보에게"],
+      board: board([50, 70], [GK, [50, 70], [16, 64], [80, 60], [50, 30]], [OGK, [50, 52], [30, 40], [70, 40], [50, 22]], [
+        { s: { 2: [36, 60] } },
+        { o: { 1: [56, 62] } },
+        { b: [36, 60] },
+        { b: [50, 30] },
+      ]),
+    },
+    follow: "공이 반대쪽에 있으면 측면에 붙어 있지 말고, 안으로 좁혀 받아 줄 자리를 만든다.",
+    sources: [S.ffInv, S.cvInv],
   },
   {
     id: "anchor",
+    group: "mid",
     name: "수비형 미드필더",
     one: "수비 앞에 서서 상대 패스를 끊고, 쉽게 동료에게 준다.",
     players: "클로드 마켈렐레",
@@ -105,10 +189,54 @@ export const PLAYER_TYPES: PlayerType[] = [
     sources: [S.uefaMak, S.pl6, S.ffRoles],
   },
   {
+    id: "attacking-10",
+    group: "mid",
+    name: "공격형 미드필더 (10번)",
+    one: "상대 수비와 미드필더 사이에서 받아 돌아서고, 마지막 패스를 넣는다. 자유롭게 움직이는 트레콰르티스타도 같은 무리.",
+    players: "지네딘 지단 · 메수트 외질",
+    futsal: "아라",
+    scene: {
+      tag: "공격",
+      title: "사이에서 받아 돌아서 마지막 패스",
+      steps: ["왼쪽 아라가 상대 두 줄 사이로 들어간다", "픽소가 사이의 아라에게", "피보가 수비 뒤로 뛴다", "돌아선 아라가 뒷공간으로 마지막 패스", "피보가 슛"],
+      board: board([50, 66], [GK, [50, 66], [20, 50], [78, 52], [56, 26]], [OGK, [32, 50], [62, 48], [36, 24], [66, 22]], [
+        { s: { 2: [38, 36] } },
+        { b: [38, 36] },
+        { s: { 4: [62, 12] } },
+        { b: [62, 12] },
+        { b: [54, 3] },
+      ]),
+    },
+    follow: "공 쪽으로 내려가지 말고, 상대 두 줄 사이에서 서서 받을 자리를 찾는다.",
+    sources: [S.ff10, S.ffTreq],
+  },
+  {
+    id: "winger",
+    group: "wide",
+    name: "윙어",
+    one: "측면 끝에 넓게 서서 1대1로 바깥을 뚫고 크로스한다.",
+    players: "라이언 긱스 · 비니시우스 주니오르",
+    futsal: "아라",
+    scene: {
+      tag: "공격",
+      title: "바깥으로 뚫고 골문 앞으로",
+      steps: ["오른쪽 아라가 측면 끝에 넓게 서서 받는다", "바깥으로 치고 나가 수비를 제친다 — 피보는 가까운 골대로", "골문 앞으로 크로스", "피보가 슛"],
+      board: board([50, 62], [GK, [50, 62], [20, 48], [86, 44], [50, 26]], [OGK, [40, 44], [58, 44], [78, 36], [46, 18]], [
+        { b: [86, 44] },
+        { s: { 3: [90, 20], 4: [56, 12] }, b: [90, 20], o: { 2: [80, 28] } },
+        { b: [56, 12] },
+        { b: [52, 3] },
+      ]),
+    },
+    follow: "측면에서 받기 전에 줄 가까이 넓게 서서, 상대 수비 사이를 벌려 둔다.",
+    sources: [S.cvForm, S.uefaFutsal],
+  },
+  {
     id: "inside-forward",
+    group: "wide",
     name: "인사이드 포워드",
     one: "측면에서 시작해 강한 발 쪽 안으로 파고들어 슛한다.",
-    players: "모하메드 살라",
+    players: "모하메드 살라 · 아르연 로번",
     futsal: "아라",
     scene: {
       tag: "공격",
@@ -126,6 +254,7 @@ export const PLAYER_TYPES: PlayerType[] = [
   },
   {
     id: "target",
+    group: "att",
     name: "타깃형 스트라이커",
     one: "앞에서 등지고 공을 지키며 동료가 올라올 시간을 번다.",
     players: "즐라탄 이브라히모비치",
@@ -145,7 +274,51 @@ export const PLAYER_TYPES: PlayerType[] = [
     sources: [S.uefaFutsal, S.ffRoles],
   },
   {
+    id: "poacher",
+    group: "att",
+    name: "포처 (골잡이)",
+    one: "골문 앞에 머물다 수비 앞으로 한 발 먼저 들어가 한 번에 넣는다.",
+    players: "필리포 인자기 · 엘링 홀란",
+    futsal: "피보",
+    scene: {
+      tag: "공격",
+      title: "수비 앞으로 한 발 먼저",
+      steps: ["오른쪽 아라에게 공이 간다", "아라가 몰고 들어가는 사이 피보가 수비 앞으로 파고든다", "골문 앞으로 낮게", "피보가 한 번에 슛"],
+      board: board([50, 60], [GK, [50, 60], [22, 40], [78, 40], [50, 20]], [OGK, [40, 30], [62, 34], [44, 14], [30, 50]], [
+        { b: [78, 40] },
+        { s: { 3: [80, 22], 4: [58, 10] }, b: [80, 22] },
+        { b: [58, 10] },
+        { b: [52, 3] },
+      ]),
+    },
+    follow: "공이 측면에 있을 때 골문 앞에서 멈춰 있지 말고, 수비 앞쪽으로 한 발 먼저 들어간다.",
+    sources: [S.ffForm, S.uefaF9],
+  },
+  {
+    id: "false-9",
+    group: "att",
+    name: "가짜 9번",
+    one: "맨 앞에서 내려와 받아, 수비를 끌어내고 그 뒤를 동료가 쓴다.",
+    players: "리오넬 메시 (2009 바르사)",
+    futsal: "피보",
+    scene: {
+      tag: "공격",
+      title: "내려와 받고, 비운 자리로 동료가",
+      steps: ["피보가 맨 앞에서 내려온다 — 수비가 따라 나온다", "내려온 피보에게", "수비가 비운 뒤로 왼쪽 아라가 뛴다", "피보가 아라에게", "아라가 슛"],
+      board: board([50, 66], [GK, [50, 66], [22, 46], [78, 46], [50, 24]], [OGK, [40, 48], [60, 48], [50, 16], [30, 30]], [
+        { s: { 4: [50, 40] }, o: { 3: [54, 34] } },
+        { b: [50, 40] },
+        { s: { 2: [36, 14] } },
+        { b: [36, 14] },
+        { b: [46, 3] },
+      ]),
+    },
+    follow: "맨 앞 선수가 내려오면, 옆 선수는 그 빈자리 뒤로 뛰어 들어간다.",
+    sources: [S.cvF9, S.uefaF9],
+  },
+  {
     id: "sweeper-keeper",
+    group: "gk",
     name: "스위퍼 키퍼",
     one: "골문을 비워서라도 뒷공간을 먼저 막고, 공을 잡으면 공격을 시작한다.",
     players: "마누엘 노이어",
@@ -166,3 +339,12 @@ export const PLAYER_TYPES: PlayerType[] = [
 ];
 
 export const playerType = (id: string) => PLAYER_TYPES.find((t) => t.id === id);
+
+/** 홈에서 자리별로 골라 보는 순서 (정현님 12/15) */
+export const TYPE_GROUPS: { id: PlayerType["group"]; label: string }[] = [
+  { id: "gk", label: "GK" },
+  { id: "def", label: "수비" },
+  { id: "mid", label: "미드" },
+  { id: "wide", label: "측면" },
+  { id: "att", label: "공격" },
+];

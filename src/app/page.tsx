@@ -3,7 +3,7 @@ import { InstallApp } from "@/components/install-app";
 import { coachStyle } from "@/lib/tactics";
 import { LEARN } from "@/lib/learn";
 import { BASICS } from "@/lib/basics";
-import { PLAYER_TYPES } from "@/lib/player-types";
+import { TypeRow } from "./type-row";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
 
@@ -122,20 +122,9 @@ export default async function Home() {
         </Link>
       </HomeSection>
 
-      {/* 선수 유형 (정현님 12/15) — 골라 보는 카드라 옆으로 넘김 */}
-      <HomeSection id="types" title="선수 유형" sub="프로 선수의 역할을 풋살 자리에 대 봐요. 우리 팀 누구와 닮았나요?">
-        <Row>
-          {PLAYER_TYPES.map((t) => (
-            <li key={t.id} className={ROW_ITEM}>
-              <Link href={`/types/${t.id}`} className="card block h-full p-3">
-                <p className="text-xs font-semibold text-pitch">풋살에선 {t.futsal}</p>
-                <p className="mt-0.5 font-medium">{t.name}</p>
-                <p className="mt-0.5 text-xs text-muted">{t.one}</p>
-                <p className="mt-1 text-xs text-muted">{t.players}</p>
-              </Link>
-            </li>
-          ))}
-        </Row>
+      {/* 선수 유형 (정현님 12/15) — 자리 칩으로 고르고, 골라 보는 카드라 옆으로 넘김 */}
+      <HomeSection id="types" title="선수 유형" sub="자리를 골라, 프로 선수의 역할을 풋살 자리에 대 봐요.">
+        <TypeRow />
       </HomeSection>
 
       <HomeSection id="pro" title="프로 경기로 전술 배우기" sub="축구 유형마다 프로 한 팀. 글 끝에서 그 유형 시뮬레이션으로 이어져요.">
