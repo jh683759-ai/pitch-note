@@ -16,6 +16,15 @@ import {
  * 풋살 코트 (세로, 위로 공격). 좌표는 %, 코트 비율은 2:3으로 줄여 휴대폰 한 화면에 들어오게.
  * 서버·클라이언트 어디서든 쓰는 그림 전용. 끌어서 놓기는 작전판 편집 화면이 이 위에 얹는다.
  */
+/** 화살표 끝을 선수 표시 앞에서 멈춘다 (12/15 정현님: 머리가 선수 원·✕ 밑에 가려 방향이 거꾸로 보였음). 화면 좌표(y × 1.5) 기준 */
+function tip(a: { x: number; y: number; ax: number; ay: number }) {
+  const dx = a.ax - a.x;
+  const dy = (a.ay - a.y) * 1.5;
+  const len = Math.hypot(dx, dy);
+  const cut = len > 0 ? Math.min(6, len * 0.35) / len : 0;
+  return { x2: a.ax - dx * cut, y2: a.ay * 1.5 - dy * cut };
+}
+
 export function PitchLines({
   arrows = [],
   passes = [],
@@ -104,8 +113,7 @@ export function PitchLines({
             key={i}
             x1={a.x}
             y1={a.y * 1.5}
-            x2={a.ax}
-            y2={a.ay * 1.5}
+            {...tip(a)}
             stroke={c}
             strokeOpacity={a.faded ? 0.3 : 1}
             strokeWidth="1.1"
@@ -119,8 +127,7 @@ export function PitchLines({
           key={`p${i}`}
           x1={a.x}
           y1={a.y * 1.5}
-          x2={a.ax}
-          y2={a.ay * 1.5}
+          {...tip(a)}
           stroke={a.color ?? "#facc15"}
           strokeOpacity={a.faded ? 0.3 : 1}
           strokeWidth="1.3"

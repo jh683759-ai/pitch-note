@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PLAYER_TYPES, TYPE_GROUPS, playerType } from "@/lib/player-types";
 import { BasicScenes } from "@/app/basics/[id]/scenes";
+import { PrevNext } from "@/components/prev-next";
 
 // 선수 유형 카드 한 장 (정현님 12/15): 사이트 홈에서만 들어오는 공개 페이지. 로그인·DB 없음
 export const generateStaticParams = () => PLAYER_TYPES.map((t) => ({ id: t.id }));
@@ -14,6 +15,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function PlayerTypePage({ params }: { params: Promise<{ id: string }> }) {
   const t = playerType((await params).id);
   if (!t) notFound();
+  // 같은 자리(GK·수비·미드·측면·공격) 안에서 이전·다음 (12/15 정현님)
+  const same = PLAYER_TYPES.filter((x) => x.group === t.group);
+  const k = same.findIndex((x) => x.id === t.id);
+  const item = (x?: (typeof PLAYER_TYPES)[number]) => (x ? { href: `/types/${x.id}`, title: x.name } : undefined);
+  const groupLabel = TYPE_GROUPS.find((g) => g.id === t.group)?.label ?? "";
   return (
     <main className="mx-auto max-w-md space-y-4 px-5 pt-4 pb-12">
       <Link href="/#types" className="inline-flex min-h-10 items-center text-sm text-muted">
@@ -34,6 +40,8 @@ export default async function PlayerTypePage({ params }: { params: Promise<{ id:
         <p className="text-sm font-semibold">우리 팀에서 따라 할 것</p>
         <p className="mt-1 text-sm">{t.follow}</p>
       </section>
+
+      <PrevNext prev={item(same[k - 1])} next={item(same[k + 1])} pos={k + 1} total={same.length} group={groupLabel} />
 
       <section className="text-xs text-muted">
         <p className="font-semibold">근거</p>
