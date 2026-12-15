@@ -942,9 +942,11 @@ export function BoardEditor({
           )}
           {lastResult && !preview && <p className="rounded-lg bg-card px-2 py-1.5 text-[11px] leading-snug">{lastResult}</p>}
           {/* 정현님 12/10: 선택지 위 「★ 유형 한 줄」도 뺐다 */}
-          {/* 12/11: 유형 움직임이 이 자리에서 다 막혀 기본 선택지를 보여 줄 때는 그렇다고 알린다 (다른 유형처럼 보이지 않게) */}
+          {/* 12/11: 유형 움직임이 이 자리에서 다 막혀 기본 선택지를 보여 줄 때는 그렇다고 알린다. 12/15 정현님: 실패가 아니라 유형마다 현실적인 타협 한 줄 */}
           {styleFallback && (
-            <p className="text-[11px] leading-snug text-muted">이 자리에선 {style!.kind} 움직임이 막혀 있어요. 기본 선택지로 풀어 나가요.</p>
+            <p className="text-[11px] leading-snug text-muted">
+              <b className="text-foreground">현실적인 타협</b> · {style!.fallback}
+            </p>
           )}
           <ol className="space-y-1.5">
             {options.map((o, i) => {
