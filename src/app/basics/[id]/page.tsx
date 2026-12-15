@@ -17,8 +17,8 @@ export default async function BasicPage({ params }: { params: Promise<{ id: stri
   const group = GROUPS.find((g) => g.id === b.group);
   return (
     <main className="mx-auto max-w-md space-y-4 px-5 pt-4 pb-12">
-      <Link href="/#basics" className="inline-flex min-h-10 items-center text-sm text-muted">
-        ← 처음으로
+      <Link href="/basics" className="inline-flex min-h-10 items-center text-sm text-muted">
+        ← 전술의 기본
       </Link>
       <div>
         <p className="text-xs font-semibold text-pitch">전술의 기본 · {group?.title}</p>
