@@ -23,6 +23,7 @@
  * - 대표 선수는 널리 알려진 예
  */
 import { board, type Scene, type XY } from "@/lib/basics";
+import { EXTRA_SCENES, TRANSITION_SOURCES } from "@/lib/player-type-scenes";
 
 export type PlayerType = {
   id: string;
@@ -34,6 +35,8 @@ export type PlayerType = {
   /** 맞는 풋살 자리 */
   futsal: string;
   scene: Scene;
+  /** 공격·수비·전환 칩 (정현님 12/15). 원래 장면 + player-type-scenes.ts */
+  scenes: Scene[];
   /** 우리 팀에서 따라 할 것 한 줄 */
   follow: string;
   sources: { label: string; url: string }[];
@@ -65,7 +68,7 @@ const S = {
   uefaFutsal: { label: "UEFA · 풋살 입문 (자리)", url: "https://www.uefa.com/futsalworldcup/news/0262-1083b0377aa6-a225624d90ad-1000--what-is-futsal-a-beginner-s-guide/" },
 };
 
-const ALL: PlayerType[] = [
+const ALL: Omit<PlayerType, "scenes">[] = [
   {
     id: "playmaker",
     group: "mid",
@@ -348,8 +351,8 @@ const ALL: PlayerType[] = [
     players: "마누엘 노이어",
     futsal: "GK",
     scene: {
-      tag: "수비 · 공격",
-      title: "뒤로 온 긴 공을 먼저 나가 잡는다",
+      tag: "전환",
+      title: "뺏긴 순간 — 뒤로 온 긴 공을 먼저 나가 잡는다",
       steps: ["상대가 우리 수비 뒤 빈 곳으로 길게 찬다", "GK가 뛰어나와 공격수보다 먼저 잡는다", "잡자마자 비어 있는 아라에게 던져 공격"],
       board: board([50, 34], [GK, [44, 58], [24, 48], [76, 50], [50, 30]], [OGK, [50, 34], [30, 40], [70, 40], [62, 56]], [
         { b: [52, 74], o: { 4: [60, 66] } },
@@ -364,7 +367,12 @@ const ALL: PlayerType[] = [
 
 /** 자리마다 전통·현대 유형을 섞은 순서 (정현님 12/15). 비슷한 유형은 뺌: 인버티드 풀백·볼 플레잉 센터백(가운데서 공 돌리고 앞으로 넣는 일 = 플레이메이커와 겹침) */
 const ORDER = ["shot-stopper", "sweeper-keeper", "stopper-cb", "wing-back", "defensive-fb", "anchor", "playmaker", "box-to-box", "attacking-10", "winger", "inside-forward", "target", "false-9", "poacher"];
-export const PLAYER_TYPES: PlayerType[] = ORDER.map((id) => ALL.find((t) => t.id === id)!);
+const TAGS = ["공격", "수비", "전환"];
+export const PLAYER_TYPES: PlayerType[] = ORDER.map((id) => {
+  const t = ALL.find((x) => x.id === id)!;
+  const scenes = [t.scene, ...(EXTRA_SCENES[id] ?? [])].sort((a, b) => TAGS.indexOf(a.tag) - TAGS.indexOf(b.tag));
+  return { ...t, scenes, sources: [...t.sources, ...TRANSITION_SOURCES] };
+});
 
 export const playerType = (id: string) => PLAYER_TYPES.find((t) => t.id === id);
 

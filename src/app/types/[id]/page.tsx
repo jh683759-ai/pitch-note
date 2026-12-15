@@ -27,7 +27,7 @@ export default async function PlayerTypePage({ params }: { params: Promise<{ id:
       </div>
 
       <section className="card p-4">
-        <BasicScenes scenes={[t.scene]} />
+        <BasicScenes scenes={t.scenes} />
       </section>
 
       <section className="card p-4">
