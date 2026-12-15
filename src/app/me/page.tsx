@@ -4,8 +4,8 @@ import { formatMatchDate } from "@/lib/matches";
 import { getMyPage } from "@/lib/me";
 import { PlayerGrowth } from "@/components/player-growth";
 import { getMyNextMatch } from "@/lib/next-match";
+import { getCanRecord } from "@/lib/role";
 import { NextMatchCard, RsvpCard } from "./next-match-card";
-import { getMyCheckin } from "@/lib/conditioning-data";
 import { RecoveryCard } from "@/components/recovery-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { loadTeamStyle } from "@/lib/team";
@@ -14,11 +14,7 @@ export const metadata = { title: "내 기록 · pitch-note" };
 
 // 선수 첫 화면: 지금 할 일(다음 경기 → 소감 쓰기 → 내 준비)이 위, 기록은 아래.
 export default async function MyPage() {
-  const [p, next, checkin] = await Promise.all([
-    getMyPage(),
-    getMyNextMatch(),
-    getMyCheckin(),
-  ]);
+  const [p, next, canRecord] = await Promise.all([getMyPage(), getMyNextMatch(), getCanRecord()]);
   // 우리 팀 축구 유형: 선수는 언제든 시뮬레이션해 본다 (정현님 12/10)
   const teamStyle = await loadTeamStyle();
   if (!p) redirect("/coach");
@@ -39,6 +35,17 @@ export default async function MyPage() {
           <p className="text-sm text-muted">내 기록</p>
         </div>
       </div>
+
+      {/* 정현님 12/15: 감독이 「기록도 할 수 있음」을 켠 선수는 경기 기록 화면으로 */}
+      {canRecord && (
+        <Link href="/coach/matches" className="card flex items-center gap-3 p-4">
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">경기 기록하기</span>
+            <span className="block text-sm text-muted">출석 · 골·실점 기록과 고치기</span>
+          </span>
+          <span aria-hidden className="text-muted">›</span>
+        </Link>
+      )}
 
       {/* 정현님 12/11: 감독이 경기를 잡으면 맨 위에 참여 / 미참여 */}
       {next && <RsvpCard m={next} />}
@@ -64,13 +71,11 @@ export default async function MyPage() {
         )}
       </section>
 
-      {/* 정현님 12/11: 컨디션 체크 입력 대신 경기 후 몸 관리 안내만 (내가 뛴 경기 3일 안) */}
-      {checkin && <RecoveryCard open />}
-
       {next && <NextMatchCard m={next} />}
 
-      {/* 정현님 12/10: 워밍업은 감독 화면처럼 펼쳐 둔다 */}
-      {next && <WarmupCard open />}
+      {/* 정현님 12/15: 워밍업·경기 후 몸 관리는 경기 등록·출전 상관없이 늘 보이고, 기본은 접힘 */}
+      <WarmupCard />
+      <RecoveryCard />
 
       {/* 정현님 12/11: 우리 팀 컨셉(시뮬레이션·세트피스)은 카드만, 누르면 /me/style */}
       {teamStyle && (

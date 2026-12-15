@@ -1194,4 +1194,45 @@ await as("authenticated", REC, async () => {
 });
 await as("anon", null, () => rejects(q(`select * from match_requests`), /permission denied/, "anon은 요구 사항을 못 읽는다"));
 
+// --- 선수 겸 기록원 (12/15): 감독이 선수 계정에 「기록도 할 수 있음」을 켠다 -----
+console.log("선수 겸 기록원");
+await as("authenticated", PL2, async () => {
+  const [{ is_recorder }] = await q(`select is_recorder()`);
+  assert.equal(is_recorder, false);
+  await rejects(q(`insert into matches (season_id, played_on, opponent) values ((select id from seasons limit 1), '2026-12-27', '선수가 몰래')`), /row-level security/, "기록 권한 없는 선수는 경기를 못 만든다");
+  assert.equal((await q(`update members set can_record = true where user_id = $1 returning *`, [PL2])).length, 0);
+  ok("선수는 스스로 기록 권한을 켤 수 없다");
+});
+await as("authenticated", COACH, async () => {
+  await rejects(q(`update members set can_record = true where user_id = $1`, [REC]), /members_can_record_player/, "기록 권한 표시는 선수 계정에만");
+  await q(`update members set can_record = true where user_id = $1`, [PL2]);
+  ok("감독이 선수 계정에 기록 권한을 켠다");
+});
+await as("authenticated", PL2, async () => {
+  const [{ my_role }] = await q(`select my_role()`);
+  assert.equal(my_role, "player");
+  const [{ is_recorder }] = await q(`select is_recorder()`);
+  assert.equal(is_recorder, true);
+  const [{ my_player_id }] = await q(`select my_player_id()`);
+  assert.equal(my_player_id, PP.E);
+  const [{ ensure_season_for: sid }] = await q(`select ensure_season_for('2026-12-27')`);
+  const [m] = await q(`insert into matches (season_id, played_on, opponent, our_score, their_score) values ($1, '2026-12-27', '선수 기록 경기', 0, 0) returning id, created_by`, [sid]);
+  assert.equal(m.created_by, PL2);
+  await q(`select set_attendance($1, $2::jsonb)`, [m.id, JSON.stringify([{ player_id: PP.E, status: "played" }])]);
+  await q(`update matches set our_score = 1 where id = $1`, [m.id]);
+  await rejects(q(`insert into players (name) values ('고정멤버 추가')`), /row-level security/, "기록하는 선수도 고정 멤버는 못 더한다");
+  assert.equal((await q(`delete from matches where id = $1 returning *`, [m.id])).length, 0);
+  const names = await q(`select display_name from staff_names() where user_id = $1`, [PL2]);
+  assert.equal(names.length, 1);
+  ok("기록 권한이 켜진 선수: 경기 만들기·출석·스코어는 되고, 삭제·명단은 안 되며, 선수 연결은 그대로");
+});
+await as("authenticated", COACH, async () => {
+  await q(`update members set can_record = false where user_id = $1`, [PL2]);
+});
+await as("authenticated", PL2, async () => {
+  const [{ is_recorder }] = await q(`select is_recorder()`);
+  assert.equal(is_recorder, false);
+  ok("감독이 끄면 기록 권한이 바로 빠진다");
+});
+
 console.log("\nall DB tests passed");

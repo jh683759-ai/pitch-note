@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getRole } from "@/lib/role";
+import { getCanRecord, getRole } from "@/lib/role";
 import { logout } from "@/app/login/actions";
 import { TabBar, type Tab } from "@/components/tab-bar";
 import { AccountMenu } from "@/components/account-menu";
@@ -18,7 +18,9 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   if (!user) redirect("/login");
 
   const role = await getRole();
-  if (role === "player") redirect("/me");
+  // 선수는 내 기록으로. 감독이 「기록도 할 수 있음」을 켠 선수만 기록원처럼 들어온다 (정현님 12/15)
+  const playerRecorder = role === "player" && (await getCanRecord());
+  if (role === "player" && !playerRecorder) redirect("/me");
 
   if (role === "pending" || role === "none") {
     const { data: me } = await supabase.from("members").select("display_name, wants").maybeSingle();
@@ -38,7 +40,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
         ) : (
           <>
             <h1 className="text-xl font-bold">아직 승인되지 않은 계정이에요</h1>
-            <p className="mt-3 text-sm text-muted">선수나 기록원으로 신청하면 감독이 확인하고 승인해요.</p>
+            <p className="mt-3 text-sm text-muted">선수로 신청하면 감독이 확인하고 승인해요. 경기 기록은 감독이 선수 계정에 켜 줘요.</p>
             <RequestAccess defaultName={String(user.user_metadata?.display_name ?? "")} />
             <details className="mt-8 text-xs text-muted">
               <summary className="cursor-pointer">감독 계정을 처음 등록하는 경우</summary>
@@ -81,13 +83,13 @@ export default async function CoachLayout({ children }: { children: React.ReactN
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-line bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-xl items-center justify-between px-4">
-          <Link href="/coach" aria-label="홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
+          <Link href="/" aria-label="사이트 홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
             pitch-note
           </Link>
           <AccountMenu
             initial={displayName.trim().charAt(0) || "나"}
-            role={`${displayName || "내 계정"} · ${isCoach ? "감독" : "기록원"}`}
-            links={isCoach ? [{ href: "/coach/team", label: "팀원 관리" }] : []}
+            role={`${displayName || "내 계정"} · ${isCoach ? "감독" : playerRecorder ? "선수 · 기록" : "기록원"}`}
+            links={isCoach ? [{ href: "/coach/team", label: "팀원 관리" }] : playerRecorder ? [{ href: "/me", label: "내 기록" }] : []}
           />
         </div>
       </header>

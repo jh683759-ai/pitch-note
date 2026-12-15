@@ -22,7 +22,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-line bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-xl items-center justify-between px-4">
-          <Link href="/me" aria-label="홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
+          <Link href="/" aria-label="사이트 홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
             pitch-note
           </Link>
           <AccountMenu initial={displayName.trim().charAt(0) || "나"} role={`${displayName || "내 계정"} · 선수`} />

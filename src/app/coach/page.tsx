@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ReviewNote } from "@/components/review-note";
+import { RecoveryCard } from "@/components/recovery-card";
+import { WarmupCard } from "@/components/warmup-card";
 import { createClient } from "@/lib/supabase/server";
 import { formatMatchDate, todayKST } from "@/lib/matches";
 import {
@@ -64,6 +66,12 @@ export default async function CoachHome() {
         <Today />
         <UpcomingStrip isCoach={isCoach}>{upcoming?.points.length ? <Points points={upcoming.points} note="이번 경기 계획" /> : null}</UpcomingStrip>
         {teamStyleCard}
+
+      {/* 정현님 12/15: 경기 전 워밍업·경기 후 몸 관리, 늘 보이고 기본 접힘 */}
+      <WarmupCard />
+      <RecoveryCard />
+        <WarmupCard />
+        <RecoveryCard />
         <div className="card p-6 text-center">
           <p className="font-medium">첫 경기를 기록하면 여기에 지금 상황과 다음 할 일이 떠요</p>
           <p className="mt-1 text-sm text-muted">경기 후 5분이면 돼요. 출석 → 골·실점 → 복습 노트 순서예요.</p>

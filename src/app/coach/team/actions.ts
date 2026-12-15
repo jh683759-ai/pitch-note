@@ -15,7 +15,7 @@ function cleanName(value: FormDataEntryValue | null) {
 /** 선수·기록원 신청 (본인). DB 정책이 '승인 대기'로만 넣게 한다. */
 export async function requestAccess(_prev: MemberState, form: FormData): Promise<MemberState> {
   const name = cleanName(form.get("display_name"));
-  const wants = form.get("wants") === "recorder" ? "recorder" : "player";
+  const wants = "player"; // 정현님 12/15: 기록원 신청은 없앰, 선수로 가입하고 감독이 기록 권한을 켠다
   if (!name) return { error: "이름을 입력하세요." };
   const supabase = await createClient();
   const {
@@ -71,6 +71,17 @@ export async function approveAsNewPlayer(userId: string, name: string, membershi
     return { error: "등록하지 못했어요." };
   }
   revalidatePath("/coach", "layout");
+  return { error: null };
+}
+
+/** 선수 계정에 「기록도 할 수 있음」 켜기·끄기 (감독만, 정현님 12/15) */
+export async function setCanRecord(userId: string, on: boolean): Promise<MemberState> {
+  const denied = await coachOnly();
+  if (denied) return denied;
+  const supabase = await createClient();
+  const { error } = await supabase.from("members").update({ can_record: on }).eq("user_id", userId).eq("status", "player");
+  if (error) return { error: "바꾸지 못했어요." };
+  revalidatePath("/coach/team");
   return { error: null };
 }
 
