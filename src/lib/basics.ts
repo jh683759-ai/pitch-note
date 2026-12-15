@@ -13,6 +13,8 @@
  *   FIFA 폭으로 공간 만들기 https://www.fifatrainingcentre.com/en/practice/futsal/block-2/using-width-to-create-space-in-attack.php
  *   앞·뒤·옆 받쳐 주기 = FA 플레이 원칙(Allen Wade) 정리 https://www.highlandscotssoccer.org/portals/22613/docs/coaching%20resources/principles%20of%20play.pdf
  * - 역습 수적 우위(2대1·3대2): FIFA https://fifatrainingcentre.com/en/practice/futsal/block-4/exploiting-overloads-on-the-counter-attack.php
+ * - 수비 전환(수가 모자랄 때 늦추고 돌아오기): FIFA https://www.fifatrainingcentre.com/en/practice/futsal/block-4/defending-the-counter-outnumbered.php
+ *   전환에서도 우위 = 상대가 아직 자리를 못 잡은 몇 초의 숫자·공간 차이 (Breaking The Lines, 'dynamic superiority')
  * - 수비(압박·받쳐 주기, 측면·약한 발로 몰기): The FA 풋살 수비 기본기 https://community.thefa.com/coaching/futsal/b/resources/posts/futsals-core-skills-defending-
  *   FIFA 로우블록(측면·골문에서 먼 쪽으로) https://www.fifatrainingcentre.com/en/game/tournaments/fifa-futsal-world-cup/the-low-block-and-low-press.php
  * - 압박 신호(등진 받기·느린 패스·측면 패스): Sportplan https://www.sportplan.net/drills/Football/trends/pressing-triggers-winning-ball-back-2025-01.jsp
@@ -66,6 +68,7 @@ const S = {
   faPrin: { label: "The FA · 풋살 원칙", url: "https://community.thefa.com/coaching/futsal/b/game-guide/posts/what-are-the-principles-of-futsal" },
   fifaWidth: { label: "FIFA · 폭으로 공간 만들기", url: "https://www.fifatrainingcentre.com/en/practice/futsal/block-2/using-width-to-create-space-in-attack.php" },
   wade: { label: "FA 플레이 원칙 (앞·뒤·옆 받쳐 주기)", url: "https://www.highlandscotssoccer.org/portals/22613/docs/coaching%20resources/principles%20of%20play.pdf" },
+  fifaCounterDef: { label: "FIFA · 수가 모자랄 때 역습 막기", url: "https://www.fifatrainingcentre.com/en/practice/futsal/block-4/defending-the-counter-outnumbered.php" },
   fifaCounter: { label: "FIFA · 역습에서 수적 우위", url: "https://fifatrainingcentre.com/en/practice/futsal/block-4/exploiting-overloads-on-the-counter-attack.php" },
   faDef: { label: "The FA · 풋살 수비 기본기", url: "https://community.thefa.com/coaching/futsal/b/resources/posts/futsals-core-skills-defending-" },
   fifaLow: { label: "FIFA · 로우블록", url: "https://www.fifatrainingcentre.com/en/game/tournaments/fifa-futsal-world-cup/the-low-block-and-low-press.php" },
@@ -106,7 +109,7 @@ export const BASICS: Basic[] = [
         ]),
       },
       {
-        tag: "전환",
+        tag: "공격 전환",
         title: "뺏은 순간 3대2",
         steps: ["가운데서 뺏자마자 양옆 아라가 같이 뛴다 — 상대 뒤엔 두 명뿐", "수비가 공으로 나오면 옆의 아라에게", "아라가 슛, 둘은 골문 앞으로"],
         board: board([50, 56], [GK, [46, 74], [24, 60], [74, 58], [50, 56]], [OGK, [48, 62], [30, 66], [38, 30], [62, 32]], [
@@ -115,9 +118,19 @@ export const BASICS: Basic[] = [
           { b: [56, 2], s: { 2: [34, 14], 4: [50, 16] }, o: { 3: [44, 20] } },
         ]),
       },
+      {
+        tag: "수비 전환",
+        title: "뺏긴 순간 상대가 한 명 더 — 늦추고 돌아온다",
+        steps: ["뺏겼다 — 상대 셋이 앞으로, 우리 뒤엔 픽소 하나", "픽소는 물러서며 가운데에 — 둘 다 보며 늦춘다", "가까운 아라·피보가 전력으로 돌아와 숫자를 맞춘다"],
+        board: board([52, 28], [GK, [50, 58], [24, 34], [76, 36], [52, 28]], [OGK, [48, 32], [36, 46], [66, 46], [50, 18]], [
+          { b: [48, 40], o: { 1: [48, 40], 2: [34, 56], 3: [66, 56] } },
+          { s: { 1: [50, 70] } },
+          { s: { 3: [64, 64], 2: [30, 54], 4: [48, 47] } },
+        ]),
+      },
     ],
     links: [{ href: "/basics/triangle", label: "만드는 법 · 삼각형과 받쳐 주기" }],
-    sources: [S.faNum, S.fifaCounter, S.btl],
+    sources: [S.faNum, S.fifaCounter, S.fifaCounterDef, S.btl],
   },
   {
     id: "space",
@@ -147,7 +160,7 @@ export const BASICS: Basic[] = [
         ]),
       },
       {
-        tag: "전환",
+        tag: "공격 전환",
         title: "상대가 올라와 있을 때 뺏으면, 그 뒤로",
         steps: ["상대가 다 올라와 있을 때 뺏었다 — 상대 뒤가 비어 있다", "피보가 빈 앞 공간으로 뛰고, 바로 길게", "피보가 GK와 1대1로 슛"],
         board: board([45, 70], [GK, [45, 70], [20, 62], [76, 60], [56, 42]], [OGK, [38, 64], [24, 54], [70, 52], [62, 46]], [
@@ -156,9 +169,20 @@ export const BASICS: Basic[] = [
           { b: [48, 2], o: { 0: [50, 9] } },
         ]),
       },
+      {
+        tag: "수비 전환",
+        title: "뺏기면 우리 뒤 공간부터 닫는다",
+        steps: ["뺏겼다 — 우리가 올라가 있어 뒤 공간이 넓다", "가장 가까운 피보는 공에 붙어 앞으로 못 차게", "나머지는 공보다 먼저 우리 골문 쪽으로 돌아온다", "뒤가 닫혀 상대는 옆으로만 준다"],
+        board: board([42, 26], [GK, [50, 56], [22, 36], [72, 34], [42, 26]], [OGK, [40, 31], [62, 44], [30, 48], [52, 18]], [
+          { b: [40, 31] },
+          { s: { 4: [40, 38] } },
+          { s: { 2: [32, 60], 3: [62, 60], 1: [50, 74] } },
+          { b: [62, 44] },
+        ]),
+      },
     ],
     links: [{ href: "/basics/width", label: "만드는 법 · 폭과 깊이" }],
-    sources: [S.faPrin, S.fifaWidth, S.btl],
+    sources: [S.faPrin, S.fifaWidth, S.fifaCounterDef, S.btl],
   },
   {
     id: "quality",
@@ -188,7 +212,7 @@ export const BASICS: Basic[] = [
         ]),
       },
       {
-        tag: "전환",
+        tag: "공격 전환",
         title: "뺏으면 가장 잘 모는 선수에게",
         steps: ["뺏자마자 가장 잘 모는 아라에게 먼저", "넓은 쪽으로 몰고 나가 1대1", "제치고 안쪽으로", "슛"],
         board: board([50, 72], [GK, [50, 72], [24, 62], [76, 58], [50, 44]], [OGK, [48, 64], [28, 58], [70, 26], [44, 40]], [
@@ -198,9 +222,20 @@ export const BASICS: Basic[] = [
           { b: [54, 2] },
         ]),
       },
+      {
+        tag: "수비 전환",
+        title: "뺏기면 상대 에이스 가는 길부터",
+        steps: ["뺏겼다 — 상대 에이스가 오른쪽에서 뛰기 시작한다", "가장 가까운 아라가 에이스에게 가는 길부터 막는다", "피보는 공을 늦추고, 픽소는 가운데 뒤를 지킨다", "에이스에게 못 줘 상대는 뒤로 돌린다"],
+        board: board([50, 30], [GK, [50, 56], [26, 34], [72, 32], [50, 30]], [OGK, [48, 35], [30, 44], [82, 42], [50, 18]], [
+          { b: [48, 35], o: { 3: [82, 52] } },
+          { s: { 3: [72, 52] } },
+          { s: { 4: [48, 43], 1: [54, 68] } },
+          { b: [50, 18] },
+        ]),
+      },
     ],
     links: [{ href: "/basics/width", label: "만드는 법 · 폭과 깊이 (한쪽에 모이고 반대로)" }],
-    sources: [S.btl, S.faDef],
+    sources: [S.btl, S.faDef, S.fifaCounterDef],
   },
   {
     id: "position",
@@ -229,7 +264,17 @@ export const BASICS: Basic[] = [
         ]),
       },
       {
-        tag: "전환",
+        tag: "공격 전환",
+        title: "뺏은 순간 이미 사이에 서 있는 피보에게",
+        steps: ["뺏자마자 상대 두 줄 사이에 서 있던 피보에게 한 번에", "상대 뒤 둘이 아직 자리를 못 잡았다 — 피보가 돌아서 빈 쪽 아라에게", "아라 슛"],
+        board: board([44, 72], [GK, [44, 72], [16, 56], [82, 54], [50, 46]], [OGK, [36, 66], [26, 60], [38, 32], [60, 28]], [
+          { b: [50, 46] },
+          { s: { 3: [80, 26] }, b: [80, 26] },
+          { b: [56, 2] },
+        ]),
+      },
+      {
+        tag: "수비 전환",
         title: "좋은 자리에 있었으면 바로 되찾는다",
         steps: ["피보가 뺏겼다 — 아라 둘이 공 가까이 서 있었다", "가까운 둘이 바로 둘러싼다 (뺏긴 뒤 몇 초)", "급하게 찬 공을 픽소가 앞에서 끊는다"],
         board: board([50, 32], [GK, [52, 58], [30, 32], [70, 34], [50, 32]], [OGK, [48, 27], [30, 22], [70, 22], [50, 47]], [
@@ -243,7 +288,7 @@ export const BASICS: Basic[] = [
       { href: "/basics/width", label: "만드는 법 · 폭과 깊이" },
       { href: "/basics/triangle", label: "만드는 법 · 삼각형과 받쳐 주기" },
     ],
-    sources: [S.btl, S.fifaHigh],
+    sources: [S.btl, S.fifaHigh, S.fifaCounter],
   },
 
   // ---------------------------------------------------------------- ② 우위를 만드는 기본 개념

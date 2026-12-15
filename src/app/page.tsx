@@ -95,7 +95,7 @@ export default async function Home() {
       {/* 정현님 12/15: 전술의 기본 — 사이트 홈에만 (감독·선수 화면에는 넣지 않음) */}
       <section id="basics" className="mt-8 scroll-mt-4">
         <h2 className="font-semibold">전술의 기본: 우위 만들기</h2>
-        <p className="mt-1 text-sm text-muted">공격·수비·전환 모든 순간에, 상대보다 유리한 곳을 만드는 게 전술이에요. 카드를 누르면 세트피스처럼 한 단계씩 넘겨 봐요.</p>
+        <p className="mt-1 text-sm text-muted">공격, 수비, 공격 전환(뺏은 순간), 수비 전환(뺏긴 순간). 경기의 네 순간마다 상대보다 유리한 곳을 만드는 게 전술이에요. 카드를 누르면 세트피스처럼 한 단계씩 넘겨 봐요.</p>
         {GROUPS.map((g) => (
           <div key={g.id} className="mt-4">
             <p className="text-sm font-semibold">{g.title}</p>
