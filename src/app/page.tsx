@@ -2,6 +2,7 @@ import Link from "next/link";
 import { InstallApp } from "@/components/install-app";
 import { coachStyle } from "@/lib/tactics";
 import { LEARN } from "@/lib/learn";
+import { BASICS, GROUPS } from "@/lib/basics";
 import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
 
@@ -90,6 +91,28 @@ export default async function Home() {
       <p className="mt-3 text-muted">
         좋아하는 축구를 고르면, 상대가 움직이는 시뮬레이션으로 익히고 경기 데이터로 우리 팀에 맞는지 확인해요.
       </p>
+
+      {/* 정현님 12/15: 전술의 기본 — 사이트 홈에만 (감독·선수 화면에는 넣지 않음) */}
+      <section id="basics" className="mt-8 scroll-mt-4">
+        <h2 className="font-semibold">전술의 기본: 우위 만들기</h2>
+        <p className="mt-1 text-sm text-muted">공격·수비·전환 모든 순간에, 상대보다 유리한 곳을 만드는 게 전술이에요. 카드를 누르면 세트피스처럼 한 단계씩 넘겨 봐요.</p>
+        {GROUPS.map((g) => (
+          <div key={g.id} className="mt-4">
+            <p className="text-sm font-semibold">{g.title}</p>
+            <p className="text-xs text-muted">{g.sub}</p>
+            <ul className={`mt-2 grid gap-2 ${g.id === "vs" ? "grid-cols-1" : "grid-cols-2"}`}>
+              {BASICS.filter((b) => b.group === g.id).map((b) => (
+                <li key={b.id}>
+                  <Link href={`/basics/${b.id}`} className="card block h-full p-3">
+                    <p className="font-medium">{b.name}</p>
+                    <p className="mt-0.5 text-xs text-muted">{b.one.split(".")[0]}</p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </section>
 
       <section className="mt-8">
         <h2 className="font-semibold">프로 경기로 전술 배우기</h2>
