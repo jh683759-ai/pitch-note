@@ -113,17 +113,24 @@ export default async function Home() {
           ))}
         </ul>
         <p className="mt-4 text-xs font-semibold text-muted">어떻게 만드나 · 어느 쪽을 고를까</p>
-        <Row>
-          {BASICS.filter((b) => b.group !== "edge").map((b) => (
-            <li key={b.id} className={ROW_ITEM}>
-              <Link href={`/basics/${b.id}`} className="card block h-full p-3">
-                <p className="text-xs font-semibold text-pitch">{GROUP_SHORT[b.group]}</p>
-                <p className="mt-0.5 font-medium">{b.name}</p>
-                <p className="mt-0.5 text-xs text-muted">{b.one.split(".")[0]}</p>
+        {/* 배우는 카드는 순서가 있어 캐러셀 대신 세로 3장 + 전체 보기 (정현님 12/15: 골라 보는 건 캐러셀, 배우는 건 세로 3장) */}
+        <ul className="card mt-1.5 divide-y divide-line">
+          {BASICS.filter((b) => b.group !== "edge").slice(0, 3).map((b) => (
+            <li key={b.id}>
+              <Link href={`/basics/${b.id}`} className="flex items-center gap-3 p-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-pitch">{GROUP_SHORT[b.group]}</span>
+                  <span className="mt-0.5 block font-medium">{b.name}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{b.one.split(".")[0]}</span>
+                </span>
+                <span className="text-muted">›</span>
               </Link>
             </li>
           ))}
-        </Row>
+        </ul>
+        <Link href="/basics" className="mt-2 flex min-h-10 items-center justify-center rounded-full border border-line text-sm font-medium text-pitch">
+          전체 보기 · {BASICS.filter((b) => b.group !== "edge").length - 3}장 더 ›
+        </Link>
       </HomeSection>
 
       <HomeSection id="pro" title="프로 경기로 전술 배우기" sub="축구 유형마다 프로 한 팀. 글 끝에서 그 유형 시뮬레이션으로 이어져요.">
