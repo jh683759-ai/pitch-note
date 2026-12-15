@@ -6,7 +6,7 @@ import { PLAYER_TYPES, TYPE_GROUPS, type PlayerType } from "@/lib/player-types";
 
 /** 홈 선수 유형: 자리 칩으로 고르고, 고른 자리의 카드만 옆으로 넘긴다 (정현님 12/15) */
 export function TypeRow() {
-  const [g, setG] = useState<PlayerType["group"]>("mid");
+  const [g, setG] = useState<PlayerType["group"]>("gk");
   const list = PLAYER_TYPES.filter((t) => t.group === g);
   return (
     <>
