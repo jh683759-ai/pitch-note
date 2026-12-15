@@ -17,6 +17,8 @@
  * - 인버티드 풀백(람, 과르디올라 바이에른): FourFourTwo https://www.fourfourtwo.com/features/the-inverted-full-back-football-tactics-explained , Coaches' Voice https://learning.coachesvoice.com/cv/inverted-full-backs-guardiola-cancelo-trent-alexander-arnold-lahm-football-tactics/
  * - 10번·트레콰르티스타: FourFourTwo https://www.fourfourtwo.com/us/features/football-tactics-no10 , https://www.fourfourtwo.com/features/the-trequartista-football-tactics-explained
  * - 윙백: Premier League 3-4-3 https://www.premierleague.com/news/4244194 / 포메이션·포처: FourFourTwo https://www.fourfourtwo.com/features/formations-in-football , Coaches' Voice https://learning.coachesvoice.com/cv/formations-football-tactics-explained-best-most-used/
+ * - 전통 유형(슛 스토퍼·스토퍼 센터백·수비형 풀백)도 넣고 현대 유형과 섞음: Breaking The Lines 슛 스토퍼 https://breakingthelines.com/opinion/shot-stopper-and-sweeper-keeper-two-goalie-styles-that-define-football ,
+ *   The Mastermind 스토퍼·볼 플레잉 센터백 https://themastermindsite.com/2022/07/09/explaining-the-stopper-player-role-analysis/ , The FA 풋살 수비 기본기(안쪽 막고 바깥으로)
  * - 비슷한 유형은 합침 = [판단]: 레지스타·딥라잉 → 플레이메이커, 메짤라 → 박스 투 박스, 트레콰르티스타 → 10번, 풀백·윙백 → 하나
  * - 대표 선수는 널리 알려진 예
  */
@@ -45,6 +47,10 @@ const S = {
   pl6: { label: "Premier League · 6번 자리 설명", url: "https://www.premierleague.com/news/4244293" },
   uefaMak: { label: "UEFA · 마켈렐레 롤", url: "https://uefa.com/news-media/news/0201-0e7f0ba39772-7b840469c736-1000--the-makelele-role" },
   cvIF: { label: "Coaches' Voice · 인사이드 포워드", url: "https://learning.coachesvoice.com/?p=47122" },
+  btlGK: { label: "Breaking The Lines · 슛 스토퍼와 스위퍼 키퍼", url: "https://breakingthelines.com/opinion/shot-stopper-and-sweeper-keeper-two-goalie-styles-that-define-football" },
+  mmStop: { label: "The Mastermind · 스토퍼 센터백", url: "https://themastermindsite.com/2022/07/09/explaining-the-stopper-player-role-analysis/" },
+  mmBpcb: { label: "The Mastermind · 볼 플레잉 센터백", url: "https://themastermindsite.com/2022/06/25/explaining-the-ball-playing-centre-half-player-role-analysis/" },
+  faDef: { label: "The FA · 풋살 수비 기본기", url: "https://community.thefa.com/coaching/futsal/b/resources/posts/futsals-core-skills-defending-" },
   bundesNeuer: { label: "Bundesliga · 노이어와 스위퍼 키퍼", url: "https://bundesliga.com/en/bundesliga/news/manuel-neuer-still-world-s-best-sweeper-keeper-bayern-munich-germany-contract-10918" },
   cvMez: { label: "Coaches' Voice · 메짤라", url: "https://learning.coachesvoice.com/?p=45777" },
   cvF9: { label: "Coaches' Voice · 가짜 9번", url: "https://learning.coachesvoice.com/?p=46448" },
@@ -59,7 +65,7 @@ const S = {
   uefaFutsal: { label: "UEFA · 풋살 입문 (자리)", url: "https://www.uefa.com/futsalworldcup/news/0262-1083b0377aa6-a225624d90ad-1000--what-is-futsal-a-beginner-s-guide/" },
 };
 
-export const PLAYER_TYPES: PlayerType[] = [
+const ALL: PlayerType[] = [
   {
     id: "playmaker",
     group: "mid",
@@ -105,25 +111,44 @@ export const PLAYER_TYPES: PlayerType[] = [
     sources: [S.ffRoles, S.cvMez],
   },
   {
-    id: "ball-playing-cb",
+    id: "stopper-cb",
     group: "def",
-    name: "볼 플레잉 센터백",
-    one: "막기만 하지 않고, 뒤에서 몰고 올라가거나 상대 줄 사이로 패스를 넣는다.",
-    players: "리오 퍼디난드 · 버질 반 다이크",
+    name: "스토퍼 센터백",
+    one: "상대 공격수에게 바짝 붙어 뺏고, 위험하면 멀리 걷어 낸다.",
+    players: "파비오 칸나바로 · 존 테리",
     futsal: "픽소",
     scene: {
-      tag: "공격",
-      title: "몰고 올라가 상대를 끌어낸 뒤 줄 사이로",
-      steps: ["상대 앞 선수는 패스 길만 막고 서 있다", "픽소가 직접 몰고 올라간다", "상대가 막으러 나온다", "나온 상대 뒤, 줄 사이의 피보에게"],
-      board: board([50, 76], [GK, [50, 76], [22, 58], [78, 58], [64, 32]], [OGK, [44, 56], [30, 44], [72, 44], [50, 22]], [
-        {},
-        { s: { 1: [58, 66] }, b: [58, 66] },
-        { o: { 1: [50, 58] } },
-        { b: [64, 32] },
+      tag: "수비",
+      title: "등 뒤에 붙어 있다가 앞으로 끊는다",
+      steps: ["상대 피보가 우리 골문 앞에서 등지고 받으려 한다 — 픽소는 바짝 붙는다", "패스가 오는 순간 앞으로 나가 끊는다", "위험하면 멀리 바깥으로 걷어 낸다"],
+      board: board([40, 40], [GK, [50, 76], [26, 58], [74, 58], [50, 40]], [OGK, [40, 40], [64, 42], [30, 26], [52, 64]], [
+        { s: { 1: [52, 71] } },
+        { s: { 1: [50, 58] }, b: [50, 58] },
+        { b: [96, 46] },
       ]),
     },
-    follow: "뒤에서 공을 잡고 앞이 비어 있으면, 바로 주지 말고 몇 걸음 몰고 올라간다.",
-    sources: [S.cvForm, S.uefaFutsal],
+    follow: "골문 앞에서는 멋 부리지 말고, 상대보다 먼저 공에 닿아 끊거나 걷어 낸다.",
+    sources: [S.mmStop, S.faDef],
+  },
+  {
+    id: "defensive-fb",
+    group: "def",
+    name: "수비형 풀백",
+    one: "측면에서 올라가기보다 상대 윙어를 막고 수비 줄을 지킨다.",
+    players: "개리 네빌 · 파올로 말디니",
+    futsal: "아라",
+    scene: {
+      tag: "수비",
+      title: "측면 윙어를 바깥으로 몰아 뺏는다",
+      steps: ["상대가 측면 윙어에게 준다", "아라는 상대와 골문 사이에 서서 바깥으로 몬다", "줄 가까이 몰린 순간 공을 뺏는다"],
+      board: board([28, 46], [GK, [50, 72], [22, 66], [74, 60], [50, 42]], [OGK, [28, 46], [60, 48], [12, 52], [50, 30]], [
+        { b: [12, 52] },
+        { o: { 3: [8, 60] }, b: [8, 60], s: { 2: [18, 70] } },
+        { s: { 2: [12, 66] }, b: [12, 66], o: { 3: [6, 56] } },
+      ]),
+    },
+    follow: "측면 수비는 먼저 뺏으러 뛰어들지 말고, 안쪽을 막고 바깥 줄로 몬 뒤에 뺏는다.",
+    sources: [S.faDef, S.cvForm],
   },
   {
     id: "wing-back",
@@ -145,27 +170,6 @@ export const PLAYER_TYPES: PlayerType[] = [
     },
     follow: "측면 선수가 안으로 들어가면 그 바깥 빈 줄을 따라 끝까지 뛰어 준다.",
     sources: [S.pl343, S.cvForm],
-  },
-  {
-    id: "inverted-fb",
-    group: "def",
-    name: "인버티드 풀백",
-    one: "우리 공일 때 측면에서 가운데로 들어와 미드필더 한 명을 더한다.",
-    players: "필립 람 · 올렉산드르 진첸코",
-    futsal: "아라",
-    scene: {
-      tag: "공격",
-      title: "가운데로 들어와 한 명 더",
-      steps: ["왼쪽 아라가 측면에서 가운데로 들어온다", "상대가 공 가진 픽소에게 붙는다", "옆에 들어온 아라에게 — 가운데 2대1", "아라가 앞의 피보에게"],
-      board: board([50, 70], [GK, [50, 70], [16, 64], [80, 60], [50, 30]], [OGK, [50, 52], [30, 40], [70, 40], [50, 22]], [
-        { s: { 2: [36, 60] } },
-        { o: { 1: [56, 62] } },
-        { b: [36, 60] },
-        { b: [50, 30] },
-      ]),
-    },
-    follow: "공이 반대쪽에 있으면 측면에 붙어 있지 말고, 안으로 좁혀 받아 줄 자리를 만든다.",
-    sources: [S.ffInv, S.cvInv],
   },
   {
     id: "anchor",
@@ -276,7 +280,7 @@ export const PLAYER_TYPES: PlayerType[] = [
   {
     id: "poacher",
     group: "att",
-    name: "포처 (골잡이)",
+    name: "포처 (전통 9번)",
     one: "골문 앞에 머물다 수비 앞으로 한 발 먼저 들어가 한 번에 넣는다.",
     players: "필리포 인자기 · 엘링 홀란",
     futsal: "피보",
@@ -317,6 +321,26 @@ export const PLAYER_TYPES: PlayerType[] = [
     sources: [S.cvF9, S.uefaF9],
   },
   {
+    id: "shot-stopper",
+    group: "gk",
+    name: "슛 스토퍼",
+    one: "골문 가까이에서 자리를 잡고, 슛을 막고 크로스를 잡는 데 집중한다.",
+    players: "이케르 카시야스 · 잔루이지 부폰",
+    futsal: "GK",
+    scene: {
+      tag: "수비",
+      title: "나가지 않고, 공과 골문 가운데 사이에 선다",
+      steps: ["상대가 슛 거리까지 몰고 들어온다", "GK는 뛰어나가지 않고 공과 골문 가운데를 잇는 선 위로 한 걸음", "슛을 막고 그대로 잡는다"],
+      board: board([36, 58], [GK, [50, 74], [26, 66], [72, 62], [52, 48]], [OGK, [36, 58], [60, 52], [70, 40], [50, 30]], [
+        { o: { 1: [38, 68] }, b: [38, 68] },
+        { s: { 0: [46, 88] } },
+        { b: [46, 88] },
+      ]),
+    },
+    follow: "슛 순간엔 멈춰 서서, 공과 골문 가운데를 잇는 선 위에 있는지 먼저 확인한다.",
+    sources: [S.btlGK],
+  },
+  {
     id: "sweeper-keeper",
     group: "gk",
     name: "스위퍼 키퍼",
@@ -334,9 +358,13 @@ export const PLAYER_TYPES: PlayerType[] = [
       ]),
     },
     follow: "GK도 수비 뒤 공간까지 내 자리라고 생각하고, 잡으면 바로 던진다.",
-    sources: [S.bundesNeuer],
+    sources: [S.bundesNeuer, S.btlGK],
   },
 ];
+
+/** 자리마다 전통·현대 유형을 섞은 순서 (정현님 12/15). 비슷한 유형은 뺌: 인버티드 풀백·볼 플레잉 센터백(가운데서 공 돌리고 앞으로 넣는 일 = 플레이메이커와 겹침) */
+const ORDER = ["shot-stopper", "sweeper-keeper", "stopper-cb", "wing-back", "defensive-fb", "anchor", "playmaker", "box-to-box", "attacking-10", "winger", "inside-forward", "target", "false-9", "poacher"];
+export const PLAYER_TYPES: PlayerType[] = ORDER.map((id) => ALL.find((t) => t.id === id)!);
 
 export const playerType = (id: string) => PLAYER_TYPES.find((t) => t.id === id);
 
