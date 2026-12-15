@@ -81,7 +81,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
     <div className="min-h-dvh">
       <header className="sticky top-0 z-10 border-b border-line bg-background/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-xl items-center justify-between px-4">
-          <Link href="/coach" aria-label="홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
+          <Link href="/" aria-label="사이트 홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
             pitch-note
           </Link>
           <AccountMenu
