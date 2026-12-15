@@ -92,13 +92,37 @@ export default async function Home() {
         좋아하는 축구를 고르면, 상대가 움직이는 시뮬레이션으로 익히고 경기 데이터로 우리 팀에 맞는지 확인해요.
       </p>
 
-      {/* 정현님 12/15: 홈은 섹션마다 가로로 넘기는 줄 하나 (카드가 많아 보기 편하게). 전술의 기본 전체는 /basics */}
+      {/*
+        정현님 12/15 홈 구조 (섹션이 계속 늘어날 것: 선수 유형 등)
+        - 맨 위 「바로 가기」 칩: 섹션이 셋 이상이면 페이지 위에 섹션 목록 (USWDS 페이지 안 이동, NN/g 모바일은 콘텐츠 위에)
+        - 펼쳐 둘 것: 적고(4개 이하) 모두 봐야 하는 핵심 = 우위 4장(2×2), 우리 팀 기능 4개(짧은 목록)
+        - 옆으로 넘길 것: 같은 종류가 많아 골라 보는 것 = 기본 개념·비교 7장, 프로 분석 글. 다음 카드가 살짝 보이게 + 「전체 보기」 (NN/g 모바일 캐러셀, Baymard)
+        - 새 섹션은 SECTIONS에 하나 더하고 같은 HomeSection 틀로
+      */}
+      <nav aria-label="바로 가기" className="-mx-5 mt-6 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {SECTIONS.map((x) => (
+          <a key={x.id} href={`#${x.id}`} className="inline-flex min-h-9 shrink-0 items-center rounded-full border border-line bg-card px-3 text-sm font-medium">
+            {x.label}
+          </a>
+        ))}
+      </nav>
+
       {/* 전술의 기본 — 사이트 홈에만 (감독·선수 화면에는 넣지 않음) */}
-      <section id="basics" className="mt-8 scroll-mt-4">
-        <SectionHead title="전술의 기본: 우위 만들기" more={{ href: "/basics", label: "전체 보기" }} />
-        <p className="mt-1 text-sm text-muted">경기의 네 순간마다 상대보다 유리한 곳을 만드는 법. 한 단계씩 넘겨 봐요.</p>
+      <HomeSection id="basics" title="전술의 기본: 우위 만들기" sub="경기의 네 순간마다 상대보다 유리한 곳을 만드는 법. 한 단계씩 넘겨 봐요." more={{ href: "/basics", label: "전체 보기" }}>
+        <p className="mt-3 text-xs font-semibold text-muted">우위 · 무엇을 만드나</p>
+        <ul className="mt-1.5 grid grid-cols-2 gap-2">
+          {BASICS.filter((b) => b.group === "edge").map((b) => (
+            <li key={b.id}>
+              <Link href={`/basics/${b.id}`} className="card block h-full p-3">
+                <p className="font-medium">{b.name}</p>
+                <p className="mt-0.5 text-xs text-muted">{b.one.split(".")[0]}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-xs font-semibold text-muted">어떻게 만드나 · 어느 쪽을 고를까</p>
         <Row>
-          {BASICS.map((b) => (
+          {BASICS.filter((b) => b.group !== "edge").map((b) => (
             <li key={b.id} className={ROW_ITEM}>
               <Link href={`/basics/${b.id}`} className="card block h-full p-3">
                 <p className="text-xs font-semibold text-pitch">{GROUP_SHORT[b.group]}</p>
@@ -108,11 +132,9 @@ export default async function Home() {
             </li>
           ))}
         </Row>
-      </section>
+      </HomeSection>
 
-      <section className="mt-8">
-        <SectionHead title="프로 경기로 전술 배우기" />
-        <p className="mt-1 text-sm text-muted">축구 유형마다 프로 한 팀. 글 끝에서 그 유형 시뮬레이션으로 이어져요.</p>
+      <HomeSection id="pro" title="프로 경기로 전술 배우기" sub="축구 유형마다 프로 한 팀. 글 끝에서 그 유형 시뮬레이션으로 이어져요.">
         <Row>
           {LEARN.map((l) => (
             <li key={l.href} className={ROW_ITEM}>
@@ -124,19 +146,17 @@ export default async function Home() {
             </li>
           ))}
         </Row>
-      </section>
+      </HomeSection>
 
-      <section className="mt-8">
-        <SectionHead title="우리 팀 경기로 배우기" />
-        <p className="mt-1 text-sm text-muted">우리 팀 기록으로 보는 눈을 키워요. 데모 팀으로 눌러 봐요.</p>
-        <Row>
+      <HomeSection id="team" title="우리 팀 경기로 배우기" sub="우리 팀 기록으로 보는 눈을 키워요. 데모 팀으로 눌러 봐요.">
+        <ul className="card mt-3 divide-y divide-line">
           {FEATURES.map((f, i) => (
-            <li key={f.title} className={`${ROW_ITEM} card flex flex-col p-3`}>
+            <li key={f.title} className="p-3">
               <p className="font-medium">
                 <span className="mr-1.5 text-pitch">{i + 1}</span>
                 {f.title}
               </p>
-              <p className="mt-1 flex-1 text-xs text-muted">{f.body}</p>
+              <p className="mt-0.5 text-xs text-muted">{f.body}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {f.links.map((l) => (
                   <Link key={l.href} href={l.href} className="inline-flex min-h-8 items-center rounded-full border border-pitch px-2.5 text-xs font-medium text-pitch">
@@ -146,8 +166,8 @@ export default async function Home() {
               </div>
             </li>
           ))}
-        </Row>
-      </section>
+        </ul>
+      </HomeSection>
 
       {!user && (
         <p className="mt-8 text-center text-sm text-muted">
@@ -172,16 +192,28 @@ export default async function Home() {
 const ROW_ITEM = "w-56 shrink-0 snap-start";
 const GROUP_SHORT = { edge: "우위", how: "기본 개념", vs: "비교" } as const;
 
-function SectionHead({ title, more }: { title: string; more?: { href: string; label: string } }) {
+/** 홈 섹션 목록 (바로 가기 칩 순서). 새 섹션(예: 선수 유형)은 여기에 하나 더하고 HomeSection으로 */
+const SECTIONS = [
+  { id: "basics", label: "전술의 기본" },
+  { id: "pro", label: "프로 경기" },
+  { id: "team", label: "우리 팀 기록" },
+];
+
+/** 홈 섹션 한 칸: 제목 + 한 줄 설명 + (있으면) 전체 보기 */
+function HomeSection({ id, title, sub, more, children }: { id: string; title: string; sub: string; more?: { href: string; label: string }; children: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
-      <h2 className="font-semibold">{title}</h2>
-      {more && (
-        <Link href={more.href} className="shrink-0 text-sm font-medium text-pitch">
-          {more.label} ›
-        </Link>
-      )}
-    </div>
+    <section id={id} className="mt-10 scroll-mt-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold">{title}</h2>
+        {more && (
+          <Link href={more.href} className="shrink-0 text-sm font-medium text-pitch">
+            {more.label} ›
+          </Link>
+        )}
+      </div>
+      <p className="mt-1 text-sm text-muted">{sub}</p>
+      {children}
+    </section>
   );
 }
 
