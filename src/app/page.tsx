@@ -95,26 +95,14 @@ export default async function Home() {
       {/*
         정현님 12/15 홈 구조 (섹션이 계속 늘어날 것: 선수 유형 등)
         - 바로 가기 칩은 12/15 정현님 요청으로 뺌
-        - 펼쳐 둘 것: 적고(4개 이하) 모두 봐야 하는 핵심 = 우위 4장(2×2), 우리 팀 기능 4개(짧은 목록)
-        - 옆으로 넘길 것: 같은 종류가 많아 골라 보는 것 = 기본 개념·비교 7장, 프로 분석 글. 다음 카드가 살짝 보이게 + 「전체 보기」 (NN/g 모바일 캐러셀, Baymard)
+        - 펼쳐 둘 것: 우리 팀 기능 4개(짧은 목록). 전술의 기본은 세로 3장 + 전체 보기(우위 4장 포함 나머지는 /basics, 정현님 12/15)
+        - 옆으로 넘길 것: 골라 보는 것 = 프로 분석 글. 다음 카드가 살짝 보이게 + 「전체 보기」 (NN/g 모바일 캐러셀, Baymard)
         - 새 섹션은 같은 HomeSection 틀로
       */}
       {/* 전술의 기본 — 사이트 홈에만 (감독·선수 화면에는 넣지 않음) */}
-      <HomeSection id="basics" title="전술의 기본: 우위 만들기" sub="경기의 네 순간마다 상대보다 유리한 곳을 만드는 법. 한 단계씩 넘겨 봐요." more={{ href: "/basics", label: "전체 보기" }}>
-        <p className="mt-3 text-xs font-semibold text-muted">우위 · 무엇을 만드나</p>
-        <ul className="mt-1.5 grid grid-cols-2 gap-2">
-          {BASICS.filter((b) => b.group === "edge").map((b) => (
-            <li key={b.id}>
-              <Link href={`/basics/${b.id}`} className="card block h-full p-3">
-                <p className="font-medium">{b.name}</p>
-                <p className="mt-0.5 text-xs text-muted">{b.one.split(".")[0]}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-4 text-xs font-semibold text-muted">어떻게 만드나 · 어느 쪽을 고를까</p>
+      <HomeSection id="basics" title="전술의 기본: 우위 만들기" sub="경기의 네 순간마다 상대보다 유리한 곳을 만드는 법. 한 단계씩 넘겨 봐요.">
         {/* 배우는 카드는 순서가 있어 캐러셀 대신 세로 3장 + 전체 보기 (정현님 12/15: 골라 보는 건 캐러셀, 배우는 건 세로 3장) */}
-        <ul className="card mt-1.5 divide-y divide-line">
+        <ul className="card mt-3 divide-y divide-line">
           {BASICS.filter((b) => b.group !== "edge").slice(0, 3).map((b) => (
             <li key={b.id}>
               <Link href={`/basics/${b.id}`} className="flex items-center gap-3 p-3">
@@ -129,7 +117,7 @@ export default async function Home() {
           ))}
         </ul>
         <Link href="/basics" className="mt-2 flex min-h-10 items-center justify-center rounded-full border border-line text-sm font-medium text-pitch">
-          전체 보기 · {BASICS.filter((b) => b.group !== "edge").length - 3}장 더 ›
+          전체 보기 · {BASICS.length - 3}장 더 ›
         </Link>
       </HomeSection>
 
