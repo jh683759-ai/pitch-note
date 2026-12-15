@@ -87,7 +87,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
           <AccountMenu
             initial={displayName.trim().charAt(0) || "나"}
             role={`${displayName || "내 계정"} · ${isCoach ? "감독" : "기록원"}`}
-            links={isCoach ? [{ href: "/coach/team", label: "팀원 관리" }, { href: "/", label: "사이트 홈" }] : [{ href: "/", label: "사이트 홈" }]}
+            links={isCoach ? [{ href: "/coach/team", label: "팀원 관리" }] : []}
           />
         </div>
       </header>
