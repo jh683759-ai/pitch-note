@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getRole, type Role } from "@/lib/role";
 
 // 홈: 누구나 보는 공개 콘텐츠가 중심, 로그인은 오른쪽 위에 작게.
-// 로그인하면 바로 아래에 역할별 메뉴 (정현님 12/14).
+// 로그인하면 오른쪽 위 로그인 표시 아래 「내 팀 가기」 (정현님 12/15).
 
 // 축구를 전문적으로 배우지 않은 사람이 우리 팀 경기로 배우는 순서 (정현님 12/14 컨셉): 보는 눈 → 돌아보기 → 같이 준비 → 내 성장
 const FEATURES = [
@@ -39,27 +39,10 @@ const FEATURES = [
 ];
 
 
-const MENUS: Partial<Record<Role, { label: string; links: { href: string; label: string }[] }>> = {
-  coach: {
-    label: "감독",
-    links: [
-      { href: "/coach", label: "감독 홈" },
-      { href: "/coach/matches/new", label: "경기 기록" },
-      { href: "/coach/matches", label: "경기 목록" },
-      { href: "/coach/players", label: "선수" },
-      { href: "/coach/resources", label: "자료" },
-      { href: "/coach/team", label: "팀원 관리" },
-    ],
-  },
-  recorder: {
-    label: "기록원",
-    links: [
-      { href: "/coach", label: "홈" },
-      { href: "/coach/matches/new", label: "경기 기록" },
-      { href: "/coach/matches", label: "경기 목록" },
-    ],
-  },
-  player: { label: "선수", links: [{ href: "/me", label: "내 기록" }] },
+const MENUS: Partial<Record<Role, { label: string; home: string }>> = {
+  coach: { label: "감독", home: "/coach" },
+  recorder: { label: "기록원", home: "/coach" },
+  player: { label: "선수", home: "/me" },
 };
 
 export default async function Home() {
@@ -80,7 +63,7 @@ export default async function Home() {
           menu && (
             <div className="flex flex-col items-end gap-1">
               <span className="rounded-full bg-pitch-soft px-3 py-1 text-xs font-semibold text-pitch">{menu.label}로 로그인됨</span>
-              <Link href={menu.links[0].href} className="px-1 text-xs font-medium text-pitch underline underline-offset-2">
+              <Link href={menu.home} className="px-1 text-xs font-medium text-pitch underline underline-offset-2">
                 내 팀 가기 ›
               </Link>
             </div>
@@ -92,25 +75,11 @@ export default async function Home() {
         )}
       </header>
 
-      {user && (
-        <section className="card mt-3 p-4">
-          {menu ? (
-            <>
-              <h2 className="text-sm font-semibold text-pitch">우리 팀</h2>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {menu.links.map((l, i) => (
-                  <Link key={l.href} href={l.href} className={i === 0 ? "btn-primary" : "btn-ghost"}>
-                    {l.label}
-                  </Link>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-muted">
-              {role === "pending" ? "감독님 승인을 기다리고 있어요. 승인되면 여기에 우리 팀 메뉴가 나와요." : "이 계정은 아직 팀에 연결되지 않았어요."}
-            </p>
-          )}
-        </section>
+      {/* 정현님 12/15: 「우리 팀」 바로가기 카드는 뺌, 팀 화면은 오른쪽 위 「내 팀 가기」로만. 승인 전·팀 없는 계정만 안내 한 줄 */}
+      {user && !menu && (
+        <p className="card mt-3 p-4 text-sm text-muted">
+          {role === "pending" ? "감독님 승인을 기다리고 있어요. 승인되면 오른쪽 위에 「내 팀 가기」가 나와요." : "이 계정은 아직 팀에 연결되지 않았어요."}
+        </p>
       )}
 
       <h1 className="mt-8 text-3xl leading-tight font-bold">
