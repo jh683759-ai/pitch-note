@@ -108,12 +108,12 @@ export default async function Home() {
       )}
 
       <h1 className="mt-8 text-3xl leading-tight font-bold">
-        데이터로 보는
+        좋아하는 축구를,
         <br />
-        우리 팀의 성장.
+        우리 팀의 축구로.
       </h1>
       <p className="mt-3 text-muted">
-        매 경기 몇 분만 기록하면, 우리 팀이 어디서 넣고 어디서 먹는지, 나는 어떻게 늘고 있는지 숫자로 보여요. 축구를 전문적으로 배우지 않았어도 괜찮아요.
+        시메오네의 실리 축구, 클롭의 게겐프레싱처럼 좋아하는 축구를 고르면, 상대가 움직이는 시뮬레이션으로 익히고 경기 데이터로 우리 팀에 맞는지 확인해요. 축구를 전문적으로 배우지 않았어도 괜찮아요.
       </p>
 
       <section className="mt-8">
