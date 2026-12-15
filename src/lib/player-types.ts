@@ -35,7 +35,7 @@ export type PlayerType = {
   /** 맞는 풋살 자리 */
   futsal: string;
   scene: Scene;
-  /** 공격·수비·전환 칩 (정현님 12/15). 원래 장면 + player-type-scenes.ts */
+  /** 공격·수비·공격 전환·수비 전환 칩 (정현님 12/15). 원래 장면 + player-type-scenes.ts */
   scenes: Scene[];
   /** 우리 팀에서 따라 할 것 한 줄 */
   follow: string;
@@ -98,8 +98,8 @@ const ALL: Omit<PlayerType, "scenes">[] = [
     players: "스티븐 제라드 · 니콜로 바렐라",
     futsal: "아라",
     scene: {
-      tag: "전환",
-      title: "뺏고, 몰고, 박스까지",
+      tag: "공격 전환",
+      title: "뺏은 순간 — 뺏고, 몰고, 박스까지",
       steps: ["왼쪽 아라가 우리 진영에서 공을 뺏는다", "그대로 몰고 하프라인을 넘는다", "피보에게 준다", "멈추지 않고 골문 앞으로 뛴다", "피보가 돌려준다", "골문 앞에서 슛"],
       board: board([30, 66], [GK, [52, 76], [34, 70], [76, 60], [52, 40]], [OGK, [30, 66], [56, 58], [70, 44], [30, 24]], [
         { s: { 2: [30, 66] }, o: { 1: [26, 74] } },
@@ -351,7 +351,7 @@ const ALL: Omit<PlayerType, "scenes">[] = [
     players: "마누엘 노이어",
     futsal: "GK",
     scene: {
-      tag: "전환",
+      tag: "수비 전환",
       title: "뺏긴 순간 — 뒤로 온 긴 공을 먼저 나가 잡는다",
       steps: ["상대가 우리 수비 뒤 빈 곳으로 길게 찬다", "GK가 뛰어나와 공격수보다 먼저 잡는다", "잡자마자 비어 있는 아라에게 던져 공격"],
       board: board([50, 34], [GK, [44, 58], [24, 48], [76, 50], [50, 30]], [OGK, [50, 34], [30, 40], [70, 40], [62, 56]], [
@@ -367,7 +367,7 @@ const ALL: Omit<PlayerType, "scenes">[] = [
 
 /** 자리마다 전통·현대 유형을 섞은 순서 (정현님 12/15). 비슷한 유형은 뺌: 인버티드 풀백·볼 플레잉 센터백(가운데서 공 돌리고 앞으로 넣는 일 = 플레이메이커와 겹침) */
 const ORDER = ["shot-stopper", "sweeper-keeper", "stopper-cb", "wing-back", "defensive-fb", "anchor", "playmaker", "box-to-box", "attacking-10", "winger", "inside-forward", "target", "false-9", "poacher"];
-const TAGS = ["공격", "수비", "전환"];
+const TAGS = ["공격", "수비", "공격 전환", "수비 전환"];
 export const PLAYER_TYPES: PlayerType[] = ORDER.map((id) => {
   const t = ALL.find((x) => x.id === id)!;
   const scenes = [t.scene, ...(EXTRA_SCENES[id] ?? [])].sort((a, b) => TAGS.indexOf(a.tag) - TAGS.indexOf(b.tag));
