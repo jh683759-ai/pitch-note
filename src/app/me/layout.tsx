@@ -25,7 +25,7 @@ export default async function MeLayout({ children }: { children: React.ReactNode
           <Link href="/me" aria-label="홈으로" className="-ml-2 flex min-h-10 items-center px-2 font-bold text-pitch">
             pitch-note
           </Link>
-          <AccountMenu initial={displayName.trim().charAt(0) || "나"} role={`${displayName || "내 계정"} · 선수`} />
+          <AccountMenu initial={displayName.trim().charAt(0) || "나"} role={`${displayName || "내 계정"} · 선수`} links={[{ href: "/", label: "사이트 홈" }]} />
         </div>
       </header>
       <div className="mx-auto max-w-xl px-4 pt-6 pb-28">

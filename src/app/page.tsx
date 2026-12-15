@@ -76,8 +76,11 @@ export default async function Home() {
       <header className="flex min-h-12 items-center justify-between">
         <p className="font-bold text-pitch">pitch-note</p>
         {user ? (
+          // 정현님 12/15: 로그인해도 사이트 홈에 오고, 오른쪽 위 「내 팀 가기」로 역할 첫 화면에
           menu && (
-            <span className="rounded-full bg-pitch-soft px-3 py-1 text-xs font-semibold text-pitch">{menu.label}로 로그인됨</span>
+            <Link href={menu.links[0].href} className="rounded-full bg-pitch px-3 py-1.5 text-sm font-semibold text-white dark:text-black">
+              내 팀 가기 ›
+            </Link>
           )
         ) : (
           <Link href="/login" className="rounded-full border border-line px-3 py-1.5 text-sm font-medium">
