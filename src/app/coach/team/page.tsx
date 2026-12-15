@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireCoach } from "@/lib/role";
 import { BackLink } from "../matches/ui";
-import { MemberButtons } from "./member-buttons";
+import { CanRecordToggle, MemberButtons } from "./member-buttons";
 
 export const metadata = { title: "팀원 관리 · pitch-note" };
 
@@ -44,8 +44,8 @@ export default async function TeamPage() {
       <BackLink href="/coach">홈</BackLink>
       <h1 className="text-2xl font-bold">팀원 관리</h1>
       <ul className="space-y-1 text-sm text-muted">
-        <li>· 선수: 명단의 선수와 연결하면 내 기록을 보고 경기마다 기록 노트를 써요. 기록은 못 고쳐요.</li>
-        <li>· 기록원: 경기 만들기, 출석, 골·실점 기록과 고치기. 삭제, 명단, 복습 노트·MVP, 공유 링크는 감독만 해요.</li>
+        <li>· 선수: 명단의 선수와 연결하면 내 기록을 보고 경기마다 소감을 써요.</li>
+        <li>· 「기록도 할 수 있음」을 켠 선수는 경기 만들기, 출석, 골·실점 기록과 고치기도 해요. 삭제, 명단, 복습 노트·MVP, 공유 링크는 감독만 해요.</li>
       </ul>
 
       <section className="card p-4">
@@ -54,8 +54,8 @@ export default async function TeamPage() {
         </h2>
         {pending.length === 0 ? (
           <p className="mt-2 text-sm text-muted">
-            새 신청이 없어요. 선수는 로그인 화면의 &lsquo;선수 가입&rsquo;, 기록원은 로그인 버튼 아래 &lsquo;기록원 신청&rsquo;으로
-            가입해요.
+            새 신청이 없어요. 선수는 로그인 화면의 &lsquo;선수 가입&rsquo;으로 가입해요. 기록을 맡길 선수는 아래 선수 계정에서
+            「기록도 할 수 있음」을 켜요.
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-line">
@@ -101,6 +101,7 @@ export default async function TeamPage() {
                     )}
                   </span>
                   <span className="block truncate text-xs text-muted">{m.email}</span>
+                  <CanRecordToggle userId={m.user_id} on={m.can_record} />
                 </span>
                 <MemberButtons userId={m.user_id} name={m.display_name} kind="player" />
               </li>
@@ -109,13 +110,13 @@ export default async function TeamPage() {
         )}
       </section>
 
+      {/* 정현님 12/15: 기록원 신청은 없앰. 예전 기록원 계정이 있을 때만 보인다 */}
+      {recorders.length > 0 && (
       <section className="card p-4">
         <h2 className="font-semibold">
           기록원 <span className="text-pitch">{recorders.length}</span>
         </h2>
-        {recorders.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">아직 기록원이 없어요.</p>
-        ) : (
+        {(
           <ul className="mt-2 divide-y divide-line">
             {recorders.map((m) => (
               <li key={m.user_id} className="flex items-center gap-3 py-3">
@@ -132,6 +133,7 @@ export default async function TeamPage() {
           </ul>
         )}
       </section>
+      )}
     </main>
   );
 }

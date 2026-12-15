@@ -770,6 +770,7 @@ export type Database = {
         Row: {
           approved_at: string | null;
           approved_by: string | null;
+          can_record: boolean;
           display_name: string;
           email: string | null;
           player_id: string | null;
@@ -782,6 +783,7 @@ export type Database = {
         Insert: {
           approved_at?: string | null;
           approved_by?: string | null;
+          can_record?: boolean;
           display_name: string;
           email?: string | null;
           player_id?: string | null;
@@ -793,6 +795,7 @@ export type Database = {
         Update: {
           approved_at?: string | null;
           approved_by?: string | null;
+          can_record?: boolean;
           display_name?: string;
           email?: string | null;
           player_id?: string | null;

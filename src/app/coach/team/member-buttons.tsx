@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { approveAsNewPlayer, approveMember, removeMember } from "./actions";
+import { approveAsNewPlayer, approveMember, removeMember, setCanRecord } from "./actions";
 
 const NEW = "__new__";
 
@@ -132,5 +132,36 @@ export function MemberButtons({
       )}
       {error && <p className="mt-1 text-sm text-danger">{error}</p>}
     </div>
+  );
+}
+
+/** 선수 계정의 「기록도 할 수 있음」 (정현님 12/15). 켜면 경기·출석·골 기록과 고치기를 한다 */
+export function CanRecordToggle({ userId, on }: { userId: string; on: boolean }) {
+  const [pending, start] = useTransition();
+  const [value, setValue] = useState(on);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span data-no-guard className="block">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={value}
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const next = !value;
+            const r = await setCanRecord(userId, next);
+            setError(r.error);
+            if (!r.error) setValue(next);
+          })
+        }
+        className={`mt-1 inline-flex min-h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium ${
+          value ? "border-pitch bg-pitch-soft text-pitch" : "border-line text-muted"
+        }`}
+      >
+        <span aria-hidden>{value ? "✓" : "○"}</span>기록도 할 수 있음
+      </button>
+      {error && <span className="mt-1 block text-xs text-danger">{error}</span>}
+    </span>
   );
 }
