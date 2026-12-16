@@ -2342,12 +2342,13 @@ export function buildOptions(
       }
     }
   // 벽패스 (2:1): 옆·앞 가까운 동료에게 주고 수비 뒤로 달려 돌려받는다
+  let wallCell: Cell | null = null;
   if (!hIsGK) {
     const t = [...ahead].sort(byNear)[0];
     // 12/8: 픽소는 주고 한 칸만 올라간다 (상대 골 앞까지 가면 뒤가 빈다. FA '균형 유지')
     const holderIsFixo = b.spots.find((s) => s.slot === holder)?.position === "FIXO";
     const run = cellAtCR(H.col, Math.min(holderIsFixo ? GRID_ROWS - 2 : GRID_ROWS, H.row + (holderIsFixo ? 1 : 2)));
-    if (t && run && run.row > H.row && free(run) && dist(c(t.slot), H) <= 2)
+    if (t && run && run.row > H.row && free(run) && dist(c(t.slot), H) <= 2 && (wallCell = run))
       add({
         key: "wall",
         name: "벽패스 (주고 뛰기)",
@@ -2365,7 +2366,11 @@ export function buildOptions(
       // 12/11: 받은 사람 한 줄 뒤로 가면 옆 동료에게 줄 때 내가 뒤로 물러났다 (뒤로 12 넘게 7천여 장면) → 내 줄보다 뒤로는 안 간다.
       //   패스하고 새 패스 길로 움직인다(앞·옆). 그 자리가 내 칸이면 받은 사람 옆 칸으로 [판단]
       const sc = tc.col + (H.col < tc.col ? -1 : H.col > tc.col ? 1 : inward(tc));
-      const sup = [cellAtCR(sc, Math.max(H.row, tc.row - 1)), cellAtCR(sc, Math.max(H.row, tc.row))].find((cl) => cl && free(cl) && cl.name !== H.name) ?? null;
+      // 12/16 정현님: 벽패스와 같은 칸(내 앞 수비 뒤)으로 가면 두 선택지가 똑같았다 → 벽패스 칸은 빼고, 받은 동료 바로 뒤 칸도 후보 (받쳐 주는 각도) [판단]
+      const sup =
+        [cellAtCR(sc, Math.max(H.row, tc.row - 1)), cellAtCR(sc, Math.max(H.row, tc.row)), cellAtCR(tc.col, Math.max(H.row, tc.row - 1))].find(
+          (cl) => cl && free(cl) && cl.name !== H.name && cl.name !== tc.name && cl.name !== wallCell?.name,
+        ) ?? null;
       if (sup)
         add({
           key: "follow",
@@ -2580,11 +2585,19 @@ export function buildOptions(
 
   const pref = (styleId && COACH_MOVES[styleId]) || [];
   const rank = (k: MoveKey) => (k === "shot" ? -1 : pref.includes(k) ? pref.indexOf(k) : 10);
+  // 12/16 정현님: 이름만 다르고 움직임이 같은 선택지(같은 받는 사람·같은 공 자리·같은 선수가 같은 곳으로)는 하나만 — 유형에 맞는 이름을 남긴다
+  const near8 = (a: Move, z: Move) => Math.hypot(a.x - z.x, (a.y - z.y) * 1.5) <= 8;
+  const sameMove = (a: BuildOption, z: BuildOption) =>
+    a.receiver === z.receiver &&
+    near8(a.ball, z.ball) &&
+    Object.keys(a.moves).sort().join() === Object.keys(z.moves).sort().join() &&
+    Object.entries(a.moves).every(([k, m]) => near8(m, z.moves[Number(k)]));
   // 안전한 길 먼저, 끊길 위험은 뒤로
   return out
     .map((o, i) => ({ o, i }))
     .sort((a, z) => Number(!!a.o.risk) - Number(!!z.o.risk) || rank(a.o.key) - rank(z.o.key) || a.i - z.i)
-    .map((x) => x.o);
+    .map((x) => x.o)
+    .filter((o, i, all) => !all.slice(0, i).some((p) => sameMove(p, o)));
 }
 
 /** 선택지로 한 단계 더하기. 안 움직이는 선수는 제자리, 픽소는 공이 세 줄 넘게 앞서면 한 줄 따라 올라간다 */
