@@ -46,26 +46,7 @@ export default async function BasicPage({ params }: { params: Promise<{ id: stri
         </section>
       ) : null}
 
-      {/* 관련 카드는 방향 없는 칩 (넘기기는 아래 이전·다음) */}
-      {b.links?.length ? (
-        <div>
-          <p className="text-xs font-semibold text-muted">함께 보기</p>
-          <div className="mt-1.5 flex flex-wrap gap-2">
-            {b.links.map((l) =>
-              l.href.endsWith(".html") ? (
-                <a key={l.href} href={l.href} className="inline-flex min-h-9 items-center rounded-full border border-pitch px-3 text-sm font-medium text-pitch">
-                  {l.label}
-                </a>
-              ) : (
-                <Link key={l.href} href={l.href} className="inline-flex min-h-9 items-center rounded-full border border-pitch px-3 text-sm font-medium text-pitch">
-                  {l.label}
-                </Link>
-              ),
-            )}
-          </div>
-        </div>
-      ) : null}
-
+      {/* 「함께 보기」 칩은 뺌 (12/16 정현님). 넘기기는 아래 이전·다음만, links 데이터는 그대로 */}
       <PrevNext prev={item(same[k - 1])} next={item(same[k + 1])} pos={k + 1} total={same.length} group={group?.title.split(":")[0] ?? ""} />
 
       <section className="text-xs text-muted">
