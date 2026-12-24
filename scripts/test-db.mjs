@@ -1235,4 +1235,130 @@ await as("authenticated", PL2, async () => {
   ok("감독이 끄면 기록 권한이 바로 빠진다");
 });
 
+// --- 정기 모임 투표 (12/24) ----------------------------------------------------
+console.log("정기 모임 투표");
+const SECRET = "s".repeat(40);
+const day = async (sql) => (await q(`select (${sql})::text as d`))[0].d;
+// 마감(전날 18시)이 안 지난 4일 뒤 평일/주말 하나씩. 요일이 바뀌어도 테스트가 같게 3~9일 뒤에서 고른다
+const soon = async (weekend) =>
+  day(`select min(public.meet_today() + g) from generate_series(3, 9) g where (extract(dow from public.meet_today() + g) in (0, 6)) = ${weekend}`);
+const wd = await soon(false);
+const we = await soon(true);
+const saveMeets = (rows, { match = 10, train = 6, low = "find", open = 13 } = {}) =>
+  q(`select save_meet_settings($1, $2, $3, $4, $5::jsonb)`, [match, train, low, open, JSON.stringify(rows)]);
+const wdRow = { slot: "weekday", is_active: true, first_on: wd, start_time: "20:00", venue: "풋살장" };
+const weRow = { slot: "weekend", is_active: true, first_on: we, start_time: "10:00", venue: "" };
+const getMeets = async () => (await q(`select get_meets() as g`))[0].g;
+const oldTables = async () => (await q(`select (select count(*) from matches)::int m, (select count(*) from match_rsvp)::int r`))[0];
+const beforeMeets = await oldTables();
+
+await as("anon", null, async () => {
+  await rejects(q(`select get_meets()`), /permission denied/, "anon은 모임을 못 본다");
+  await rejects(q(`select * from meets`), /permission denied/, "anon은 모임 표를 못 읽는다");
+  await rejects(q(`select * from meet_push_queue($1)`, [SECRET]), /권한이 없어요/, "비밀값이 없으면 알림 함수가 안 열린다");
+});
+await as("authenticated", STRANGER, () => rejects(q(`select get_meets()`), /감독과 선수만/, "승인 안 된 계정은 모임을 못 본다"));
+await as("authenticated", PL, async () => {
+  await rejects(saveMeets([wdRow]), /감독만/, "선수는 정기 일정을 못 바꾼다");
+  await rejects(q(`select * from meet_votes`), /permission denied/, "선수는 투표 표를 직접 못 읽는다");
+  await rejects(q(`select sync_meets()`), /permission denied/, "안쪽 함수는 직접 못 부른다");
+});
+const [wdMeet, weMeet] = await as("authenticated", COACH, async () => {
+  await rejects(saveMeets([{ ...wdRow, first_on: we }]), /평일 모임은/, "평일 모임에 주말 날짜는 안 된다");
+  await rejects(saveMeets([wdRow], { match: 6, train: 6 }), /많아야/, "자체전 기준은 훈련보다 많아야 한다");
+  assert.equal((await getMeets()).meets.length, 0);
+  await saveMeets([wdRow, weRow]);
+  const g = await getMeets();
+  const first = (slot) => g.meets.find((m) => m.slot === slot);
+  assert.equal(first("weekday").meet_on, wd);
+  assert.equal(first("weekend").meet_on, we);
+  assert.equal((await getMeets()).meets.length, g.meets.length);
+  ok("일정을 켜면 투표가 저절로 열리고, 다시 봐도 겹쳐 열리지 않는다");
+  // 날짜를 14일 전으로 잡아도 같은 날이 나온다 (격주)
+  await saveMeets([{ ...wdRow, first_on: await day(`date '${wd}' - 14`) }, weRow]);
+  assert.deepEqual((await getMeets()).meets.map((m) => m.meet_on), g.meets.map((m) => m.meet_on));
+  await saveMeets([{ ...wdRow, first_on: await day(`date '${wd}' - 7`) }, weRow]);
+  assert.equal((await getMeets()).meets.some((m) => m.meet_on === wd), false);
+  await saveMeets([wdRow, weRow]);
+  ok("격주로만 열리고, 답이 없는 투표는 일정을 바꾸면 따라 바뀐다");
+  const g2 = await getMeets();
+  return [g2.meets.find((m) => m.meet_on === wd), g2.meets.find((m) => m.meet_on === we)];
+});
+const push = (ep) => q(`select save_meet_push($1, $2, $3)`, [ep, "k".repeat(87), "a".repeat(22)]);
+await as("authenticated", PL, async () => {
+  await q(`select vote_meet($1, 'yes')`, [wdMeet.id]);
+  await q(`select vote_meet($1, 'no')`, [wdMeet.id]);
+  await q(`select vote_meet($1, 'yes')`, [wdMeet.id]);
+  await rejects(q(`select vote_meet($1, 'yes', $2)`, [wdMeet.id, PP.E]), /내 답만/, "선수는 다른 선수 대신 못 누른다");
+  await rejects(q(`select set_meet_result($1, 'cancel')`, [wdMeet.id]), /감독만/, "선수는 결과를 못 바꾼다");
+  const g = await getMeets();
+  const m = g.meets.find((x) => x.id === wdMeet.id);
+  assert.equal(m.my_answer, "yes");
+  assert.equal(m.going, 1);
+  assert.equal(m.players, null);
+  assert.equal(g.series, null);
+  ok("선수는 자기 답과 인원수만 본다");
+  await rejects(push("https://evil.example.com/x"), /지원하지 않아요/, "알림 서버가 아닌 주소는 안 받는다");
+  await rejects(push("https://evil.com/fcm.googleapis.com/"), /지원하지 않아요/, "주소 뒤에 붙인 흉내도 안 받는다");
+  await push("https://fcm.googleapis.com/fcm/send/pl");
+});
+await as("authenticated", PL2, () => push("https://web.push.apple.com/pl2"));
+await as("authenticated", COACH, async () => {
+  await push("https://fcm.googleapis.com/fcm/send/coach");
+  const m = (await getMeets()).meets.find((x) => x.id === wdMeet.id);
+  assert.equal(m.players.find((p) => p.id === PP.D).answer, "yes");
+  await q(`select vote_meet($1, 'yes', $2)`, [weMeet.id, PP.D]);
+  await q(`select set_meet_guests($1, 5)`, [wdMeet.id]);
+  // 답이 있는 투표는 일정을 꺼도 남는다
+  await saveMeets([{ ...wdRow, is_active: false }, weRow]);
+  assert.equal((await getMeets()).meets.some((x) => x.id === wdMeet.id), true);
+  await saveMeets([wdRow, weRow]);
+  ok("감독은 선수별 답을 보고 대신 누른다. 답이 있는 투표는 지워지지 않는다");
+});
+
+await db.query(`insert into meet_cron_secret (sha256) values (encode(sha256(convert_to($1, 'UTF8')), 'hex'))`, [SECRET]);
+const queue = () => as("anon", null, () => q(`select * from meet_push_queue($1)`, [SECRET]));
+await as("anon", null, () => rejects(q(`select * from meet_push_queue($1)`, ["x".repeat(40)]), /권한이 없어요/, "틀린 비밀값은 거절"));
+{
+  const mine = (rows) => rows.filter((r) => r.meet_id === wdMeet.id).map((r) => `${r.endpoint.split("/").pop()}:${r.kind}`).sort();
+  await db.query(`update meets set opens_on = meet_today() where id = $1`, [wdMeet.id]);
+  const soonest = (await q(`select date '${wd}' - meet_today() as n`))[0].n;
+  assert.deepEqual(mine(await queue()), [soonest <= 2 ? "pl2:last" : "pl2:open"]);
+  assert.deepEqual(mine(await queue()), []);
+  ok("답 안 한 선수에게만 알림, 같은 알림은 한 번만");
+  await db.query(`update meets set opens_on = meet_today() - 2 where id = $1`, [wdMeet.id]);
+  if (soonest > 2) assert.deepEqual(mine(await queue()), ["pl2:remind"]);
+  assert.deepEqual(mine(await queue()), []);
+  ok("열린 지 이틀이 지나도 답이 없으면 다시 알린다");
+
+  // 마감이 지나면: 1명 + 용병 5명 = 6명 → 훈련. 날짜를 내일로, 지금이 18시 전이면 오늘로 당긴다
+  await db.query(`update meets set meet_on = meet_today() where id = $1`, [wdMeet.id]);
+  await as("authenticated", PL2, () => rejects(q(`select vote_meet($1, 'yes')`, [wdMeet.id]), /마감됐어요/, "마감 뒤에는 못 누른다"));
+  assert.deepEqual(mine(await queue()), ["coach:result", "pl2:result", "pl:result"]);
+  const [r] = await q(`select result, headcount, decided_by from meets where id = $1`, [wdMeet.id]);
+  assert.deepEqual(r, { result: "train", headcount: 6, decided_by: null });
+  ok("마감되면 인원수로 저절로 정해지고(6명 = 훈련) 결과를 모두에게 알린다");
+}
+await as("authenticated", COACH, async () => {
+  await q(`select set_meet_result($1, 'cancel')`, [wdMeet.id]);
+  await rejects(q(`select set_meet_result($1, null)`, [wdMeet.id]), /마감된/, "마감 뒤에는 다시 투표로 못 돌린다");
+  await q(`select set_meet_result($1, 'cancel')`, [weMeet.id]);
+  await q(`select set_meet_result($1, null)`, [weMeet.id]);
+  assert.equal((await getMeets()).meets.find((m) => m.id === weMeet.id).result, null);
+  ok("감독은 결과를 직접 바꾸고, 마감 전이면 되돌린다");
+});
+assert.equal((await queue()).filter((r) => r.meet_id === wdMeet.id && r.result === "cancel").length, 3);
+ok("감독이 바꾼 결과는 다시 알린다");
+// 인원 경계: 5 / 6 / 9 / 10명
+for (const [n, want] of [[5, "find"], [6, "train"], [9, "train"], [10, "match"]]) {
+  const [{ id }] = await q(`insert into meets (slot, meet_on, start_time, opens_on, guests) values ('weekday', meet_today() - $1::int, '20:00', meet_today() - 20, $1) returning id`, [n]);
+  await db.exec(`select sync_meets()`);
+  assert.equal((await q(`select result from meets where id = $1`, [id]))[0].result, want);
+}
+ok("인원 기준: 5명 이하 상대 찾기, 6~9명 훈련, 10명 이상 자체전");
+await as("anon", null, () => q(`select meet_push_gone($1, $2)`, [SECRET, ["https://web.push.apple.com/pl2"]]));
+assert.equal((await q(`select 1 from meet_push_subs`)).length, 2);
+assert.deepEqual(await oldTables(), beforeMeets);
+ok("기존 경기·참가 응답은 하나도 안 바뀐다");
+
 console.log("\nall DB tests passed");

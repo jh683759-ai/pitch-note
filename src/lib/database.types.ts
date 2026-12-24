@@ -1293,6 +1293,33 @@ export type Database = {
       };
     };
     Functions: {
+      get_meets: { Args: Record<PropertyKey, never>; Returns: Json };
+      vote_meet: { Args: { p_meet_id: string; p_answer: string; p_player_id?: string }; Returns: undefined };
+      set_meet_guests: { Args: { p_meet_id: string; p_guests: number }; Returns: undefined };
+      set_meet_result: { Args: { p_meet_id: string; p_result: string | null }; Returns: undefined };
+      save_meet_settings: {
+        Args: { p_min_match: number; p_min_train: number; p_low_action: string; p_open_days: number; p_series: Json };
+        Returns: undefined;
+      };
+      save_meet_push: { Args: { p_endpoint: string; p_p256dh: string; p_auth: string }; Returns: undefined };
+      delete_meet_push: { Args: { p_endpoint: string }; Returns: undefined };
+      meet_push_queue: {
+        Args: { p_secret: string };
+        Returns: {
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          kind: string;
+          is_coach: boolean;
+          meet_id: string;
+          meet_on: string;
+          start_time: string;
+          venue: string | null;
+          result: string | null;
+          going: number;
+        }[];
+      };
+      meet_push_gone: { Args: { p_secret: string; p_endpoints: string[] }; Returns: undefined };
       delete_player_with_records: { Args: { p_player_id: string; p_confirm_name: string }; Returns: undefined };
       approve_player_as_new: { Args: { p_user_id: string; p_name: string; p_membership?: string }; Returns: string };
       ensure_season_for: { Args: { p_date: string }; Returns: string };
