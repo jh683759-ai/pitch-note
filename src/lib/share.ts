@@ -77,13 +77,6 @@ export const getSharedMatch = cache(async (token: string, matchId: string) => {
   return (data as unknown as SharedMatch | null) ?? null;
 });
 
-export const getSharedPlayer = cache(async (token: string, playerId: string) => {
-  if (!TOKEN_RE.test(token) || !UUID_RE.test(playerId)) return null;
-  const { data, error } = await anonClient().rpc("shared_player", { p_token: token, p_player_id: playerId });
-  if (error) throw error;
-  return (data as unknown as SharedPlayer | null) ?? null;
-});
-
 export function resultLabel(our: number, their: number) {
   return our > their ? "승" : our < their ? "패" : "무";
 }

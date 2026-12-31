@@ -10,7 +10,7 @@ import { getRole, type Role } from "@/lib/role";
 // 홈: 누구나 보는 공개 콘텐츠가 중심, 로그인은 오른쪽 위에 작게.
 // 로그인하면 오른쪽 위 로그인 표시 아래 「내 팀 가기」 (정현님 12/15).
 
-// 축구를 전문적으로 배우지 않은 사람이 우리 팀 경기로 배우는 순서 (정현님 12/14 컨셉): 보는 눈 → 돌아보기 → 같이 준비 → 내 성장
+// 축구를 전문적으로 배우지 않은 사람이 우리 팀 경기로 배우는 순서 (정현님 12/14 컨셉): 보는 눈 → 돌아보기 → 같이 준비 (개인 통계는 뺌, 정현님 12/31)
 const FEATURES = [
   {
     title: "경기를 보는 눈",
@@ -32,11 +32,6 @@ const FEATURES = [
     title: "같이 준비하기",
     body: "경기가 잡히면 참여·미참여부터. 누가 오는지 알아야 쿼터마다 누구를 어디에 둘지 정할 수 있어요.",
     links: [{ href: "/demo/vote", label: "투표해 보기" }],
-  },
-  {
-    title: "내 기록으로 보는 성장",
-    body: "순위 비교 없이 내 출전·골·어시, 내가 뛸 때 팀이 넣은 골. 어제의 나와 비교해요.",
-    links: [{ href: "/demo/player", label: "선수 통계 보기" }],
   },
 ];
 
@@ -92,11 +87,12 @@ export default async function Home() {
       <p className="mt-3 text-muted">
         좋아하는 축구를 고르면, 상대가 움직이는 시뮬레이션으로 익히고 경기 데이터로 우리 팀에 맞는지 확인해요.
       </p>
+      <WhyNoStats />
 
       {/*
         정현님 12/15 홈 구조 (섹션이 계속 늘어날 것: 선수 유형 등)
         - 바로 가기 칩은 12/15 정현님 요청으로 뺌
-        - 펼쳐 둘 것: 우리 팀 기능 4개(짧은 목록). 전술의 기본은 세로 3장 + 전체 보기(우위 4장 포함 나머지는 /basics, 정현님 12/15)
+        - 펼쳐 둘 것: 우리 팀 기능 3개(짧은 목록). 전술의 기본은 세로 3장 + 전체 보기(우위 4장 포함 나머지는 /basics, 정현님 12/15)
         - 옆으로 넘길 것: 골라 보는 것 = 프로 분석 글. 다음 카드가 살짝 보이게 + 「전체 보기」 (NN/g 모바일 캐러셀, Baymard)
         - 새 섹션은 같은 HomeSection 틀로
       */}
@@ -179,6 +175,42 @@ export default async function Home() {
         <InstallApp variant="button" />
       </div>
     </main>
+  );
+}
+
+/**
+ * 「왜 개인 통계가 없나요?」 버튼만, 누르면 이유가 펼쳐진다 (정현님 12/31).
+ * 유럽 유소년 정책은 참고 사례로만, 정현님이 거기서 배운 것처럼 쓰지 않는다 (정현님 12/31).
+ * 유소년 정책은 팀 순위표 이야기라 「개인 통계 금지」로 읽히지 않게 쓴다. 근거:
+ * - The FA 유소년 표준 규정 2026-27 21(D): U7~U11 결과·순위표는 모을 수는 있어도 공개 금지
+ * - DFB: G·F-Jugend(U6~U9)는 우승을 가리는 리그 없음. E-Jugend(U10·U11)는 지역 협회에 따라 순위표가 있어 9세까지만 적음
+ */
+function WhyNoStats() {
+  const src = "font-medium text-pitch underline underline-offset-2";
+  return (
+    <details className="group mt-4">
+      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-full border border-pitch px-4 text-sm font-medium text-pitch [&::-webkit-details-marker]:hidden">
+        왜 개인 통계가 없나요?
+        <span aria-hidden className="transition group-open:rotate-90">›</span>
+      </summary>
+      <div className="mt-2 space-y-2 rounded-2xl bg-pitch-soft p-4 text-sm">
+        <p className="font-semibold">누가 더 잘했는지보다, 우리 팀이 어떤 축구를 했는지를 봅니다.</p>
+        <p>승부는 그대로 즐기고, 팀 안에서 서로를 숫자로 비교하지 않습니다.</p>
+        <p>
+          참고로 잉글랜드는 11세 이하 리그의 경기 결과와 팀 순위표를 공개하지 않고, 독일은 9세 이하에서 우승을 가리는 리그를 치르지 않습니다. 개인 통계가 아니라 팀 순위에 대한 정책이지만, 부담을 덜고 즐기며 성장하는 것을 앞에 둔다는 점이 같습니다.
+        </p>
+        <p className="text-xs text-muted">
+          출처:{" "}
+          <a className={src} href="https://www.thefa.com/news/2015/dec/09/fa-reiterates-youth-league-results-position-091215" target="_blank" rel="noreferrer">
+            잉글랜드 축구협회
+          </a>
+          {" · "}
+          <a className={src} href="https://www.dfb.de/news/detail/bundestag-bestaetigt-neue-spielformen-im-kinderfussball-ab-2024-237711/" target="_blank" rel="noreferrer">
+            독일 축구협회
+          </a>
+        </p>
+      </div>
+    </details>
   );
 }
 

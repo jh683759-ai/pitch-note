@@ -165,18 +165,6 @@ export const DEMO_MATCHES: SharedMatch[] = [
 
 export const demoMatch = (id: string) => DEMO_MATCHES.find((m) => m.id === id) ?? null;
 
-/** 선수별 골·도움 (많은 순) */
-export function demoScorers() {
-  const t = new Map<string, { goals: number; assists: number }>();
-  for (const m of DEMO_MATCHES)
-    for (const x of m.goals) {
-      if (x.side !== "for") continue;
-      if (x.scorer) (t.get(x.scorer) ?? t.set(x.scorer, { goals: 0, assists: 0 }).get(x.scorer)!).goals++;
-      if (x.assist) (t.get(x.assist) ?? t.set(x.assist, { goals: 0, assists: 0 }).get(x.assist)!).assists++;
-    }
-  return [...t].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.goals + b.assists - (a.goals + a.assists) || b.goals - a.goals);
-}
-
 /** 태그별 개수 (side: 득점·실점), 많은 순 */
 export function demoTagCounts(side: "for" | "against") {
   const t = new Map<string, number>();

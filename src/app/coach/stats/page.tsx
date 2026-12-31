@@ -9,25 +9,25 @@ export const metadata = { title: "통계 · pitch-note" };
 
 /**
  * 정현님 12/11: 경기 기록(입력)과 통계를 나눈다. 여기는 지금까지 모든 끝난 경기의 통계만.
- * 시즌 구분 없이 (DB의 시즌별 뷰는 같은 선수·조합끼리 더한다).
+ * 시즌 구분 없이 (DB의 시즌별 뷰는 같은 조합끼리 더한다).
+ * 정현님 12/31: 선수 개인 통계는 빼고 팀 통계만.
  */
 export default async function StatsPage() {
   await requireCoach();
   const supabase = await createClient();
-  const [matchesRes, playerRes, courtRes, tagRes, lineupRes, pairRes] = await Promise.all([
+  const [matchesRes, playersRes, tagRes, lineupRes, pairRes] = await Promise.all([
     supabase
       .from("matches")
       .select("id, played_on, created_at, opponent, our_score, their_score, season_id")
       .eq("status", "finished")
       .order("played_on", { ascending: false })
       .limit(500),
-    supabase.from("player_season_stats").select("*"),
-    supabase.from("player_on_court_stats").select("*"),
+    supabase.from("players").select("id, name"),
     supabase.from("tag_counts").select("kind, label, events"),
     supabase.from("lineup_goal_diff").select("*"),
     supabase.from("pair_goal_diff").select("*"),
   ]);
-  for (const r of [matchesRes, playerRes, courtRes, tagRes, lineupRes, pairRes]) {
+  for (const r of [matchesRes, playersRes, tagRes, lineupRes, pairRes]) {
     if (r.error) return <p className="mt-8 text-danger">통계를 불러오지 못했어요: {r.error.message}</p>;
   }
   const matches: FinishedMatch[] = sortNewestFirst(
@@ -70,29 +70,6 @@ export default async function StatsPage() {
   }
   const opponents = [...byOpp.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0]));
 
-  // --- 선수별 (시즌 줄을 더함) ---
-  type P = { id: string; name: string; guest: boolean; apps: number; goals: number; assists: number; attended: number; regular: number; diff: number; events: number };
-  const players = new Map<string, P>();
-  for (const r of playerRes.data ?? []) {
-    const p = players.get(r.player_id) ?? { id: r.player_id, name: r.name, guest: r.membership === "guest", apps: 0, goals: 0, assists: 0, attended: 0, regular: 0, diff: 0, events: 0 };
-    p.apps += Number(r.appearances ?? 0);
-    p.goals += Number(r.goals ?? 0);
-    p.assists += Number(r.assists ?? 0);
-    p.attended += Number(r.attended ?? 0);
-    p.regular += Number(r.regular_matches ?? 0);
-    players.set(r.player_id, p);
-  }
-  for (const r of courtRes.data ?? []) {
-    const p = players.get(r.player_id);
-    if (!p) continue;
-    p.diff += Number(r.on_court_diff ?? 0);
-    p.events += Number(r.events ?? 0);
-  }
-  const playerRows = [...players.values()].filter((p) => p.apps > 0).sort((a, b) => b.apps - a.apps || b.goals - a.goals || a.name.localeCompare(b.name));
-  const name = new Map([...players.values()].map((p) => [p.id, p.name]));
-  const topScorer = [...playerRows].sort((a, b) => b.goals - a.goals)[0];
-  const topAssist = [...playerRows].sort((a, b) => b.assists - a.assists)[0];
-
   // --- 골·실점 방식 ---
   const sumTags = (kind: string) => {
     const m = new Map<string, number>();
@@ -103,6 +80,7 @@ export default async function StatsPage() {
   const concedeCauses = sumTags("concede_cause");
 
   // --- 조합 ---
+  const name = new Map((playersRes.data ?? []).map((p) => [p.id, p.name]));
   const toCombo = (ids: string[], r: { goals_for: number | null; goals_against: number | null; goal_diff: number | null; events: number | null }): Combo => ({
     ids,
     goals_for: Number(r.goals_for ?? 0),
@@ -159,63 +137,6 @@ export default async function StatsPage() {
             </span>
           </div>
         )}
-      </section>
-
-      <section className="card p-4">
-        <h2 className="font-semibold">선수별</h2>
-        {(topScorer?.goals ?? 0) > 0 || (topAssist?.assists ?? 0) > 0 ? (
-          <p className="mt-1 text-sm">
-            {(topScorer?.goals ?? 0) > 0 && (
-              <>
-                최다 골 <b>{topScorer.name}</b> {topScorer.goals}골
-              </>
-            )}
-            {(topScorer?.goals ?? 0) > 0 && (topAssist?.assists ?? 0) > 0 && " · "}
-            {(topAssist?.assists ?? 0) > 0 && (
-              <>
-                최다 어시스트 <b>{topAssist.name}</b> {topAssist.assists}개
-              </>
-            )}
-          </p>
-        ) : null}
-        {playerRows.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">출석을 기록하면 선수별 출전이 쌓여요.</p>
-        ) : (
-          <div className="-mx-4 mt-3 overflow-x-auto px-4">
-            <table className="w-full min-w-[20rem] text-sm tabular-nums">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-muted">
-                  <th className="py-1.5 font-medium">이름</th>
-                  <th className="py-1.5 text-right font-medium">출전</th>
-                  <th className="py-1.5 text-right font-medium">골</th>
-                  <th className="py-1.5 text-right font-medium">어시</th>
-                  <th className="py-1.5 text-right font-medium">출석률</th>
-                  <th className="py-1.5 text-right font-medium" title="이 선수가 코트에 있을 때 넣은 골 - 먹은 골">뛸 때 득실</th>
-                </tr>
-              </thead>
-              <tbody>
-                {playerRows.map((p) => (
-                  <tr key={p.id} className="border-b border-line/60 last:border-0">
-                    <td className="py-1.5">
-                      <Link href={`/coach/players/${p.id}`} className="font-medium">
-                        {p.name}
-                      </Link>
-                      {p.guest && <span className="ml-1 text-xs text-muted">용병</span>}
-                    </td>
-                    <td className="py-1.5 text-right">{p.apps}</td>
-                    <td className="py-1.5 text-right">{p.goals || "-"}</td>
-                    <td className="py-1.5 text-right">{p.assists || "-"}</td>
-                    <td className="py-1.5 text-right">{!p.guest && p.regular > 0 ? `${Math.round((p.attended / p.regular) * 100)}%` : "-"}</td>
-                    <td className={`py-1.5 text-right ${p.diff > 0 ? "text-pitch" : p.diff < 0 ? "text-danger" : ""}`}>
-                      {p.events ? `${p.diff > 0 ? "+" : ""}${p.diff}` : "-"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className="mt-2 text-xs text-muted">출석률은 고정 멤버만. 뛸 때 득실 = 그 선수가 코트에 있을 때 넣은 골 − 먹은 골 (골·실점 때 코트 위 선수를 적은 것만).</p>
       </section>
 
       <TagBars title="골은 이렇게 넣었어요" rows={goalTypes} total={rec.gf} unit="골" tone="bg-pitch" empty="골 기록에 넣은 방식을 적으면 쌓여요." />

@@ -339,7 +339,7 @@ function SettingsList({ pending, shareUrl, site }: { pending: number; shareUrl: 
         </summary>
         <div className="px-4 pb-4">
           <p className="mb-3 text-xs text-muted">
-            가입 안 한 사람에게 보낼 때만. 경기 결과, MVP, &lsquo;팀 공개&rsquo; 복습 노트, 다음 경기 포인트, 선수별 기록만 보여요. 작전판·세트피스는 안 보여요.
+            가입 안 한 사람에게 보낼 때만. 경기 결과, MVP, &lsquo;팀 공개&rsquo; 복습 노트, 다음 경기 포인트만 보여요. 작전판·세트피스는 안 보여요.
           </p>
           <ShareLinkControls url={shareUrl} />
         </div>

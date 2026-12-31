@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatMatchDate } from "@/lib/matches";
 import { seasonRecord } from "@/lib/dashboard";
-import { DEMO_MATCHES, DEMO_TEAM, demoScorers, demoTagCounts } from "@/lib/demo";
+import { DEMO_MATCHES, DEMO_TEAM, demoTagCounts } from "@/lib/demo";
 import { GoalDiffBars } from "@/components/goal-diff-bars";
 import { ResultBadge } from "@/app/s/[token]/ui";
 
@@ -10,7 +10,6 @@ export default function DemoHome() {
   const last = DEMO_MATCHES[0];
   const focus = last.notes.filter((n) => n.kind === "next_focus");
   const trend = [...DEMO_MATCHES].reverse().map((m) => ({ id: m.id, label: `vs ${m.opponent} ${m.our_score}:${m.their_score}`, diff: m.our_score - m.their_score }));
-  const scorers = demoScorers().slice(0, 5);
   const against = demoTagCounts("against").slice(0, 3);
 
   return (
@@ -77,21 +76,6 @@ export default function DemoHome() {
           ))}
         </ul>
       </section>
-
-      <section className="card p-4">
-        <h2 className="font-semibold">골 · 도움</h2>
-        <ul className="mt-2 space-y-1 text-sm">
-          {scorers.map((s) => (
-            <li key={s.name} className="flex justify-between">
-              <span>{s.name}</span>
-              <span className="tabular-nums text-muted">
-                골 <b className="text-foreground">{s.goals}</b> · 도움 <b className="text-foreground">{s.assists}</b>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
     </main>
   );
 }
