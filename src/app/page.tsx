@@ -84,6 +84,7 @@ export default async function Home() {
         <br />
         우리 팀의 축구로.
       </h1>
+      <Philosophy />
       <p className="mt-3 text-muted">
         좋아하는 축구를 고르면, 상대가 움직이는 시뮬레이션으로 익히고 경기 데이터로 우리 팀에 맞는지 확인해요.
       </p>
@@ -174,6 +175,44 @@ export default async function Home() {
         <InstallApp variant="button" />
       </div>
     </main>
+  );
+}
+
+/**
+ * 핵심 철학 (정현님 12/31). 문구는 정현님이 고른 1안 그대로.
+ * 유소년 정책은 팀 순위표 이야기라 「개인 통계 금지」로 읽히지 않게 쓴다. 근거:
+ * - The FA 유소년 표준 규정 2026-27 21(D): U7~U11 결과·순위표는 모을 수는 있어도 공개 금지
+ * - DFB: G·F-Jugend(U6~U9)는 우승을 가리는 리그 없음. E-Jugend(U10·U11)는 지역 협회에 따라 순위표가 있어 9세까지만 적음
+ */
+function Philosophy() {
+  const src = "font-medium text-pitch underline underline-offset-2";
+  return (
+    <section className="mt-4 rounded-2xl bg-pitch-soft p-4">
+      <p className="text-lg font-bold">즐겁게 축구하고, 즐겁게 배웁니다.</p>
+      <p className="mt-1 text-sm">그래서 개인 통계는 없습니다. 누가 더 잘했는지보다, 우리 팀이 어떤 축구를 했는지를 봅니다.</p>
+      <details className="group mt-1">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-sm font-medium text-pitch [&::-webkit-details-marker]:hidden">
+          왜 개인 통계가 없나요?
+          <span aria-hidden className="transition group-open:rotate-90">›</span>
+        </summary>
+        <div className="space-y-2 border-t border-pitch/20 pt-3 text-sm">
+          <p>
+            유럽 유소년 축구에서 배웠습니다. 잉글랜드는 11세 이하 리그의 경기 결과와 팀 순위표를 공개하지 않고, 독일은 9세 이하에서 우승을 가리는 리그를 치르지 않습니다. 부담을 덜고, 즐기며 성장하는 것을 앞에 두기 때문입니다.
+          </p>
+          <p>개인 통계가 아니라 팀 순위에 대한 정책이지만, 우리는 그 생각을 아마추어 팀에 가져왔습니다. 승부는 그대로 즐기고, 팀 안에서 서로를 숫자로 비교하지 않습니다.</p>
+          <p className="text-xs text-muted">
+            출처:{" "}
+            <a className={src} href="https://www.thefa.com/news/2015/dec/09/fa-reiterates-youth-league-results-position-091215" target="_blank" rel="noreferrer">
+              잉글랜드 축구협회
+            </a>
+            {" · "}
+            <a className={src} href="https://www.dfb.de/news/detail/bundestag-bestaetigt-neue-spielformen-im-kinderfussball-ab-2024-237711/" target="_blank" rel="noreferrer">
+              독일 축구협회
+            </a>
+          </p>
+        </div>
+      </details>
+    </section>
   );
 }
 
