@@ -9,6 +9,8 @@ import { NextMatchCard, RsvpCard } from "./next-match-card";
 import { RecoveryCard } from "@/components/recovery-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { loadTeamStyle } from "@/lib/team";
+import { loadTrainings } from "@/lib/team-training-data";
+import { NextTrainingCard } from "@/components/next-training-card";
 
 export const metadata = { title: "내 기록 · pitch-note" };
 
@@ -17,6 +19,7 @@ export default async function MyPage() {
   const [p, next, canRecord] = await Promise.all([getMyPage(), getMyNextMatch(), getCanRecord()]);
   // 우리 팀 축구 유형: 선수는 언제든 시뮬레이션해 본다 (정현님 12/10)
   const teamStyle = await loadTeamStyle();
+  const training = (await loadTrainings()).rows[0];
   if (!p) redirect("/coach");
 
   const noted = new Set(p.noted_match_ids);
@@ -72,6 +75,9 @@ export default async function MyPage() {
       </section>
 
       {next && <NextMatchCard m={next} />}
+
+      {/* 정현님 12/31: 감독이 고른 다음 팀 훈련 (잡혀 있을 때만) */}
+      {training && <NextTrainingCard t={training} />}
 
       {/* 정현님 12/15: 워밍업·경기 후 몸 관리는 경기 등록·출전 상관없이 늘 보이고, 기본은 접힘 */}
       <WarmupCard />
