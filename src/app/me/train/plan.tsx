@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { NEEDS, sessionOf } from "@/lib/physical";
+import { GROUPS, NEEDS, sessionOf } from "@/lib/physical";
 
-/** 하고 싶은 것 하나를 고르면 오늘 20분이 정해진다. 고른 것은 저장하지 않는다 */
+/** 잘하고 싶은 것 하나를 고르면 오늘 20분이 정해진다. 고른 것은 저장하지 않는다 */
 export function PhysicalPlan() {
   const [id, setId] = useState(NEEDS[0].id);
   const need = NEEDS.find((n) => n.id === id) ?? NEEDS[0];
@@ -12,23 +12,28 @@ export function PhysicalPlan() {
 
   return (
     <>
-      <section>
-        <h2 className="text-sm font-semibold">어떻게 뛰고 싶어요?</h2>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          {NEEDS.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              aria-pressed={n.id === id}
-              onClick={() => setId(n.id)}
-              className={`min-h-12 rounded-xl border px-2 text-sm font-semibold ${
-                n.id === id ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"
-              }`}
-            >
-              {n.label}
-            </button>
-          ))}
-        </div>
+      <section className="space-y-3">
+        <h2 className="font-semibold">뭘 잘하고 싶어요?</h2>
+        {GROUPS.map((g) => (
+          <div key={g.id}>
+            <h3 className="text-xs font-semibold text-muted">{g.label}</h3>
+            <div className={`mt-1.5 grid gap-2 ${g.id === "ball" ? "grid-cols-4" : "grid-cols-2"}`}>
+              {NEEDS.filter((n) => n.group === g.id).map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-pressed={n.id === id}
+                  onClick={() => setId(n.id)}
+                  className={`min-h-12 rounded-xl border px-2 text-sm font-semibold ${
+                    n.id === id ? "border-pitch bg-pitch-soft text-pitch" : "border-line bg-card"
+                  }`}
+                >
+                  {n.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="card p-4">

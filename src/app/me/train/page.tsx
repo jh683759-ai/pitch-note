@@ -2,7 +2,7 @@ import { BackLink } from "@/app/coach/matches/ui";
 import { SAFETY, SOURCES } from "@/lib/physical";
 import { PhysicalPlan } from "./plan";
 
-export const metadata = { title: "혼자 하는 피지컬 놀이 · pitch-note" };
+export const metadata = { title: "혼자 하는 축구 놀이 · pitch-note" };
 
 // 정현님 12/31: 피지컬은 각자 하는 것이라 어떤 훈련을 할지 알려 준다. 안내만, 입력·저장 없음
 export default function PhysicalPage() {
@@ -10,7 +10,7 @@ export default function PhysicalPage() {
     <main className="space-y-4 pb-10">
       <BackLink href="/me">내 기록</BackLink>
       <div>
-        <h1 className="text-2xl font-bold">혼자 하는 피지컬 놀이</h1>
+        <h1 className="text-2xl font-bold">혼자 하는 축구 놀이</h1>
         <p className="mt-1 text-sm text-muted">공 하나 들고 나가요. 주 2회면 충분하고, 재미있는 것부터 골라요.</p>
       </div>
 
