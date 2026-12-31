@@ -13,8 +13,7 @@ export async function siteUrl() {
   return `${proto}://${host}`;
 }
 
-export function sharePath(token: string, sub?: { match?: string; player?: string }) {
+export function sharePath(token: string, sub?: { match?: string }) {
   if (sub?.match) return `/s/${token}/m/${sub.match}`;
-  if (sub?.player) return `/s/${token}/p/${sub.player}`;
   return `/s/${token}`;
 }

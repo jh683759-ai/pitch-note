@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${title} · pitch-note`, description, openGraph: { title, description, type: "website" } };
 }
 
-// 선수용 첫 화면: 지난 경기, 다음 경기 포인트, 시즌 흐름, 내 기록 보기
+// 선수용 첫 화면: 지난 경기, 다음 경기 포인트, 시즌 흐름 (개인 기록 없음, 정현님 12/31)
 export default async function SharedHome({ params }: Props) {
   const { token } = await params;
   const o = await getSharedOverview(token);
@@ -101,20 +101,6 @@ export default async function SharedHome({ params }: Props) {
               />
             </div>
           )}
-        </section>
-      )}
-
-      {o.players.length > 0 && (
-        <section className="card p-4">
-          <h2 className="font-semibold">내 기록 보기</h2>
-          <p className="text-xs text-muted">내 이름을 누르면 경기별 내 기록이 나와요.</p>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            {o.players.map((p) => (
-              <Link key={p.id} href={sharePath(token, { player: p.id })} className="btn-ghost min-h-12 px-2 text-sm">
-                <span className="truncate">{p.name}</span>
-              </Link>
-            ))}
-          </div>
         </section>
       )}
 

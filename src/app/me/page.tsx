@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatMatchDate } from "@/lib/matches";
 import { getMyPage } from "@/lib/me";
-import { PlayerGrowth } from "@/components/player-growth";
 import { getMyNextMatch } from "@/lib/next-match";
 import { getCanRecord } from "@/lib/role";
 import { NextMatchCard, RsvpCard } from "./next-match-card";
@@ -12,14 +11,13 @@ import { loadTeamStyle } from "@/lib/team";
 
 export const metadata = { title: "내 기록 · pitch-note" };
 
-// 선수 첫 화면: 지금 할 일(다음 경기 → 소감 쓰기 → 내 준비)이 위, 기록은 아래.
+// 선수 첫 화면: 지금 할 일(다음 경기 → 소감 쓰기 → 내 준비). 개인 통계는 두지 않는다 (정현님 12/31).
 export default async function MyPage() {
   const [p, next, canRecord] = await Promise.all([getMyPage(), getMyNextMatch(), getCanRecord()]);
   // 우리 팀 축구 유형: 선수는 언제든 시뮬레이션해 본다 (정현님 12/10)
   const teamStyle = await loadTeamStyle();
   if (!p) redirect("/coach");
 
-  const noted = new Set(p.noted_match_ids);
   const attendedCount = p.matches.filter((r) => r.status === "played" || r.status === "bench").length;
 
 
@@ -105,14 +103,6 @@ export default async function MyPage() {
           <span className={p.todo_match ? "text-pitch" : "text-sm text-muted"}>{p.todo_match ? "→" : "›"}</span>
         </Link>
       )}
-
-      <PlayerGrowth
-        rows={p.matches.map((r) => ({ ...r, goals: Number(r.goals), assists: Number(r.assists), on_court_for: Number(r.on_court_for) }))}
-        coach={false}
-        matchHref={(m) => `/me/m/${m}`}
-        noted={noted}
-        showMatches={false}
-      />
     </main>
   );
 }

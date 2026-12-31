@@ -3,12 +3,11 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { membershipLabel, positionLabel } from "@/lib/players";
 import { formatMatchDate } from "@/lib/matches";
-import { PlayerGrowth, type GrowthRow } from "@/components/player-growth";
 import { prepLine } from "@/lib/prep";
 
 export const metadata = { title: "선수 기록 · pitch-note" };
 
-// 선수 페이지: 순위가 아니라 이 선수의 경기별 흐름.
+// 선수 페이지: 감독 메모 · 다음 경기 준비 · 선수가 쓴 소감. 개인 통계는 두지 않는다 (정현님 12/31).
 export default async function PlayerPage({
   params,
 }: {
@@ -16,14 +15,9 @@ export default async function PlayerPage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [playerRes, logRes, mvpRes, statsRes, notesRes, accountRes, trainRes, prepRes] = await Promise.all([
+  const [playerRes, logRes, notesRes, accountRes, trainRes, prepRes] = await Promise.all([
     supabase.from("players").select("*").eq("id", id).maybeSingle(),
-    supabase.from("player_match_log").select("*").eq("player_id", id),
-    supabase.from("matches").select("id").eq("mvp_player_id", id),
-    supabase
-      .from("player_season_stats")
-      .select("season_id, attendance_rate, regular_matches")
-      .eq("player_id", id),
+    supabase.from("player_match_log").select("match_id, played_on, opponent").eq("player_id", id),
     // 선수가 직접 쓴 기록 노트 (감독은 읽기만)
     supabase
       .from("player_notes")
@@ -37,36 +31,13 @@ export default async function PlayerPage({
   if (playerRes.error) throw playerRes.error;
   const player = playerRes.data;
   if (!player) notFound();
-  for (const r of [logRes, mvpRes, statsRes, notesRes, accountRes, trainRes]) if (r.error) throw r.error;
+  for (const r of [logRes, notesRes, accountRes, trainRes]) if (r.error) throw r.error;
 
-  const mvp = new Set((mvpRes.data ?? []).map((m) => m.id));
   const log = logRes.data ?? [];
   // 오래된 경기부터
   const ordered = [...log].sort((a, b) =>
     (a.played_on ?? "").localeCompare(b.played_on ?? ""),
   );
-  const rows: GrowthRow[] = ordered.map((l) => ({
-    match_id: l.match_id ?? "",
-    played_on: l.played_on ?? "",
-    opponent: l.opponent ?? "",
-    status: l.status ?? "absent",
-    goals: Number(l.goals ?? 0),
-    assists: Number(l.assists ?? 0),
-    on_court_for: Number(l.on_court_for ?? 0),
-    on_court_against: Number(l.on_court_against ?? 0),
-    mvp: mvp.has(l.match_id ?? ""),
-  }));
-
-  // 출석률은 가장 최근 시즌, 고정 멤버로 참가한 경기 기준
-  const latestSeason = ordered.at(-1)?.season_id ?? null;
-  const season = (statsRes.data ?? []).find(
-    (s) => s.season_id === latestSeason,
-  );
-  const rate =
-    season?.attendance_rate != null && Number(season.regular_matches) >= 3
-      ? Math.round(Number(season.attendance_rate) * 100)
-      : null;
-
   // 선수 노트는 최근 경기 2개만 (많이 보여주면 지금 할 일이 묻힌다)
   const byMatch = new Map<string, { kind: string; body: string; sort_order: number }[]>();
   for (const n of notesRes.data ?? []) byMatch.set(n.match_id, [...(byMatch.get(n.match_id) ?? []), n]);
@@ -103,7 +74,6 @@ export default async function PlayerPage({
               {positionLabel(player.main_position)} ·{" "}
               {membershipLabel(player.membership)}
               {!player.is_active && " · 보관됨"}
-              {rate != null && ` · 출석률 ${rate}%`}
               {hasAccount && " · 선수 계정 연결됨"}
             </p>
           </div>
@@ -163,11 +133,9 @@ export default async function PlayerPage({
           </ul>
         </section>
       )}
-      <PlayerGrowth
-        rows={rows}
-        coach
-        matchHref={(m) => `/coach/matches/${m}`}
-      />
+      {!player.coach_note && !prep && recentNotes.length === 0 && (
+        <p className="card p-6 text-center text-sm text-muted">선수가 경기 소감을 쓰면 여기에서 볼 수 있어요.</p>
+      )}
     </main>
   );
 }
