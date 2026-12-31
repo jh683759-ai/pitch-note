@@ -6,6 +6,7 @@ import { PlayerGrowth } from "@/components/player-growth";
 import { getMyNextMatch } from "@/lib/next-match";
 import { getCanRecord } from "@/lib/role";
 import { NextMatchCard, RsvpCard } from "./next-match-card";
+import { PhysicalCard } from "@/components/physical-card";
 import { RecoveryCard } from "@/components/recovery-card";
 import { WarmupCard } from "@/components/warmup-card";
 import { loadTeamStyle } from "@/lib/team";
@@ -76,6 +77,7 @@ export default async function MyPage() {
       {/* 정현님 12/15: 워밍업·경기 후 몸 관리는 경기 등록·출전 상관없이 늘 보이고, 기본은 접힘 */}
       <WarmupCard />
       <RecoveryCard />
+      <PhysicalCard />
 
       {/* 정현님 12/11: 우리 팀 컨셉(시뮬레이션·세트피스)은 카드만, 누르면 /me/style */}
       {teamStyle && (
