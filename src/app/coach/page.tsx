@@ -22,6 +22,8 @@ import { getRole } from "@/lib/role";
 import { loadTeamPlayers, loadTeamStyle } from "@/lib/team";
 import { coachStyle } from "@/lib/tactics";
 import { loadUpcoming, UpcomingStrip } from "./upcoming-strip";
+import { loadTrainings } from "@/lib/team-training-data";
+import { drill } from "@/lib/team-training";
 
 export const metadata = { title: "홈 · pitch-note" };
 
@@ -47,6 +49,8 @@ export default async function CoachHome() {
   const pendingCount = isCoach ? (pendingRes.count ?? 0) : 0;
   // 정현님 12/11: 홈에는 짧은 카드만, 누르면 유형 페이지(고르기·시뮬레이션·세트피스)
   const teamStyleCard = isCoach ? <TeamStyleLink styleId={await loadTeamStyle()} players={await loadTeamPlayers()} /> : null;
+  // 정현님 12/31: 모이는 날 팀 훈련 (전·중·후 고르기)
+  const trainingCard = isCoach ? <TrainingLink /> : null;
   for (const r of [matchesRes, summaryRes, playersRes, shareRes]) {
     if (r.error) return <p className="mt-8 text-danger">홈을 불러오지 못했어요: {r.error.message}</p>;
   }
@@ -66,6 +70,7 @@ export default async function CoachHome() {
         <Today />
         <UpcomingStrip isCoach={isCoach}>{upcoming?.points.length ? <Points points={upcoming.points} note="이번 경기 계획" /> : null}</UpcomingStrip>
         {teamStyleCard}
+        {trainingCard}
 
       {/* 정현님 12/15: 경기 전 워밍업·경기 후 몸 관리, 늘 보이고 기본 접힘 */}
       <WarmupCard />
@@ -163,6 +168,7 @@ export default async function CoachHome() {
 
       {/* 우리 팀 축구 유형 + 시뮬레이션 (정현님 12/10: 유형은 홈에서 팀에 하나) */}
       {teamStyleCard}
+      {trainingCard}
 
       {/* 2. 신호: 켜진 것만. 없으면 조용히 한 줄 */}
       {absent.length + causes.length > 0 ? (
@@ -371,6 +377,25 @@ function ComboRow({ label, tone, names, c }: { label: string; tone: "pitch" | "d
         <span className="ml-1 text-xs text-muted">({c.events}번)</span>
       </span>
     </div>
+  );
+}
+
+/** 홈의 팀 훈련 카드 (한 줄). 누르면 /coach/training */
+async function TrainingLink() {
+  const next = (await loadTrainings()).rows[0];
+  return (
+    <Link href="/coach/training" className="card flex items-center gap-3 p-4">
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">
+          팀 훈련
+          {next && <span className="ml-1.5 font-normal text-pitch">{formatMatchDate(next.trained_on)}</span>}
+        </span>
+        <span className="mt-0.5 block truncate text-sm text-muted">
+          {(next && drill("during", next.during)?.name) ?? "모이는 날 훈련을 전·중·후로 골라요"}
+        </span>
+      </span>
+      <span className="shrink-0 text-sm text-muted">{next ? "보기" : "고르기"} ›</span>
+    </Link>
   );
 }
 

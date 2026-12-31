@@ -1235,4 +1235,26 @@ await as("authenticated", PL2, async () => {
   ok("감독이 끄면 기록 권한이 바로 빠진다");
 });
 
+// --- 팀 훈련 (12/31): 날짜마다 전·중·후 하나씩, 감독만 쓴다 -----------------
+console.log("팀 훈련");
+await as("authenticated", COACH, async () => {
+  const up = `insert into team_trainings (trained_on, before_id, during_id, after_id) values ('2027-01-09', 'rondo', $1, 'talk')
+    on conflict (trained_on) do update set during_id = excluded.during_id returning during_id`;
+  await q(up, ["waves"]);
+  assert.equal((await q(up, ["delay"]))[0].during_id, "delay");
+  await rejects(q(`insert into team_trainings (trained_on, before_id, during_id) values ('2027-01-10', 'rondo', 'waves')`), /null value/, "세 단계를 다 골라야 저장된다");
+  ok("감독은 팀 훈련을 저장하고 같은 날이면 바꾼다");
+});
+await as("authenticated", PL, async () => {
+  assert.equal((await q(`select * from team_trainings`)).length, 1);
+  await rejects(q(`insert into team_trainings values ('2027-01-11', 'rondo', 'waves', 'talk')`), /row-level security/, "선수는 팀 훈련을 못 쓴다");
+  assert.equal((await q(`delete from team_trainings returning *`)).length, 0);
+  ok("선수는 팀 훈련을 보기만 한다");
+});
+await as("authenticated", STRANGER, async () => {
+  assert.equal((await q(`select * from team_trainings`)).length, 0);
+  ok("승인 안 된 계정은 팀 훈련이 안 보인다");
+});
+await as("anon", null, () => rejects(q(`select * from team_trainings`), /permission denied/, "anon은 팀 훈련을 못 읽는다"));
+
 console.log("\nall DB tests passed");

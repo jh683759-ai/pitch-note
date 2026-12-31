@@ -1004,6 +1004,13 @@ export type Database = {
         };
         Relationships: [];
       };
+      team_trainings: {
+        Row: { trained_on: string; before_id: string; during_id: string; after_id: string; created_at: string; updated_at: string };
+        ComputedFields: never;
+        Insert: { trained_on: string; before_id: string; during_id: string; after_id: string; created_at?: string; updated_at?: string };
+        Update: { trained_on?: string; before_id?: string; during_id?: string; after_id?: string; created_at?: string; updated_at?: string };
+        Relationships: [];
+      };
       team_settings: {
         Row: {
           id: boolean;
