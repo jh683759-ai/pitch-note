@@ -5,13 +5,15 @@ import { createClient } from "@/lib/supabase/server";
 import { getRole } from "@/lib/role";
 import { normStyle } from "@/lib/team";
 import { saveStyleSetPlays } from "@/lib/team-set-plays";
+import { cleanPicks, type SetPicks } from "@/lib/set-play-board";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@/lib/tactics";
 
 /**
  * 홈에서 팀 축구 유형 바꾸기 (정현님 12/10). 세트피스 약속도 새 유형으로 다시 저장한다
  * (인원·선수 이름은 가장 최근 경기 첫 작전판).
+ * picks = 상황마다 직접 고른 약속 (정현님 12/31). 안 주면 저장된 선택 그대로.
  */
-export async function setTeamStyle(style: string | null, players?: number): Promise<{ error: string | null }> {
+export async function setTeamStyle(style: string | null, players?: number, picks?: SetPicks): Promise<{ error: string | null }> {
   if ((await getRole()) !== "coach") return { error: "감독만 바꿀 수 있어요." };
   const id = style == null ? null : normStyle(style);
   if (style != null && !id) return { error: "모르는 축구 유형이에요." };
@@ -29,7 +31,7 @@ export async function setTeamStyle(style: string | null, players?: number): Prom
     : n != null
       ? { players: n, spots: [] }
       : null;
-  const setErr = await saveStyleSetPlays(supabase, id, board);
+  const setErr = await saveStyleSetPlays(supabase, id, board, picks && typeof picks === "object" ? cleanPicks(id, picks) : undefined);
   revalidatePath("/coach", "layout");
   revalidatePath("/me", "layout");
   return { error: setErr };

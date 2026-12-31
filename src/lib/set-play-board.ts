@@ -280,6 +280,37 @@ export function buildPlay(t: SetTemplate, players: number): SetTemplate {
 export const stylePlays = (style: string | null | undefined, players: number): SetTemplate[] =>
   (style && SET_TEMPLATES[style] ? SET_TEMPLATES[style].map((t) => buildPlay(t, players)) : []);
 
+// ----- 약속 고르기 (정현님 12/31): 상황(킥인·코너 × 공격·수비)마다 유형별 약속 5개 중 하나를 감독이 고른다 -----
+// 안 고른 상황은 팀 축구 유형의 약속(추천)을 따라간다. 유형을 바꿔도 직접 고른 약속은 남는다.
+/** 상황 키 → 약속을 가져올 유형 id. 추천 그대로인 상황은 없다 */
+export type SetPicks = Record<string, string>;
+export const slotKey = (p: { situation: string; side: string }) => `${p.situation}:${p.side}`;
+const templateIn = (style: string, key: string) => (Object.hasOwn(SET_TEMPLATES, style) ? SET_TEMPLATES[style].findIndex((t) => slotKey(t) === key) : -1);
+
+/** 모르는 값과 '추천과 같은 것'은 뺀다 (추천을 고르면 유형을 따라간다는 뜻) */
+export function cleanPicks(style: string | null | undefined, picks: SetPicks): SetPicks {
+  return Object.fromEntries(Object.entries(picks).filter(([key, from]) => typeof from === "string" && from !== style && templateIn(from, key) >= 0));
+}
+
+/** 팀이 쓰는 약속 4개: 고른 게 있으면 그것, 없으면 유형 추천. from·i = SET_TEMPLATES 위치 */
+export function teamPlays(style: string | null | undefined, picks: SetPicks, players: number) {
+  if (!style || !SET_TEMPLATES[style]) return [];
+  const own = cleanPicks(style, picks);
+  return SET_TEMPLATES[style].map((t) => {
+    const key = slotKey(t);
+    const from = own[key] ?? style;
+    const i = templateIn(from, key);
+    return { ...buildPlay(SET_TEMPLATES[from][i], players), key, from, i, picked: from !== style };
+  });
+}
+
+/** 한 상황에서 고를 수 있는 약속들 (유형 추천이 맨 앞) */
+export const playOptions = (style: string, key: string) =>
+  [style, ...Object.keys(SET_TEMPLATES).filter((id) => id !== style)].flatMap((id) => {
+    const i = templateIn(id, key);
+    return i < 0 ? [] : [{ from: id, title: SET_TEMPLATES[id][i].title }];
+  });
+
 /** 세트피스 자리 이름 → 작전판 포지션 */
 const LABEL_POS: Record<string, string> = { GK: "GK", 픽소: "FIXO", 아라: "ALA", 피보: "PIVO" };
 /** 작전판 자리(포지션·선수 이름)에서 세트피스 자리마다 선수 이름을 고른다: 같은 포지션 자리를 앞에서부터 하나씩 */
