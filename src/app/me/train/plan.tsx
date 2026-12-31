@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { NEEDS, sessionOf } from "@/lib/physical";
 
-/** 아쉬운 것 하나를 고르면 오늘 20분이 정해진다. 고른 것은 저장하지 않는다 */
+/** 하고 싶은 것 하나를 고르면 오늘 20분이 정해진다. 고른 것은 저장하지 않는다 */
 export function PhysicalPlan() {
   const [id, setId] = useState(NEEDS[0].id);
   const need = NEEDS.find((n) => n.id === id) ?? NEEDS[0];
@@ -13,7 +13,7 @@ export function PhysicalPlan() {
   return (
     <>
       <section>
-        <h2 className="text-sm font-semibold">요즘 뭐가 가장 아쉬워요?</h2>
+        <h2 className="text-sm font-semibold">어떻게 뛰고 싶어요?</h2>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {NEEDS.map((n) => (
             <button
@@ -33,7 +33,7 @@ export function PhysicalPlan() {
 
       <section className="card p-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-lg font-bold">오늘 {total}분</h2>
+          <h2 className="text-lg font-bold">오늘 {total}분 놀이</h2>
           <span className="text-sm text-muted">{need.where}</span>
         </div>
         <p className="mt-1 text-sm text-muted">{need.why}</p>
